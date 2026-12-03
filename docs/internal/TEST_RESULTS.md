@@ -1,0 +1,78 @@
+# Verification ledger
+
+2026-12-03, Linux cloud checkout at a6d60eda2aa6d0bf59189a79647ca8e35600a141. Git fsck --connectivity-only --no-dangling exited 0. git status -sb showed a clean development checkout before documentation. git ls-remote origin refs/heads/baseline/hermes-v0.23.6 returned the expected SHA. These checks verify source identity and connectivity. Subsequent application builds and fixture results are recorded below; live services and cross-platform execution have separate coverage gaps.
+
+The offline local-runtime catalog probe used /usr/bin/python3 -B on the clean baseline with an isolated home. Patched hermes_cli.local_runtime.catalog.urllib.request.urlopen to return io.BytesIO(Path("hermes_cli/local_runtime/catalog.json").read_bytes()); two refresh_catalog() calls returned True and False, five catalog entries, one attempted URL. See REPOSITORY_ACCESS.md.
+
+See [Python execution evidence](BASELINE_EXECUTION.md) for the isolated editable install, CLI/config/agent checks, tracked-file compilation and named test modules. The root test runner's temp path is read-only here. The fallback used isolated pytest processes with the project's conftest.
+
+JavaScript baseline, Linux x64, detached release, Node 26.12.1 and pnpm 12.15.0 from pm/lock.json. Installed dependencies into the disposable checkout using pnpm install --frozen-lockfile --ignore-scripts (dependency lifecycle scripts omitted). pnpm --dir web run build and pnpm --dir ui-tui run build both succeeded. pnpm --dir web exec vitest run --maxWorkers=2 passed 636 tests in 85 files. Full native desktop build and additional test outcomes follow separately.
+
+Linux desktop source build succeeded using pnpm --dir apps/desktop run build. The first attempt failed TLS validation in electron-rebuild. With NODE_USE_SYSTEM_CA=1 and NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt, an overlapping native stage failed to write a compiler dependency file. A subsequent build succeeded after the root test workspace finished. X11/XInput development headers were absent and the build reported the optional HUD modifier helper unavailable. No signed installer or interactive Electron session was verified.
+
+The baseline CLI's TUI entered the alternate screen and exited cleanly on Ctrl+C. The isolated dashboard served its built HTML and main script on loopback. Commands, status codes, connection state and coverage limits appear in BASELINE_EXECUTION.md.
+
+## Alt 1 Python and ownership verification
+
+168 additional distinct pytest cases passed on a6d60eda2a, bringing the documented focused Python total to 429. The increment includes 85 catalog/updater, packaging and persistence cases, 63 Linux desktop launcher cases across the initial run and a one-case retry, two PortableGit notice-preservation fixtures and 18 provider, gateway and ACP cases. Two platform-gated launcher cases remain for native workers. See BASELINE_EXECUTION.md for paths, commands and environmental retries. Separate synthetic probes covered catalog watcher requests, unrelated fixture remotes, service-name and host-path resolution, and read-only credential-source selection. See REPOSITORY_ACCESS.md and BLOCKERS.md. These probes do not establish live account or service collisions.
+
+## Resumed JavaScript baseline on Linux
+
+The last committed handoff recorded the completed web suite and three source builds. It did not record an exit status, test list, or counts for the rest of the JavaScript run. The fresh environment had no prior runner logs. The closest historical boundary is a reference to the root test workspace finishing during the native build. Its result cannot be recovered from that reference.
+
+New runs used the exact release commit in a disposable checkout. Detailed commands and reproduction conditions appear in [BASELINE_EXECUTION.md](BASELINE_EXECUTION.md). Counts below refer to distinct tests. A passing retry replaces the earlier result for the same test.
+
+| Workspace | Observed result |
+| --- | --- |
+| TUI | 2,075 distinct passes, 2 skipped across 269 files. The first run passed 2,073. Both cases in `coldPendingRenderer.test.tsx` hit a subprocess permission error and passed on a targeted rerun. |
+| Shared UI and gateway package | 226 passed in 24 files, exit 0. |
+| WhatsApp bridge | 49 passed in 12 files, exit 0, including the opt-in offline Chromium WebAuthn fixture. |
+| Desktop Electron | 4,596 distinct passes, 2 environment-sensitive failures, 36 skipped across 470 discovered files. First run had 4,584 passes and 14 failures. A 7-file rerun passed 132 cases and recovered 12 failures. The two remaining assertions depend on filesystem ownership described below. |
+| Root tests-js | 312 distinct passes and 1 skipped in 49 files. Four signal-handling cases initially timed out waiting for child processes to disappear. All four passed on an isolated subreaper retry. |
+| Linux desktop package | The CI desktop bundle validation exited 0. It checked the unpacked app, including its ASAR and native pty.node. The command did not launch a packaged application or create a signed installer. |
+
+The Linux Electron project exercised `electron/portal-session-live.test.ts` on the pinned Electron runtime under Xvfb with its local provider fixture. This covers the test's synthetic portal window transitions. It does not exercise the external Nous account service.
+
+The desktop renderer run stopped for handoff after 278 distinct test files reported a pass. There is no final suite report. The checkout contains 1,703 matching renderer test files. Start the renderer verification with the exact command in BASELINE_EXECUTION.md.
+
+## Alt 2 Linux CI static checks
+
+All seven workspaces selected for TypeScript validation passed their typechecks on the release baseline. All six ESLint commands exited 0 with 448 warnings in total. Ink build and TUI translation-key verification also passed. Workspace commands, diagnostics and the remaining Electron filesystem constraint appear in [BASELINE_EXECUTION.md](BASELINE_EXECUTION.md).
+
+The two outstanding Electron files passed under ordinary root ownership in a rootless Debian container. The targeted run returned 95 passed, 1 skipped and exit 0. Only the two previously failing cases add to the historical total, giving 4,598 distinct Electron passes.
+
+A connected TUI received the real dashboard's readiness event and setup status over loopback. A private keyless model fixture then let the TUI create a session and read its control state. Ctrl+C exited 0 and the gateway observed normal closure. No inference or sign-in was exercised.
+
+The Linux x64 unpacked desktop validation again passed. Its Electron and Chromium license files matched the pinned runtime. Literal searches did not locate the root, node-pty or get-windows source license text or respective opening copyright lines in this artifact. See the notice inventory in [BASELINE_EXECUTION.md](BASELINE_EXECUTION.md) for scope and packaging variant.
+
+Release, installer and dashboard registration fixtures on the detached release passed 358 tests in 13 files, with one Windows-only skip. These include the 23 POSIX/installer fixtures reported in DISTRIBUTION.md. Linux PowerShell exercised the four formerly skipped installer cases. See [exact command and environment](BASELINE_EXECUTION.md#offline-release-installer-and-dashboard-registration-fixtures).
+
+All 85 cases in seven plugin and skill catalog modules passed offline, including uncertain-lookup handling and disclosure of upstream-maintained skill sources. These fixtures do not establish continued live availability of community plugins.
+
+Recovered Main batch: 244 passes across 22 isolated Python modules. See BASELINE_EXECUTION.md for exact paths. Mixed desktop results from an older invocation are distinct from the renderer-only verification now running.
+
+Main recovered the terminal summary of the earlier combined desktop run: 19,300 passed, 33 failed, 32 skipped and one unhandled error. All 1,703 UI file lines carried a pass marker, but the run reported a notification timer error after jsdom teardown in gateway-settings.test.tsx. These are historical mixed-project results; keep them separate from the standalone renderer run and Alt 2 Electron recovery. TOOL_BOUNDARIES.md additionally records 78 mock-boundary passes and two explicit deselections.
+
+Main's follow-up recorded 142 passing alternate-turn, compression, checkpoint and provider replay cases in ENGINE.md. A real ACP stdio initialize and clean EOF exited successfully; see BASELINE_EXECUTION.md. COEXISTENCE_EVIDENCE.md records isolated path/plist probes, without a native service operation.
+
+On the detached baseline, the pinned Node launcher with the disposable HERMES_PYTHON ran node scripts/generate-icons.mjs --check (exit 0, 99 targets generated and structurally checked) and node apps/desktop/scripts/i18n-keys.mjs --check (exit 0, committed desktop key list verified). Baseline Git status remained clean. These checks cover artifact structure and key inventory; visual identity and translation semantics require separate review.
+
+Renderer-only Linux baseline: exit 1, 1,702 files passed and one failed, 14,810 tests passed and two failed, zero skipped. The unchanged failing file then passed all four cases alone, exit 0. This is the terminal result for the recovery assignment. Retain the full-run failure for comparison.
+
+High review, inherited selector check on Linux. With a disposable HOME, HERMES_HOME and HERMES_RUNTIME_DIR, `PYTHONPATH=. python -B docs/internal/fixtures/coinstall_legacy_selectors.py` passed four launcher shapes and three SCM cases against the inherited modules. No service manager or running process was queried.
+
+## Co-installation architecture fixtures
+
+Run from the checkout on Linux with assertions enabled. Set PY to an isolated Python with the release test dependencies; the original credential run used CPython 3.14.10. The update fixture also needs OpenSSL 3 on PATH. The fixture files and dataset generators are committed. Each creates its own scratch data, except the legacy selector parser which receives synthetic strings and should use disposable home/runtime directories.
+
+| Command | Outcome and coverage |
+| --- | --- |
+| `"$PY" -I -B docs/internal/fixtures/coexistence_auth.py` | Passed both launch orders for default, profile-owned and same-product fallback credentials. Two competing processes, transient retry and shared-record reconciliation exercised the release auth implementation against synthetic grants and mock HTTP. |
+| `"$PY" -I -B docs/internal/fixtures/coinstall_service_lifecycle.py` | 28 install/removal orderings across seven simulated manager scopes passed. Tampered, missing and unpinned evidence prevented mutation. |
+| `"$PY" -I -B docs/internal/fixtures/coinstall_external_lease.py` | Four acquisition order/location combinations passed with inert subprocesses, release lock reader, same/distinct synthetic external identities and owned release. |
+| `"$PY" -I -B docs/internal/fixtures/coinstall_update.py` | Two unittest methods passed, each exercising both product policies. Generated signatures and temporary pointer switches model admission and recovery. |
+| `PYTHONPATH=. "$PY" -B docs/internal/fixtures/coinstall_legacy_selectors.py` | Four process launch shapes and three Windows SCM selector cases passed using the release classifiers. |
+
+The Linux fixtures use synthetic state. Native OS registration, signing, provider grant issuance, abrupt loss of power during token persistence and whole-product coexistence remain unverified. These review checks are separate from the baseline application suite totals.
+
+Startup inventory: six assertions passed in a Linux Node process importing resolveDesktopHermesHome from apps/desktop/electron/data-paths.mjs with platform=win32 and injected directoryExists/readWindowsHome callbacks. Cases: explicit named-profile home overrides registry, explicit userData overrides registry, registry wins over legacy when env absent, empty env skips registry and chooses existing legacy, existing default wins over legacy, and suffix suppresses legacy fallback. Ran with node --input-type=module, synthetic Windows paths and strict equality. No Windows registry or Electron process was involved.
