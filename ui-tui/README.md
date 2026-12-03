@@ -1,6 +1,6 @@
-# Hermes TUI
+# elnox TUI
 
-React + Ink terminal UI for Hermes. TypeScript owns the screen. Python owns sessions, tools, model calls, and most command logic.
+elnox uses a React and Ink terminal UI derived from Hermes Agent. TypeScript renders the interface. Python handles sessions, tools, model calls, and most commands.
 
 ```bash
 hermes --tui

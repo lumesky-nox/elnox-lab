@@ -3,10 +3,10 @@ import { PassThrough } from 'stream'
 import { renderSync } from '@hermes/ink'
 import { canonicalResult } from '@hermes/shared/gateway-canonical'
 import type { SessionInfo } from '@hermes/shared/gateway-types'
-import React from 'react'
+import React, { type ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 
-import { SessionPanel } from '../components/branding.js'
+import { Banner, SessionPanel } from '../components/branding.js'
 import { DEFAULT_THEME } from '../theme.js'
 
 // A canonical gateway's create/resume snapshot carries main's banner inventory
@@ -52,12 +52,12 @@ const snapshot = {
   subscription_id: 'sub'
 }
 
-async function render(info: SessionInfo): Promise<string> {
+async function capture(element: ReactNode, columns = 140): Promise<string> {
   const stdout = new PassThrough()
   const stdin = new PassThrough()
   const stderr = new PassThrough()
 
-  Object.assign(stdout, { columns: 140, isTTY: false, rows: 60 })
+  Object.assign(stdout, { columns, isTTY: false, rows: 60 })
   Object.assign(stdin, { isTTY: false })
   Object.assign(stderr, { isTTY: false })
   let captured = ''
@@ -65,7 +65,7 @@ async function render(info: SessionInfo): Promise<string> {
     captured += chunk.toString()
   })
 
-  const instance = renderSync(React.createElement(SessionPanel, { info, sid: 'local-abc', t: DEFAULT_THEME }), {
+  const instance = renderSync(element, {
     patchConsole: false,
     stderr: stderr as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
@@ -83,12 +83,29 @@ async function render(info: SessionInfo): Promise<string> {
   }
 }
 
+const render = (info: SessionInfo) => capture(React.createElement(SessionPanel, { info, sid: 'local-abc', t: DEFAULT_THEME }))
+
+describe('TUI banner product identity', () => {
+  it.each([40, 140])('renders the elnox wordmark at %i columns', async columns => {
+    const frame = await capture(React.createElement(Banner, { t: DEFAULT_THEME }), columns)
+    expect(frame).toContain('elnox')
+    expect(frame).toContain('/help')
+  })
+
+  it('renders a configured skin logo', async () => {
+    const theme = { ...DEFAULT_THEME, bannerLogo: '[#fff]Custom skin logo[/]' }
+    const frame = await capture(React.createElement(Banner, { t: theme }))
+    expect(frame).toContain('Custom skin logo')
+  })
+})
+
 describe('banner from a canonical session snapshot', () => {
   it('renders the tools, skills and MCP sections main showed', async () => {
     const { info } = canonicalResult('session.create', snapshot)
     const frame = await render(info)
 
-    expect(frame).toContain('v0.18.0 (2026.9.24)')
+    expect(frame).toContain('elnox v0.18.0 (2026.9.24)')
+    expect(frame).toContain('◆            ◆            ◆')
     expect(frame).toContain('claude-opus-5.5')
     expect(frame).toContain('/work/repo')
     expect(frame).toMatch(/file: patch, read_file, search_files, write_file/)

@@ -15,6 +15,7 @@ import { VERBS } from '../content/verbs.js'
 import { fmtDuration } from '../domain/messages.js'
 import { promptCacheLive, promptCacheTimeLeft, promptCacheWidestTimeLeft } from '../domain/usage.js'
 import { stickyPromptFromViewport } from '../domain/viewport.js'
+import { en } from '../i18n/en.js'
 import { messages, t as tr } from '../i18n/runtime.js'
 import { buildSubagentTree, treeTotals, widthByDepth } from '../lib/subagentTree.js'
 import { useScrollbarSnapshot, useViewportSnapshot } from '../lib/viewportStore.js'
@@ -247,7 +248,7 @@ export function displayStatus(status: string): string {
     return s.running
   }
 
-  if (status === 'summoning hermes…') {
+  if (status === en.status.summoning) {
     return s.summoning
   }
 

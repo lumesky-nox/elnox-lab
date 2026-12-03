@@ -37,6 +37,7 @@ import pytest
 
 from tests.e2e.core.terminal._vt import Screen
 from tests.fakes.fake_llm_provider import Text
+from tests.fixtures.child_env import prebuilt_tui_env
 
 from . import _helpers as H
 from ._pty_helpers import ProcessLedger, WsTerm, canon, poll
@@ -116,12 +117,12 @@ class Chat:
 
     def wait_composer(self, term: WsTerm) -> None:
         """The TUI painted its composer prompt and session banner, and its status bar no longer
-        reports a boot phase ("summoning hermes…", "starting agent…"). Profile-agnostic on purpose:
+        reports a boot phase ("starting elnox…", "starting agent…"). Profile-agnostic on purpose:
         which profile answered is judged by the provider/state.db assertions, not by this wait."""
         def ready() -> bool:
             s = term.text()
             return term.closed or ("❯" in s and "Session:" in s
-                                   and "startingagent" not in s and "summoninghermes" not in s)
+                                   and "startingagent" not in s and "startingelnox" not in s)
         try:
             poll(ready, 120, "the TUI composer to be ready")
             assert not term.closed, f"/api/pty closed (code={term.close_code}) during TUI startup"
@@ -175,7 +176,7 @@ def dash_env(tmp_path: Path):
     _require_tui()
     tui_dir = _private_tui(tmp_path)
     sb = H.make_sandbox(tmp_path, ("default", "alpha", "beta"), responder=_echo_responder)
-    dash = H.Dashboard(sb, tmp_path / "dashboard.log", extra_env={"HERMES_TUI_DIR": str(tui_dir)})
+    dash = H.Dashboard(sb, tmp_path / "dashboard.log", extra_env=prebuilt_tui_env(tui_dir))
     ledger = ProcessLedger(dash.proc.pid)
     try:
         yield sb, dash, ledger
