@@ -23,3 +23,5 @@ Windows now has a fail-closed SID, ACL and file-ID verifier. Darwin checks exten
 The disposable Linux launcher now reaches the real CLI, ACP and gateway entry guards after admission and starts the verified Electron binary for a read-only version probe. Native Windows/macOS verification and full packaged application startup remain open.
 
 The new disposable Linux verification package reaches real CLI help, ACP version dispatch and gateway module initialization after ownership admission. Its Bubblewrap worker enforces read-only mounts and private namespaces. Chromium sandbox provisioning and native Windows/macOS checks remain open.
+
+The offline Debian 13 VM passed the admitted sandboxed Chromium fixture on Electron 44.10.2. The first dashboard display-only branding slice passed its production build and all 636 dashboard tests. Production desktop startup and native Windows and macOS verification remain open. See NEXT_SESSION.md.

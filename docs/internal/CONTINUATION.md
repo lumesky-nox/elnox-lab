@@ -8,7 +8,8 @@ Use the elnox-development branch. On a fresh clone run `git fetch origin` and `g
 - Completed — the full renderer-only verification exited 1; the only failing file passed on a separate retry. See TEST_RESULTS.md.
 - Verified — Python and JavaScript fixture results, source builds, Linux unpacked validation and connected loopback TUI. See TEST_RESULTS.md and BASELINE_EXECUTION.md for exact scopes and overlap.
 - Selected — build-bound product identity with checked credential, gateway and service ownership. Native proof, implementation and distribution licensing remain open. See BLOCKERS.md and OWNER_ACTIONS.md.
-- Pending — gated rebrand implementation, cross-platform/live validation and release work. No release has been authorized.
+- Completed — dashboard display-only branding and Linux Chromium smoke in a disposable sandboxed fixture.
+- Pending — production desktop startup under the ownership contract, native Windows and macOS verification, remaining rebrand and release work.
 
 At every subsystem, test milestone, significant discovery, stage transition or interruption, update this file and related evidence, check status, commit coherent changes and push to origin/elnox-development. Checkpoint substantial progress about every 20–30 minutes. Only validated work is complete.
 

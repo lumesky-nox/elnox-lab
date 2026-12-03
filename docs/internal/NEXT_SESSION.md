@@ -35,7 +35,9 @@ The disposable package now supports `--launch-probe` for CLI, ACP, gateway and d
 
 ## Linux runtime verification
 
-The disposable Bubblewrap verifier now stages committed code, a self-contained interpreter and supplied dependencies. It checks package file hashes, modes and internal symlink targets before inherited startup and after the run. It requires read-only mounts and private mount, PID and network namespaces, then admits the elnox receipt before importing the real entry modules. Linux reached CLI help, ACP version dispatch and gateway module initialization. Chromium was admitted but refused its native sandbox check on the staged copy of Electron. A synthetic Hermes peer stayed outside the sandbox. Windows and macOS launch restrictions still apply.
+The disposable Bubblewrap verifier reaches CLI help, ACP version dispatch and gateway module initialization. The Linux Electron 44.10.2 fixture now also passes receipt admission, application readiness, local page load and renderer sandbox checks in the offline Debian 13 VM. Kernel status confirmed seccomp filtering and NoNewPrivs. The post-run inventory and synthetic Hermes peer checks passed. The prior failure on a read-only procfs and the emulation timeouts are recorded in TEST_RESULTS.md.
+
+The verification harness uses a minimal Electron app. Production desktop startup, GPU/display behavior and native Windows and macOS launch remain separate gates. See BOOTSTRAP_OWNERSHIP.md for isolation and reproduction.
 
 ## Dashboard branding checkpoint
 
@@ -43,6 +45,6 @@ Commit 91d6940642 changes the tab title and the mobile and desktop navigation wo
 
 ## Next task and remaining risks
 
-1. Run the Chromium smoke on a disposable trusted Linux package that has a valid supported sandbox configuration after staging. The current unprivileged copy cannot supply a root-owned setuid helper. Keep Chromium protections enabled. Exercise application and renderer initialization before turning this into a packaged desktop launch path.
+1. Scope the next display-only branding slice and its tests. Before exercising the inherited desktop main path, map and gate its recovery, gateway, registration and credential side effects under the ownership contract. The minimal sandboxed renderer smoke is already recorded.
 2. Obtain native, non-elevated Windows and macOS runners and run their receipt, ACL, junction and packaged lockout cases. Keep packaged launch disabled until native checks pass. Include ancestor replacement, redirected paths, access-denied and packaged runtime dependencies.
 3. Expand the disposable Python smoke beyond import and read-only CLI/ACP dispatch only after designing explicit mutation boundaries for session startup. The verifier leaves GatewayRunner, messaging adapters, recovery transactions and persistent state writers outside its scope. Retain eventual write-time receipt and filesystem identity checks, plus the distribution gates in COINSTALL_ARCHITECTURE.md.
