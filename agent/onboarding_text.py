@@ -18,14 +18,24 @@ from session_rules.onboarding_flow import Facts, next_beat
 from tools.set_theme_tool import ACCENT_SWATCHES
 
 CHAT_TITLE = "Getting started"
-GREETING = "Hi, I'm Hermes. Let's set things up for you. Then we'll get something cool done."
+GREETING = "Hi! Let's set things up for you. Then we'll get something cool done."
 
-# The scripted opening in each desktop UI language (apps/desktop/src/i18n/languages.ts), played before
-# the model speaks; the model writes the rest of the run in the user's language itself. Each greeting
-# is the desktop's first-run intro copy (firstRun.intro in apps/desktop/src/i18n/*_first_run.ts), its
-# two lines joined: keep the two equal.
+# The scripted opening plays before the model speaks, so it leaves the assistant's name to its persona.
 _GREETINGS = {
     "en": GREETING,
+    "ar": "مرحبًا! لنجهّز كل شيء لك، ثم ننجز معًا شيئًا رائعًا.",
+    "de": "Hallo! Richten wir alles für Sie ein. Danach machen wir etwas Cooles.",
+    "es": "¡Hola! Vamos a dejarlo todo listo para ti. Luego haremos algo genial.",
+    "fr": "Bonjour ! Configurons tout pour vous. Ensuite, nous ferons quelque chose de génial.",
+    "ja": "こんにちは。まずはあなたに合わせて設定しましょう。そのあと、何かすごいものを作りましょう。",
+    "ru": "Привет! Давайте всё настроим под вас. А потом сделаем что-нибудь классное.",
+    "zh": "你好！我们先帮你把一切设置好，然后一起做点很酷的事。",
+    "zh-hant": "你好！我們先幫你把一切設定好，然後一起做點很酷的事。",
+}
+
+# An existing onboarding conversation may have saved one of these lines before its first card opened.
+_LEGACY_GREETINGS = {
+    "en": "Hi, I'm Hermes. Let's set things up for you. Then we'll get something cool done.",
     "ar": "مرحبًا، أنا Hermes. لنجهّز كل شيء لك، ثم ننجز معًا شيئًا رائعًا.",
     "de": "Hallo, ich bin Hermes. Richten wir alles für Sie ein. Danach machen wir etwas Cooles.",
     "es": "Hola, soy Hermes. Vamos a dejarlo todo listo para ti. Luego haremos algo genial.",
@@ -61,6 +71,11 @@ def ui_language(locale: str | None) -> str:
 
 def greeting(locale: str | None) -> str:
     return _GREETINGS[ui_language(locale)]
+
+
+def is_scripted_greeting(text: object, locale: str | None) -> bool:
+    language = ui_language(locale)
+    return text in (_GREETINGS[language], _LEGACY_GREETINGS[language])
 
 
 def question(beat: str, locale: str | None) -> str:
@@ -100,7 +115,7 @@ _NVIDIA = {
 
 
 def facts_block(facts: Facts) -> str:
-    whose = ("the computer running Hermes, which is not the one in front of the user"
+    whose = ("the computer running the backend, which is not the one in front of the user"
              if facts.facts_source == "remote" else "this computer")
     lines = [f"What you know about {whose}: {facts.os} on {facts.arch or 'an unknown architecture'}, "
              f"a {facts.machine_kind}."]
@@ -116,7 +131,7 @@ def facts_block(facts: Facts) -> str:
 def opening_prompt(facts: Facts) -> str:
     """The hidden first turn of the onboarding chat: every rule of the run."""
     dimensions = "\n".join(f"- {name}: {buckets}" for name, buckets in PROFILE_DIMENSIONS)
-    return f"""[System note: This is the user's first time opening the Hermes desktop app. You run their first-run onboarding in this chat. The beats, in order: their name, the theme (accent colour; light or dark only if they ask), the layout, connectors, plugins, a tour, then the first thing you build for them.
+    return f"""[System note: This is the user's first time opening the elnox desktop app. You run their first-run onboarding in this chat. If you introduce yourself, use your active persona's name. The beats, in order: their name, the theme (accent colour; light or dark only if they ask), the layout, connectors, plugins, a tour, then the first thing you build for them.
 
 How it works:
 - setup_beat shows a beat's card and waits for the user. setup_beat(beat="next") shows the next beat. Its result carries their answer and a reminder of what to do next. Follow the reminder.

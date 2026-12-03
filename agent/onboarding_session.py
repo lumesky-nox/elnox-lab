@@ -63,17 +63,17 @@ def onboarding_prelude(agent, history: Iterable[dict]) -> Iterator[tuple[str, st
     from agent.agent_init_session import agent_interface
     from session_rules.onboarding_flow import PENDING, is_active
     from agent.onboarding_record import load
-    from agent.onboarding_text import greeting
+    from agent.onboarding_text import greeting, is_scripted_greeting
     if not builds_onboarding(agent):
         return None
     record = load(agent._session_db, agent.session_id, persistence=agent_interface(agent))
     if record is None or not is_active(record) or record["beats"]["name"] != PENDING:
         return None
-    hello = greeting((record.get("facts") or {}).get("locale"))
-    said = any(m.get("role") == "assistant" and m.get("content") == hello for m in history)
+    locale = (record.get("facts") or {}).get("locale")
+    said = any(m.get("role") == "assistant" and is_scripted_greeting(m.get("content"), locale) for m in history)
 
     def opening():
-        yield ("" if said else hello), "setup_beat", {"beat": "name"}
+        yield ("" if said else greeting(locale)), "setup_beat", {"beat": "name"}
     return opening()
 
 

@@ -29,6 +29,7 @@ from agent.prompt_builder import (
 from agent import prompt_builder as _pb
 from agent.runtime_cwd import resolve_agent_cwd, resolve_context_cwd
 from hermes_constants import get_default_hermes_root, get_hermes_home
+from hermes_cli.default_soul import DELEGATED_ASSISTANT_IDENTITY
 from utils import is_truthy_value
 
 logger = logging.getLogger(__name__)
@@ -579,7 +580,10 @@ def _identity_parts(agent: Any, ctx_len: Optional[int]) -> tuple[list[str], bool
     Returns ``(parts, soul_loaded)``."""
     wants_soul = agent.load_soul_identity or not agent.skip_context_files
     _soul_content = _pb.load_soul_md(ctx_len, home_override=_agent_home(agent)) if wants_soul else None
-    return ([_soul_content], True) if _soul_content else ([DEFAULT_AGENT_IDENTITY], False)
+    if _soul_content:
+        return [_soul_content], True
+    fallback = DELEGATED_ASSISTANT_IDENTITY if getattr(agent, "platform", None) == "subagent" else DEFAULT_AGENT_IDENTITY
+    return [fallback], False
 
 
 def _guidance_parts(agent: Any) -> list[str]:

@@ -166,15 +166,17 @@ def test_the_opening_plays_the_greeting_and_name_card_until_the_name_card_was_sh
     assert list(onboarding_prelude(agent, [])) == [(GREETING, "setup_beat", {"beat": "name"})]
     relaunch = [{"role": "assistant", "content": GREETING}]
     assert list(onboarding_prelude(agent, relaunch)) == [("", "setup_beat", {"beat": "name"})]
+    legacy = [{"role": "assistant", "content": "Hi, I'm Hermes. Let's set things up for you. Then we'll get something cool done."}]
+    assert list(onboarding_prelude(agent, legacy)) == [("", "setup_beat", {"beat": "name"})]
     onboarding_record.advance(db, "onb", Shown("name"), persistence=db)
     assert onboarding_prelude(agent, []) is None
     assert onboarding_prelude(SimpleNamespace(valid_tool_names={"terminal"}), []) is None
 
 
 @pytest.mark.parametrize("locale, opens_with, asks", [
-    ("de", "Hallo, ich bin Hermes.", "Wie darf ich Sie nennen?"),
-    ("zh_TW", "你好，我是 Hermes。我們", "我該怎麼稱呼你？"),
-    ("ja-JP", "こんにちは、Hermes です。", "なんとお呼びすればいいですか？"),
+    ("de", "Hallo!", "Wie darf ich Sie nennen?"),
+    ("zh_TW", "你好！我們", "我該怎麼稱呼你？"),
+    ("ja-JP", "こんにちは。", "なんとお呼びすればいいですか？"),
     ("tlh", GREETING, "What should I call you?"),
     (None, GREETING, "What should I call you?"),
 ])

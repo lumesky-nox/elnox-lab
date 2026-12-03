@@ -5,6 +5,7 @@ fixed in #86313; load_soul_md now accepts home_override.
 """
 
 import threading
+from types import SimpleNamespace
 
 
 def test_soul_md_scoped_to_home_override_not_ambient(tmp_path, monkeypatch):
@@ -60,3 +61,14 @@ def test_soul_md_ambient_unchanged_without_override(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(home))
 
     assert prompt_builder.load_soul_md() == "AMBIENT SOUL"
+
+
+def test_delegate_without_a_persona_has_a_distinct_fallback():
+    from agent.system_prompt import _identity_parts
+
+    agent = SimpleNamespace(load_soul_identity=False, skip_context_files=True, platform="subagent")
+    parts, loaded = _identity_parts(agent, None)
+
+    assert not loaded
+    assert parts[0].startswith("You are a delegated assistant in elnox.")
+    assert "MORPHY" not in parts[0]

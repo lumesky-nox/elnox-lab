@@ -49,7 +49,22 @@ class TestEnsureHermesHome:
             ensure_hermes_home()
             soul_path = tmp_path / "SOUL.md"
             assert soul_path.exists()
-            assert soul_path.read_text(encoding="utf-8").strip() != ""
+            assert soul_path.read_text(encoding="utf-8").startswith(
+                "You are MORPHY, the default home assistant in elnox."
+            )
+
+    def test_morphy_name_can_be_customized_without_reseeding(self, tmp_path):
+        from agent.prompt_builder import load_soul_md
+        from hermes_cli.config import _ensure_default_soul_md
+
+        with patch.dict(os.environ, {"HERMES_HOME": str(tmp_path)}):
+            ensure_hermes_home()
+            soul = tmp_path / "SOUL.md"
+            customized = soul.read_text(encoding="utf-8").replace("MORPHY", "Juniper", 1)
+            soul.write_text(customized, encoding="utf-8")
+            _ensure_default_soul_md(tmp_path)
+            assert soul.read_text(encoding="utf-8") == customized
+            assert load_soul_md(home_override=tmp_path) == customized
 
 
     def test_upgrades_legacy_template_soul_md(self, tmp_path):

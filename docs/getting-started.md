@@ -1,0 +1,37 @@
+# Getting started with elnox
+
+elnox by nox perofu is based on Hermes Agent v0.23.6. MORPHY is the default home assistant. The inherited providers, plugin interfaces, and profile and session formats retain their existing identifiers.
+
+## Try the elnox commands on Linux
+
+From the source checkout, use CPython 3.11 or later to run the disposable package fixture.
+
+```sh
+python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command -- --help
+python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command -- status --profile worker
+python3 -B docs/internal/fixtures/packaged_bootstrap.py acp --product-command -- --version
+```
+
+Each invocation stages the corresponding `elnox` or `elnox-acp` executable in a temporary directory and verifies its installation receipt before displaying help, version or status. The fixture supplies the `default` and `worker` profiles. These launchers currently provide read-only inspection on Linux. Interactive chat, ACP protocol sessions, and service lifecycle operations through these launchers are pending.
+
+## Run the TUI from source
+
+Use a disposable development profile and the pinned Python, Node and pnpm versions from the [contributor instructions](../CONTRIBUTING.md). In Bash, set the profile before activating the source checkout. The inherited source commands retain their command names during the transition.
+
+```sh
+export HERMES_HOME="$(mktemp -d)"
+source ./activate
+pnpm install --frozen-lockfile
+pnpm --dir ui-tui run build
+hermes --tui
+```
+
+Use `/help` in the TUI to see available commands. Model-backed conversations require a configured provider. Follow your provider's normal setup instructions.
+
+## Give your assistant a name
+
+Open `SOUL.md` in the active development profile and replace MORPHY in the first sentence with your chosen name. Keep any instructions you want the assistant to follow. Start a new conversation to load the revised persona. Existing conversations keep their original records.
+
+To change the default profile label shown by clients that display it, use the inherited command `hermes profile rename default "Your label"` inside that same development environment. The profile label and the persona in `SOUL.md` are separately editable.
+
+The source and its notices trace to [Hermes Agent](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6). The [root license](../LICENSE) and component notices apply.
