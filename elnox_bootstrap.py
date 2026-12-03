@@ -5,16 +5,19 @@ for provisioning the fixed receipt alongside this entry point.
 """
 
 import argparse
+import ast
 from contextlib import contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import errno
+import hashlib
 from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
 import stat
+import subprocess
 import sys
 from types import ModuleType
 
@@ -453,7 +456,101 @@ def _sticky_profile(root: Path, uid: int, expected_id: tuple[int, int]) -> str |
         os.close(root_fd)
 
 
-def _admit(code: Path, surface: str, profile: str | None) -> dict:
+_PYTHON_PROBE_ENTRIES = {
+    "cli": ("hermes_cli", "main.py"),
+    "acp": ("acp_adapter", "entry.py"),
+    "gateway": ("gateway", "run.py"),
+}
+_PROBE_NAME = "_elnox_admitted_probe"
+
+
+def _open_probe_directory(location, uid, expected=None, *, parent=None):
+    fd = os.open(location, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    try:
+        info = os.fstat(fd)
+        _verify_owner(info, uid, "launch probe directory")
+        if expected is not None and _file_id(info) != expected:
+            raise BootstrapRefusal("code root changed before the launch probe")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _python_launch_probe(directory, surface, uid):
+    package, filename = _PYTHON_PROBE_ENTRIES[surface]
+    fd = _open_probe_directory(package, uid, parent=directory)
+    try:
+        source = _read_record(fd, filename, uid, 1024 * 1024)
+    finally:
+        os.close(fd)
+    path = f"{package}/{filename}"
+    tree = ast.parse(source, filename=path)
+    statements = tree.body[1:] if ast.get_docstring(tree, clean=False) is not None else tree.body
+    guard = ast.parse(f"if __name__ == {_PROBE_NAME!r}: raise SystemExit(0)").body[0]
+    if not statements or ast.dump(statements[0]) != ast.dump(guard):
+        raise BootstrapRefusal("Python entry point is missing its first-statement launch probe guard")
+    try:
+        exec(compile(tree, path, "exec"), {"__name__": _PROBE_NAME})
+    except SystemExit as exc:
+        if exc.code != 0:
+            raise BootstrapRefusal("Python entry point rejected the launch probe") from exc
+    else:
+        raise BootstrapRefusal("Python entry point did not stop at the launch probe guard")
+    return {"entry": path}
+
+
+def _verify_elf_probe_file(handle, name, uid, digest, *, executable=False):
+    info = os.fstat(handle.fileno())
+    _verify_owner(info, uid, name)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or (executable and not info.st_mode & stat.S_IXUSR):
+        raise BootstrapRefusal(f"{name} must be a protected single-link file of the expected type")
+    if handle.read(4) != b"\x7fELF":
+        raise BootstrapRefusal(f"{name} is not an ELF file")
+    handle.seek(0)
+    if not re.fullmatch("[0-9a-f]{64}", digest) or hashlib.file_digest(handle, "sha256").hexdigest() != digest:
+        raise BootstrapRefusal(f"{name} differs from the installation receipt")
+
+
+def _desktop_launch_probe(directory, receipt, uid):
+    binary_digest = _text(receipt, "desktop_probe_sha256")
+    library_digest = _text(receipt, "desktop_ffmpeg_sha256")
+    runtime = _open_probe_directory("desktop-runtime", uid, parent=directory)
+    try:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open("libffmpeg.so", flags, dir_fd=runtime), "rb") as library:
+            _verify_elf_probe_file(library, "Electron companion library", uid, library_digest)
+        with os.fdopen(os.open("electron", flags, dir_fd=runtime), "rb") as executable:
+            _verify_elf_probe_file(executable, "Electron executable", uid, binary_digest, executable=True)
+            fd = executable.fileno()
+            completed = subprocess.run(
+                [f"/proc/self/fd/{fd}", "-p", "process.versions.electron"],
+                env={"ELECTRON_RUN_AS_NODE": "1"}, pass_fds=(fd,),
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, check=False,
+            )
+    finally:
+        os.close(runtime)
+    version = completed.stdout.strip()
+    if completed.returncode != 0 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?", version):
+        raise BootstrapRefusal("Electron runtime version probe failed")
+    return {"entry": "desktop-runtime/electron", "electron_version": version}
+
+
+def _run_launch_probe(code, context, receipt, surface, uid):
+    root_id = dict(context.directory_ids)["code_root"]
+    fd = _open_probe_directory(code, uid, root_id)
+    try:
+        _refuse_pending_recovery(fd, uid)
+        if surface == "desktop":
+            return _desktop_launch_probe(fd, receipt, uid)
+        return _python_launch_probe(fd, surface, uid)
+    finally:
+        os.close(fd)
+
+
+def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool = False) -> dict:
+    if launch_probe and sys.platform != "linux":
+        raise BootstrapRefusal("packaged launch probes require verified native platform tests")
     windows = WindowsReceipt() if sys.platform == "win32" else None
     if windows is not None:
         principal = windows.principal
@@ -548,7 +645,10 @@ def _admit(code: Path, surface: str, profile: str | None) -> dict:
 
     for name, expected in context.directory_ids:
         check_owned_directory(Path(getattr(context, name)), expected)
-    return asdict(context)
+    result = asdict(context)
+    if launch_probe:
+        result["launch_probe"] = _run_launch_probe(code, context, record, surface, uid)
+    return result
 
 
 def main() -> int:
@@ -558,12 +658,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("surface", choices=("cli", "acp", "gateway", "desktop"))
     parser.add_argument("--profile")
+    parser.add_argument("--launch-probe", action="store_true")
     args = parser.parse_args()
     try:
         entry = Path(__file__).absolute()
         code = entry.parent if sys.platform == "win32" else entry.resolve(strict=True).parent
-        result = _admit(code, args.surface, args.profile)
-    except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError) as exc:
+        result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
+    except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, default=str))

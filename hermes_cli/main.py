@@ -8,6 +8,10 @@ Usage:
     hermes <cmd> --help        # Per-command help
 """
 
+# The admitted elnox launch probe returns before importing the startup graph.
+if __name__ == "_elnox_admitted_probe":
+    raise SystemExit(0)
+
 # hermes_bootstrap must be the very first import — it sets up UTF-8 stdio on
 # Windows (no-op on POSIX). Guarded: after a ``git pull`` / interrupted
 # ``hermes update`` the editable install's ``.pth`` may not list it yet; crashing

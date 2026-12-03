@@ -3,6 +3,10 @@
 Provides ``start_gateway()`` (start all configured adapters) and ``GatewayRunner`` (lifecycle).
 Run via ``python -m gateway.run`` or ``python cli.py --gateway``."""
 
+# The admitted elnox launch probe returns before importing the startup graph.
+if __name__ == "_elnox_admitted_probe":
+    raise SystemExit(0)
+
 # hermes_bootstrap must be the very first import (UTF-8 stdio on Windows; no-op on POSIX).
 try:
     import hermes_bootstrap

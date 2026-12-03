@@ -8,6 +8,10 @@ Usage::
     python -m acp_adapter.entry   # or: hermes acp / hermes-acp
 """
 
+# The admitted elnox launch probe returns before importing the startup graph.
+if __name__ == "_elnox_admitted_probe":
+    raise SystemExit(0)
+
 # IMPORTANT: hermes_bootstrap must be the very first import — UTF-8 stdio
 # on Windows.  No-op on POSIX.  See hermes_bootstrap.py for full rationale.
 try:

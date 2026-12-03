@@ -110,3 +110,18 @@ def test_native_windows_bundle_and_foreign_grant(bundle):
     result = _launch(bundle, "desktop")
     assert result.returncode == 1 and "foreign SID" in result.stderr
     assert not (bundle / "payload.started").exists()
+
+
+@pytest.mark.platforms("windows", "macos")
+def test_packaged_launch_remains_disabled_before_receipt_open(tmp_path):
+    import shutil
+
+    source = Path(__file__).resolve().parents[1] / "elnox_bootstrap.py"
+    entry = tmp_path / source.name
+    shutil.copyfile(source, entry)
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", str(entry), "desktop", "--launch-probe"],
+        capture_output=True, text=True, timeout=15, check=False,
+    )
+    assert result.returncode == 1
+    assert "packaged launch probes require verified native platform tests" in result.stderr
