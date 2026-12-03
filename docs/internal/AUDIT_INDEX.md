@@ -38,3 +38,5 @@ Review source at the individual change site before each edit. These records and 
 The renderer-only suite now has a terminal baseline. The readiness table supports preparing the ownership design and scoped branding edits. The owner-authorized High review has since selected an architecture. Changes to real accounts, registrations or persistent data remain outside this audit. The audit remains scoped to the documented paths and evidence.
 
 The Medium startup inventory in [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md) traces recovery before launcher-home pinning, desktop early reads, child-side and parent-side path selection, and the first auth lock. It scopes a read-only resolver and its acceptance cases.
+
+The first standalone implementation is `product_ownership.py`. BOOTSTRAP_OWNERSHIP.md documents its caller contract. TEST_RESULTS.md records the modeled cross-platform and native Linux checks. Bootstrap integration and native Windows/macOS verification remain open.

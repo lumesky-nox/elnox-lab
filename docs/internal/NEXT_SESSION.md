@@ -1,15 +1,10 @@
-# Handoff for Main — resume on GPT-6.2 Astra Medium
+# Handoff for Main
 
-**Decision complete.** On `lumesky-nox/elnox-lab`, branch `development`, the final architecture and fixture commit is **`df96cc933ee8bae5578ff9e6f8bb636a2b24c1f7`**. The preceding selector checkpoint is `bc054ff14e17ab711d7aace79f21d1e6d4b4a991`. The immediate successor of the architecture commit records this handoff. To obtain this handoff's own full commit SHA even after subsequent work:
+Work on `elnox-development` in `lumesky-nox/elnox-lab`. The default branch is `main`. Both descend from the parentless import `6a375b5383e59ceaf7bd8a04f88aa921c61e61d5`, whose tree exactly matched the former development tip `d957b8e8241fcce12aa51696914d157bba6f2f75`. The owner authorized removal of the former development and baseline refs. The original Hermes v0.23.6 history and authorship are available upstream at `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. See UPSTREAM.md for provenance. The clean migration and README attribution are at `ab23a91c94db9036ee23adf9c9d1e0f4b465730d`.
 
-```sh
-git fetch origin development
-git log --reverse --format=%H df96cc933ee8bae5578ff9e6f8bb636a2b24c1f7..origin/development -- docs/internal/NEXT_SESSION.md | head -1
-git ls-remote origin refs/heads/development
-git status -sb
-```
+Verify the remote with `git fetch --prune origin`, `git log -3 origin/elnox-development`, and `git ls-remote --symref origin HEAD 'refs/heads/*' 'refs/tags/*'`. Configure local Git identity as `nox perofu <363093772+lumesky-nox@users.noreply.github.com>` before committing. Verify author and committer before pushing.
 
-Read [the selected architecture](COINSTALL_ARCHITECTURE.md), [coexistence evidence](COEXISTENCE_EVIDENCE.md), [blockers](BLOCKERS.md), [test commands and outcomes](TEST_RESULTS.md) and [owner actions](OWNER_ACTIONS.md). High review was authorized and completed. Main can continue on Medium, with at most two concurrent subagents. All fixture runs ended. The committed fixtures synthesize their inputs. No prior worker's temporary files are needed.
+Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
 ## What was recovered
 
@@ -22,9 +17,12 @@ At takeover the branch was `73ef5d0b`. The preserved Hermes v0.23.6 source is `a
 - Apply positive ownership checks to registration, attach, stop, profile removal, update and uninstall. Distinct launcher argv matters even with clean directories. Tie updates to the owning steward, trusted channel and installed receipt; retain user data by default. Preserve licensing, authorship and provider infrastructure.
 - Five committed fixture programs cover inherited process/SCM classifiers, concurrent synthetic OAuth rotation and reconciliation, 28 service lifecycle orderings on modeled OS stores, four two-process external lease scenarios, and signed mock manifests with interrupted pointer-switch recovery. They did not install an elnox binary or register native services.
 
-## First task and remaining risks
+## Completed first production stage
 
-1. **Startup inventory completed on Medium.** Read [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md) before implementing. It traces the requested entries and defines inputs, outputs and zero-side-effect acceptance cases. The next production step, once authorized, is the read-only resolver in isolation. Keep recovery, registration and credential writers disconnected during that slice. Six synthetic desktop-path precedence checks passed; see TEST_RESULTS.md.
-2. Verify path aliases, hard links, privileged scope changes, legacy installations and denial or replacement between inspection and mutation. Prove receipt binding and lock publication/recovery under crashes and simultaneous starts. Failure after a provider accepts a rotating grant can require fresh login; the fixture does not guarantee upstream will issue independent concurrent grants. Keep automatic welcome claiming disabled for an elnox implementation unless eligibility can be preserved without accessing Hermes credentials.
-3. Exercise the complete native acceptance matrix in COINSTALL_ARCHITECTURE.md on disposable Linux, Windows and macOS hosts. Include the unmodified peer's uninstall/update in the reverse direction, reboot, service manager effective state, same external token and conflicting ports. Test stale/malformed external locks and legacy reader compatibility before enabling that adapter. The current fixture results do not certify an installed side-by-side pair.
-4. Keep separate release gates for publisher and package IDs, signing/feed ownership, provider permission, and actual artifact notices. No live accounts, real registrations, public rebrand, publishing, or changes to the reserved release repository are authorized. Continue to verify future checkpoints against origin/development.
+`product_ownership.py` now resolves a trusted product/install descriptor and independent launch principal with read-only directory observations. It returns canonical code, data, profile, runtime, desktop and shared-auth locations and available directory identities. `tests/test_product_ownership.py` passed 94 tests on Linux with one native Windows junction case skipped. Five inherited packaging metadata cases also passed. The code is standalone and ready for the next bootstrap integration slice.
+
+## Next task and remaining risks
+
+1. Wire a read-only bootstrap caller that supplies verified installation receipts, principal, native base directories and known foreign roots before inherited imports. Start with a disposable launcher test for explicit profile, sticky versus pinned launch, scrubbed environment and interrupted checkout. Add matching Electron policy tests. Keep the resolver's observed snapshot separate from any authority to mutate.
+2. Run the native Windows junction case and the macOS filesystem tests. Verify ACL and junction behavior, hard-linked credential files before use, mount aliases, privileged scope changes, and replacement between observation and mutation. Prove receipt and lock publication under concurrent starts and crashes before wiring writers.
+3. Follow the native acceptance matrix in COINSTALL_ARCHITECTURE.md for reverse compatibility with unmodified Hermes, service read-back, external account locks and signed updater/rollback. Provider grant loss during rotation, package identities, release feeds and artifact notices remain separate gates. Preserve existing installations and use only disposable state until broader work is authorized.

@@ -48,3 +48,5 @@ See [additional selector evidence](COEXISTENCE_EVIDENCE.md) for simulated Window
 ## High review disposition
 
 Architecture selection is resolved in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md). The implementation and release gates are native read-back and ownership verification in both lifecycle directions, uncertain token rotation after a crash, mixed-version external reservation compatibility, signed receiver tests, and authorization for production changes. Existing scoped evidence and historical design candidates above remain available for comparison. See OWNER_ACTIONS.md for independent publishing and notice obligations.
+
+The read-only resolver stage is complete. Remaining ownership proof includes trusted receipt loading, actual boot-time caller integration, file-level aliases and native service lifecycle checks. See NEXT_SESSION.md.

@@ -45,3 +45,5 @@ Recovered development at 73ef5d0b. The owner authorized High for co-installation
 High review selected the product/installation ownership contract and exercised disposable credential, service, legacy selector, external reservation and update fixtures. The architecture decision closes the design deferral. Native coexistence remains an implementation acceptance gate. The Main handoff in NEXT_SESSION.md resumes at Medium.
 
 The Medium startup inventory in [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md) traces recovery before launcher-home pinning, desktop early reads, child-side and parent-side path selection, and the first auth lock. It scopes a read-only resolver and its acceptance cases.
+
+The owner consolidated the visible Git history. The parentless import matched every former development tree entry. GitHub main and elnox-development were verified before retiring the old remote branches. The repository had no visible tags. Subsequent work added the isolated product ownership resolver and recorded 99 passes plus one Windows-only skip across the two targeted files.
