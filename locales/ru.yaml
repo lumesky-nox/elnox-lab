@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 {count} изображение прикреплено"
     images_attached_other: "📎 Изображений прикреплено: {count}"
     command_interrupted: "Команда прервана."
-    welcome: "Добро пожаловать в Hermes Agent! Введите сообщение или /help для списка команд."
+    welcome: "Добро пожаловать в elnox! Введите сообщение или /help для списка команд."
     vscode_images_hint: "VS Code может показывать здесь изображения в полном разрешении: включите terminal.integrated.enableImages в настройках."
     activated_skills_label: "Активированные навыки:"
     redaction_disabled_title: "⚠  Скрытие секретов ВЫКЛЮЧЕНО"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[Ответ преобразован после потоковой передачи]"
     banner_tagline: "{name} — фреймворк ИИ-агентов"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "Фоновые процессы нельзя корректировать; остановите их или прочитайте лог."
     count_live: "активных: {count}"

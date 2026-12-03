@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 已附加 {count} 张图片"
     images_attached_other: "📎 已附加 {count} 张图片"
     command_interrupted: "命令已中断。"
-    welcome: "欢迎使用 Hermes Agent！输入你的消息，或输入 /help 查看命令。"
+    welcome: "欢迎使用 elnox！输入你的消息，或输入 /help 查看命令。"
     vscode_images_hint: "VS Code 可以在这里以完整分辨率显示图片：请在设置中开启 terminal.integrated.enableImages。"
     activated_skills_label: "已激活的技能："
     redaction_disabled_title: "⚠  密钥脱敏已禁用"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[回复在流式输出后已被转换]"
     banner_tagline: "{name} - AI 代理框架"
-    banner_version: "Hermes Agent v{version}（{date}）"
+    banner_version: "elnox v{version}（{date}）"
   subagents:
     cannot_steer_process: "后台进程无法引导；请停止它或查看日志。"
     count_live: "{count} 个运行中"

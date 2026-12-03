@@ -2185,7 +2185,7 @@ cli:
     images_attached_one: "📎 {count} kép csatolva"
     images_attached_other: "📎 {count} kép csatolva"
     command_interrupted: "Parancs megszakítva."
-    welcome: "Üdv a Hermes Agentben! Írd be az üzenetedet, vagy a /help paranccsal nézd meg a parancsokat."
+    welcome: "Üdv a elnoxben! Írd be az üzenetedet, vagy a /help paranccsal nézd meg a parancsokat."
     vscode_images_hint: "A VS Code itt teljes felbontású képeket is meg tud jeleníteni: kapcsold be a(z) terminal.integrated.enableImages beállítást."
     activated_skills_label: "Aktivált skillek:"
     redaction_disabled_title: "⚠  A titkok kitakarása KI VAN KAPCSOLVA"
@@ -2266,7 +2266,7 @@ cli:
   render:
     response_transformed: "[A válasz a streamelés után átalakult]"
     banner_tagline: "{name} - AI-ügynök keretrendszer"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "Háttérfolyamatok nem irányíthatók; állítsd le őket, vagy olvasd el a naplót."
     count_live: "{count} élő"

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -105,15 +106,57 @@ def launch(bundle: Path, surface: str, *, launch_probe: bool = False) -> int:
     return result.returncode
 
 
+def provision_commands(parent: Path) -> Path:
+    """Stage Linux command files and an inert sibling Hermes installation."""
+    if sys.platform != "linux":
+        raise ValueError("disposable product commands currently require Linux")
+    bundle = provision(parent)
+    peer = parent / "hermes-peer"
+    peer.mkdir(mode=0o700)
+    (peer / "survivor").write_text("synthetic Hermes installation\n", encoding="utf-8")
+    code = bundle / "code"
+    receipt = code / ".elnox-install.json"
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    record["foreign_roots"] = [str(peer)]
+    receipt.write_text(json.dumps(record), encoding="utf-8")
+    bin_dir = bundle / "bin"
+    bin_dir.mkdir(mode=0o700)
+    interpreter = str(Path(sys.executable).resolve(strict=True))
+    for name, surface in (("elnox", "cli"), ("elnox-acp", "acp")):
+        command = [interpreter, "-I", "-S", "-B", str(code / "elnox_bootstrap.py"),
+                   surface, "--product-command", "--"]
+        launcher = bin_dir / name
+        launcher.write_text(f'#!/bin/sh\nexec {shlex.join(command)} "$@"\n', encoding="utf-8")
+        launcher.chmod(0o700)
+    return bundle
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("surface", choices=_SURFACES)
-    parser.add_argument("--launch-probe", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--launch-probe", action="store_true")
+    mode.add_argument("--product-command", action="store_true")
     parser.add_argument("--electron-dist", type=Path)
-    args = parser.parse_args()
+    head = sys.argv[1:]
+    tail = []
+    if "--" in head:
+        split = head.index("--")
+        head, tail = head[:split], head[split + 1:]
+    args = parser.parse_args(head)
     if args.electron_dist is not None and (not args.launch_probe or args.surface != "desktop"):
         parser.error("--electron-dist is only for the disposable desktop launch probe")
     surface = args.surface
+    if args.product_command:
+        if surface not in {"cli", "acp"} or sys.platform != "linux":
+            parser.error("disposable product commands require cli or acp on Linux")
+        with TemporaryDirectory(prefix="elnox-commands-") as scratch:
+            package = provision_commands(Path(scratch).resolve())
+            executable = "elnox-acp" if surface == "acp" else "elnox"
+            raise SystemExit(subprocess.run([str(package / "bin" / executable), *tail],
+                                            cwd=package, env={}, check=False, timeout=20).returncode)
+    if tail:
+        parser.error("launcher arguments after -- require --product-command")
     here = Path(__file__).resolve().parent
     if Path(__file__).name == "launch.py":
         raise SystemExit(launch(here, surface, launch_probe=args.launch_probe))

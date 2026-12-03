@@ -651,6 +651,36 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     return result
 
 
+def _product_command(code: Path, surface: str, argv: list[str]) -> int:
+    """Run launcher-owned commands without entering inherited startup."""
+    prog = "elnox-acp" if surface == "acp" else "elnox"
+    parser = argparse.ArgumentParser(
+        prog=prog, description="Inspect a verified elnox installation.",
+        epilog="This launcher supports help, version and status on Linux.",
+        add_help=False, allow_abbrev=False,
+    )
+    parser.add_argument("-p", "--profile", help="Select an installed profile")
+    commands = parser.add_mutually_exclusive_group()
+    commands.add_argument("-h", "--help", dest="command", action="store_const", const="help",
+                          help="Show launcher help")
+    commands.add_argument("-V", "--version", dest="command", action="store_const", const="version",
+                          help="Show the development build's upstream baseline")
+    commands.add_argument("operation", nargs="?", choices=("help", "version", "status"),
+                          help="Show launcher help, version or verified installation status")
+    args = parser.parse_args(argv)
+    if sys.platform != "linux":
+        raise BootstrapRefusal("packaged commands require verified native platform tests")
+    context = _admit(code, surface, args.profile)
+    operation = args.command or args.operation or "help"
+    if operation == "version":
+        print(f"{prog} development build (Hermes Agent v0.23.6 baseline)")
+    elif operation == "status":
+        print(json.dumps(context, default=str))
+    else:
+        parser.print_help()
+    return 0
+
+
 def main() -> int:
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         print("Run the elnox bootstrap with a trusted Python and -I -S -B.", file=sys.stderr)
@@ -658,11 +688,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("surface", choices=("cli", "acp", "gateway", "desktop"))
     parser.add_argument("--profile")
-    parser.add_argument("--launch-probe", action="store_true")
-    args = parser.parse_args()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--launch-probe", action="store_true")
+    mode.add_argument("--product-command", action="store_true")
+    head, separator, tail = sys.argv[1:], False, []
+    if "--" in head:
+        split = head.index("--")
+        head, separator, tail = head[:split], True, head[split + 1:]
+    args = parser.parse_args(head)
+    if args.product_command and (args.surface not in {"cli", "acp"} or args.profile is not None):
+        parser.error("use cli or acp with --product-command and pass profile selection after --")
+    if separator and not args.product_command:
+        parser.error("launcher arguments after -- require --product-command")
     try:
         entry = Path(__file__).absolute()
         code = entry.parent if sys.platform == "win32" else entry.resolve(strict=True).parent
+        if args.product_command:
+            return _product_command(code, args.surface, tail)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)

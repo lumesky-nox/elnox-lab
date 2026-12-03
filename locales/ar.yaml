@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 {count} صورة مرفقة"
     images_attached_other: "📎 {count} صور مرفقة"
     command_interrupted: "قُطع الأمر."
-    welcome: "مرحبًا بك في Hermes Agent! اكتب رسالتك أو /help لعرض الأوامر."
+    welcome: "مرحبًا بك في elnox! اكتب رسالتك أو /help لعرض الأوامر."
     vscode_images_hint: "يمكن لـ VS Code عرض الصور بدقة كاملة هنا: فعّل terminal.integrated.enableImages في الإعدادات."
     activated_skills_label: "المهارات المفعّلة:"
     redaction_disabled_title: "⚠  إخفاء الأسرار معطّل"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[تم تحويل الرد بعد البث]"
     banner_tagline: "{name} - إطار عمل وكلاء الذكاء الاصطناعي"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "لا يمكن توجيه عمليات الخلفية؛ أوقفها أو اقرأ السجل."
     count_live: "{count} نشطة"

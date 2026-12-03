@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 {count} beeld aangeheg"
     images_attached_other: "📎 {count} beelde aangeheg"
     command_interrupted: "Opdrag onderbreek."
-    welcome: "Welkom by Hermes Agent! Tik jou boodskap of /help vir opdragte."
+    welcome: "Welkom by elnox! Tik jou boodskap of /help vir opdragte."
     vscode_images_hint: "VS Code kan hier beelde in volle resolusie wys: skakel terminal.integrated.enableImages in die instellings aan."
     activated_skills_label: "Geaktiveerde vaardighede:"
     redaction_disabled_title: "⚠  Geheim-redigering is GEDEAKTIVEER"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[Antwoord na stroming getransformeer]"
     banner_tagline: "{name} - KI-agentraamwerk"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "Agtergrondprosesse kan nie gestuur word nie; stop hulle of lees die log."
     count_live: "{count} lewendig"

@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 {count} íomhá ceangailte"
     images_attached_other: "📎 {count} íomhá ceangailte"
     command_interrupted: "Briseadh isteach ar an ordú."
-    welcome: "Fáilte go Hermes Agent! Clóscríobh do theachtaireacht nó /help le haghaidh orduithe."
+    welcome: "Fáilte go elnox! Clóscríobh do theachtaireacht nó /help le haghaidh orduithe."
     vscode_images_hint: "Is féidir le VS Code íomhánna lánrúin a thaispeáint anseo: cas air terminal.integrated.enableImages sna socruithe."
     activated_skills_label: "Scileanna gníomhachtaithe:"
     redaction_disabled_title: "⚠  Tá ceilt rún DÍCHUMASAITHE"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[Freagra claochlaithe tar éis an tsruthaithe]"
     banner_tagline: "{name} - Creatlach Gníomhaire IS"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "Ní féidir próisis chúlra a stiúradh; stop iad nó léigh an loga."
     count_live: "{count} beo"

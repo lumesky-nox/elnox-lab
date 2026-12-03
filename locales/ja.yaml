@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 画像 {count} 件を添付しました"
     images_attached_other: "📎 画像 {count} 件を添付しました"
     command_interrupted: "コマンドを中断しました。"
-    welcome: "Hermes Agent へようこそ！メッセージを入力するか、/help でコマンド一覧を表示します。"
+    welcome: "elnox へようこそ！メッセージを入力するか、/help でコマンド一覧を表示します。"
     vscode_images_hint: "VS Code ではここで画像をフル解像度で表示できます。設定で terminal.integrated.enableImages をオンにしてください。"
     activated_skills_label: "有効化されたスキル:"
     redaction_disabled_title: "⚠  シークレットの秘匿化が無効です"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[ストリーミング後に応答が変換されました]"
     banner_tagline: "{name} - AI エージェントフレームワーク"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "バックグラウンドプロセスはステアできません。停止するか、ログを確認してください。"
     count_live: "{count} 件稼働中"

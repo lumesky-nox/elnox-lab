@@ -73,3 +73,14 @@ Run the same harness with `desktop --electron-dist /absolute/path/to/electron-di
 Electron needs its own profile, temporary files and shared memory. The test binds a disposable state directory and private tmpfs mounts while retaining the read-only package and verifying the package inventory before and after startup. A private PID namespace provides procfs for Chromium's child UID and GID maps. Read-only mounts mask kernel controls under sys, irq and bus, plus sysrq-trigger. Python workers still use read-only procfs with nested user namespaces disabled. Both workers have private mount, PID and network namespaces and neither mounts the guest's account home or service sockets.
 
 The Electron fixture checks the admitted product context, runs the actual native binary, loads a local document in a sandboxed BrowserWindow and verifies the renderer's sandbox flag and kernel Seccomp and NoNewPrivs status. This fixture exercises Chromium initialization and rendering under the admission path. The inherited desktop main process and its service and credential integrations have a separate validation boundary.
+
+## Linux product commands
+
+The disposable package provisioner emits distinct executable files named elnox and elnox-acp. Each executes the same checked bootstrap with an absolute interpreter and code path. Both expose help, version and status after receipt admission. The version identifies a development build and its Hermes baseline. Status prints the admitted product, profile and paths as JSON.
+
+```sh
+python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command -- status -p worker
+python3 -B docs/internal/fixtures/packaged_bootstrap.py acp --product-command -- --version
+```
+
+Concurrent Linux fixture launches select separate elnox profiles from a synthetic Hermes working directory with contaminated Hermes selectors. Conflicting ownership or an interrupted update stops the command before output. Platform checks protect both commands. The Linux command path only dispatches the three bootstrap operations. Full CLI sessions and ACP protocol startup need a verified runtime handoff.

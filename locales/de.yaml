@@ -2168,7 +2168,7 @@ cli:
     images_attached_one: "📎 {count} Bild angehängt"
     images_attached_other: "📎 {count} Bilder angehängt"
     command_interrupted: "Befehl unterbrochen."
-    welcome: "Willkommen bei Hermes Agent! Geben Sie Ihre Nachricht ein oder /help für Befehle."
+    welcome: "Willkommen bei elnox! Geben Sie Ihre Nachricht ein oder /help für Befehle."
     vscode_images_hint: "VS Code kann hier Bilder in voller Auflösung anzeigen: aktiviere terminal.integrated.enableImages in den Einstellungen."
     activated_skills_label: "Aktivierte Skills:"
     redaction_disabled_title: "⚠  Schwärzung von Geheimnissen ist DEAKTIVIERT"
@@ -2249,7 +2249,7 @@ cli:
   render:
     response_transformed: "[Antwort nach dem Streaming umgewandelt]"
     banner_tagline: "{name} - KI-Agenten-Framework"
-    banner_version: "Hermes Agent v{version} ({date})"
+    banner_version: "elnox v{version} ({date})"
   subagents:
     cannot_steer_process: "Hintergrundprozesse können nicht gesteuert werden; stoppen Sie sie oder lesen Sie das Log."
     count_live: "{count} aktiv"
