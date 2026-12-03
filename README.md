@@ -1,5 +1,5 @@
 # elnox-lab
 
-elnox by nox perofu is an independently maintained AI agent based on [Hermes Agent v0.23.6](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6). This engineering branch currently contains the inherited application under audit.
+elnox by nox perofu is an independently maintained AI agent derived from [Hermes Agent v0.23.6](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6), created by Nous Research and its contributors. The imported source corresponds to [upstream commit a6d60eda2a](https://github.com/NousResearch/hermes-agent/commit/a6d60eda2aa6d0bf59189a79647ca8e35600a141). The upstream repository retains the original commit authorship. This repository carries the [MIT license](LICENSE) and the notices included with individual components.
 
-Resume on `development`. Read [the continuation record](docs/internal/CONTINUATION.md) and [project state](docs/internal/PROJECT_STATE.md). Run `git status -sb` and `git log -5 --oneline` to verify the checkout. Use `git diff origin/baseline/hermes-v0.23.6...HEAD` to inspect development changes. See [contributor instructions](CONTRIBUTING.md) for upstream test setup and [verification results](docs/internal/TEST_RESULTS.md) for executed checks. Original license and attribution are preserved in [LICENSE](LICENSE).
+Use `elnox-development` for engineering. See the [contributor instructions](CONTRIBUTING.md) and [internal continuation record](docs/internal/CONTINUATION.md).
