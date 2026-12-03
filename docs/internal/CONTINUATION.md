@@ -1,15 +1,14 @@
 # Resume elnox engineering
 
-Read [OWNER_ACTIONS.md](OWNER_ACTIONS.md) at takeover. Update it as owner-dependent findings arise or resolve, and include it in every handoff. The owner-authorized High review selected the contract in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md).
+Read [NEXT_SESSION.md](NEXT_SESSION.md) and [OWNER_ACTIONS.md](OWNER_ACTIONS.md) at takeover. Update owner-dependent findings as they arise or resolve. The owner-authorized High review selected the contract in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md).
 
 Use the elnox-development branch. On a fresh clone run `git fetch origin` and `git switch elnox-development`. Inspect `git status -sb`, `git remote -v`, `git log -5 --oneline` and existing edits. Read README.md, this file, PROJECT_STATE.md, SESSION_LOG.md and BLOCKERS.md before touching source. Verify against Git and test evidence, then consult the focused technical documents. Add the upstream remote from UPSTREAM.md if absent.
 
-- Completed — verified full-history source import and recovered Main, Alt 1 and Alt 2 documentation through fe170db88d. The baseline remains a6d60eda2aa6d0bf59189a79647ca8e35600a141.
-- Completed — the full renderer-only verification exited 1; the only failing file passed on a separate retry. See TEST_RESULTS.md.
-- Verified — Python and JavaScript fixture results, source builds, Linux unpacked validation and connected loopback TUI. See TEST_RESULTS.md and BASELINE_EXECUTION.md for exact scopes and overlap.
-- Selected — build-bound product identity with checked credential, gateway and service ownership. Native proof, implementation and distribution licensing remain open. See BLOCKERS.md and OWNER_ACTIONS.md.
-- Completed — dashboard display-only branding and Linux Chromium smoke in a disposable sandboxed fixture.
-- Pending — production desktop startup under the ownership contract, native Windows and macOS verification, remaining rebrand and release work.
+- Completed — latest implementation commit `6df424d430` on `elnox-development`. Linux read-only product launchers, CLI/TUI and desktop/web branding, MORPHY's stock identity and getting-started guide are implemented. The original source is Hermes v0.23.6 at `a6d60eda2aa6d0bf59189a79647ca8e35600a141`.
+- Verified — scoped Python and JavaScript regressions, source builds, Linux product command isolation, source TUI and mock-provider dashboard PTY. The prior Chromium result verified the minimal sandboxed Electron fixture. See TEST_RESULTS.md for failures, retries and skips.
+- In progress — no uncommitted application edits at the checkpoint. Resume with the verified Linux handoff for a disposable TUI session, starting before the inherited recovery imports. See NEXT_SESSION.md.
+- Pending — optional specialist profiles, production CLI/ACP/gateway and desktop startup through the ownership boundary, independent distribution.
+- Blocked — Windows and macOS packaged launch until native platform verification. Production mutation and release work still require the contract and owner-dependent prerequisites in BLOCKERS.md and OWNER_ACTIONS.md.
 
 At every subsystem, test milestone, significant discovery, stage transition or interruption, update this file and related evidence, check status, commit coherent changes and push to origin/elnox-development. Checkpoint substantial progress about every 20–30 minutes. Only validated work is complete.
 
@@ -19,6 +18,4 @@ Use GPT-6.2 Astra Medium by default for inspection, implementation, tests and de
 
 When High reasoning would materially improve a decision, stop the affected task at a recoverable point. Record evidence, uncertainty and exact next actions here and in the relevant technical document. Inspect Git status, commit and push coherent work where appropriate. Explain why Medium is insufficient and what High would resolve, explicitly ask the owner to switch to GPT-6.2 Astra High, and wait for the owner's decision before resuming that task. Independent safe work can continue. Once the issue is resolved, explicitly recommend returning to Astra Medium.
 
-Read NEXT_SESSION.md for the latest checkpoint. Preserve application and user state during independent verification.
-
-The latest takeover used a disposable Linux VM for Chromium testing and introduced dashboard display copy in 91d6940642. Resume from NEXT_SESSION.md and compare the recorded verification scope before rerunning tests. Keep the native platform launch gates in place until their own verification passes.
+The most recent owner directive used GPT-6.2 Sol High for the major rebrand. Apply the standing default above for subsequent sessions unless the owner selects a model for that task. Preserve application and user state during independent verification.

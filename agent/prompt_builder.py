@@ -161,8 +161,7 @@ def _strip_yaml_frontmatter(content: str) -> str:
 DEFAULT_AGENT_IDENTITY = DEFAULT_SOUL_MD
 
 HERMES_AGENT_HELP_GUIDANCE = (
-    # Injected only when skill_view exists AND the hermes-agent skill is installed (system_prompt.py slot
-    # resolution). No "when the two differ" clause: docs-are-authoritative already carries the precedence.
+    # The system prompt selects this variant only when skill_view is visible and the upstream help skill is indexed.
     "elnox is based on Hermes Agent. For help with inherited features, tools, or configuration, consult the "
     "upstream documentation at https://hermes-agent.nousresearch.com/docs. Load the `hermes-agent` skill with "
     "skill_view(name='hermes-agent') for inherited workflows, and verify which commands this elnox build supports "

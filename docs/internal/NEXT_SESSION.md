@@ -4,7 +4,7 @@ Work on `elnox-development` in `lumesky-nox/elnox-lab`. The default branch is `m
 
 Verify the remote with `git fetch --prune origin`, `git log -3 origin/elnox-development`, and `git ls-remote --symref origin HEAD 'refs/heads/*' 'refs/tags/*'`. Configure local Git identity as `nox perofu <363093772+lumesky-nox@users.noreply.github.com>` before committing. Verify author and committer before pushing.
 
-Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The latest takeover requested GPT-6.2 Sol High with a limit of two concurrent subagents. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
+Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The latest directive used GPT-6.2 Sol High with a limit of two concurrent subagents. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
 ## What was recovered
 
@@ -43,8 +43,13 @@ The verification harness uses a minimal Electron app. Production desktop startup
 
 Commit 91d6940642 changes the tab title and the mobile and desktop navigation wordmarks to elnox. The build and all 636 dashboard tests passed. See REBRAND_PLAN.md for the scope and TEST_RESULTS.md for commands.
 
+## Completed major rebrand checkpoint
+
+The last implementation commit is `6df424d430`. The Linux product-command fixture at `7296d25c92` checks receipt-bound read-only launches of `elnox` and `elnox-acp`. TUI branding and isolated source startup are at `ace72e1a88`. Desktop/web presentation is at `80c4d92970`. MORPHY uses the stock SOUL and root fallback at `6df424d430`. The getting-started page documents supported commands and customization. See TEST_RESULTS.md for the scoped test groups, retries and platform skips. The previous Chromium result remains evidence for the minimal renderer fixture.
+
 ## Next task and remaining risks
 
-1. Scope the next display-only branding slice and its tests. Before exercising the inherited desktop main path, map and gate its recovery, gateway, registration and credential side effects under the ownership contract. The minimal sandboxed renderer smoke is already recorded.
-2. Obtain native, non-elevated Windows and macOS runners and run their receipt, ACL, junction and packaged lockout cases. Keep packaged launch disabled until native checks pass. Include ancestor replacement, redirected paths, access-denied and packaged runtime dependencies.
-3. Expand the disposable Python smoke beyond import and read-only CLI/ACP dispatch only after designing explicit mutation boundaries for session startup. The verifier leaves GatewayRunner, messaging adapters, recovery transactions and persistent state writers outside its scope. Retain eventual write-time receipt and filesystem identity checks, plus the distribution gates in COINSTALL_ARCHITECTURE.md.
+1. Implement a checked Linux handoff from `elnox_bootstrap.py` to a disposable TUI session. Begin with the early import, recovery and profile-selector paths in BOOTSTRAP_OWNERSHIP.md. Test a verified receipt, scrubbed environment, a fake loopback provider and two conflicting synthetic products. Verify refusal before inherited recovery when the receipt is stale or an update is pending. Require separate review before giving the handoff access to persistent state writers, gateway services or credential stores.
+2. For production desktop startup, apply the same ownership contract before loading the inherited Electron main and gate recovery, registration and credentials. Keep the first runtime lane disposable. Installed application identifiers, icons generated for native packaging, feeds and installers still need their own verification.
+3. Obtain native, non-elevated Windows and macOS runners and run the receipt, ACL, junction and packaged lockout cases. Keep packaged launch disabled until native checks pass. Include ancestor replacement, redirected paths, access-denied and packaged runtime dependencies.
+4. For the optional specialist profiles, follow the opt-in distribution path and the scoped tests in REBRAND_PLAN.md. The names and model choices have no runtime bindings yet.

@@ -1,10 +1,10 @@
 # Rebrand status
 
-The implementation sequence below follows the traced subsystem boundaries. Runtime verification and the reserved ownership review determine when implementation can start. Primary command and visible product identity will be elnox. Preserve attribution, independent installation paths, plugin contracts and Nous integration identifiers. Record actual affected files, migration decisions and regression evidence before implementing.
+The CLI, TUI, desktop, web and default persona branding slices are implemented. A receipt-checked Linux fixture exposes the first independent elnox commands. The runtime handoff, native identity and distribution still follow the ownership and verification requirements below. Preserve attribution, independent installation paths, plugin contracts and Nous integration identifiers.
 
 ### Audit-driven sequencing
 
-Keep registered tool names, plugin entry-point groups, provider/model IDs and service endpoints stable while exercising renderer copy and help text through each client. Track separate changes for CLI parsing, prompts (snapshot and token surface), and version status (origin/main currently has unrelated ancestry). Resolve source update channels against fixture remotes before connecting any installer. Preserve release provenance and nested notices. A wrapper that only renames the CLI cannot ensure isolation for subprocesses or secondary clients. Product roots, service identity and credential/data ownership must follow COINSTALL_ARCHITECTURE.md. Use the isolated baseline in TEST_RESULTS.md for revision-to-revision comparisons.
+Keep registered tool names, plugin entry-point groups, provider/model IDs and service endpoints stable while exercising renderer copy and help text through each client. Track separate changes for CLI parsing, prompts (snapshot and token surface), and version status. Resolve source update channels against fixture remotes before connecting any installer. Preserve release provenance and nested notices. Product roots, service identity, credential and data ownership, and subprocess selectors must follow COINSTALL_ARCHITECTURE.md. Use the isolated baseline in TEST_RESULTS.md for revision-to-revision comparisons.
 
 ### Concrete edit surfaces to review
 
@@ -39,3 +39,19 @@ Desktop and TUI locale-key inventories serve plugin language packs. apps/desktop
 ### First display-only slice
 
 The dashboard tab title and the mobile header and desktop sidebar wordmarks now use elnox. Both visible wordmarks use the existing app.brand translation key. The 17 bundled locales supply the same lowercase product name. This slice is limited to dashboard display copy. The gateway controls, update labels, API fields, plugin keys and desktop package identities retain their existing contracts.
+
+## Implemented major rebrand
+
+| Surface | Implemented | Remaining |
+| --- | --- | --- |
+| CLI and ACP | Human version, banner, help and built-in skin copy. Two receipt-checked Linux fixture executables expose help, version and status. Desktop reads either human version banner. | Checked handoff to interactive CLI, TUI and ACP, independent installed metadata and launchers. |
+| TUI | Stock diamond artwork, wordmark, loading and connection copy, help and menus under the existing keys in 17 locales. Skin overrides stay authoritative. | Package launch through the checked Linux handoff. |
+| Desktop and web | Window, menu, About, boot, settings, notifications and onboarding display names across nine desktop locales. Dashboard share copy in 17. Desktop channel labels can still come from the build configuration. | Production desktop startup and independent native identifiers, feeds, icons and installer verification. |
+| Home persona | MORPHY in fresh stock profiles and home prompt fallback. Profile-local SOUL files and cached/restored prompts retain their authority. Unconfigured delegated assistants use neutral identity. Saved onboarding greetings remain recognized on resume. | Optional specialist profile distributions and their verification. |
+| Documentation | Product README, original release attribution and disposable setup instructions. | Update install commands and product docs when the associated launch paths ship. |
+
+See TEST_RESULTS.md for the scope of each check. The inherited provider IDs, plugin IDs, credentials, data schemas, service registrations and OS package identity are compatibility contracts.
+
+### Optional specialist profiles
+
+Prepare SCOUT, VECTOR, FORGE, AXIOM and ECHO as separately installable, credential-free profile content through the existing distribution and provisioning path in `hermes_cli/profile_distribution.py` and `hermes_cli/profile_provision.py`. Define each role in its SOUL, include only reviewed tools and skills, and let operators select providers and models. Use profile references for delegation where the operator grants access. First validate manifest and config handling, explicit opt-in, isolation from the home profile, context budgets, denied tools and repeat installation in disposable profiles. Then test one mock-provider delegation per specialist, restore prior sessions and compare profile, credential and service inventories before and after. Keep these profiles out of the default setup until that lane is verified.

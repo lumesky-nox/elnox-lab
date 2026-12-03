@@ -59,3 +59,9 @@ Added the disposable Linux runtime verifier and its integrity and refusal tests.
 2026-12-03, Sol takeover on elnox-development. Recovered remote bb76e7e2f8 and pushed dashboard display branding at 91d6940642. Prepared an offline Debian 13 VM for the remaining Chromium verification. The focused harness tests passed. The first native retry after fixing the procfs layout hit the worker timeout; a separate longer attempt hit the Electron timeout. The next run reports startup errors directly and passes the receipt-owned profile directory as the final Electron argument.
 
 2026-12-03, Linux Chromium gate completed. The committed verifier ran the locked Electron release in an offline Debian VM and recorded app readiness, sandboxed rendering, integrity checks and guest exit 0. Updated the handoff for the next display-only or guarded startup slice.
+
+## 2026-12-03 — Major rebrand and Linux command fixtures
+
+Resumed from `34af904aa1` on `elnox-development`. Pushed the receipt-bound CLI and ACP fixtures and terminal presentation at `7296d25c92`, localized TUI and terminal art at `ace72e1a88`, localized desktop and web presentation at `80c4d92970`, and MORPHY, resumed onboarding and the getting-started guide at `6df424d430`.
+
+Recorded verified Linux CLI and ACP isolation, disposable source TUI and mock-provider dashboard startup, desktop and web builds, localized checks, and persona, prompt and cache checks in TEST_RESULTS.md. Next is the checked Linux handoff to a disposable TUI session. Native startup and production writes remain gated.

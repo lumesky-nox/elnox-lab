@@ -29,4 +29,8 @@ One iteration of the release watcher ran in three disposable profiles. A mock re
 
 The probe completed with local socket permission for asyncio. The ordinary sandbox run timed out during the thread/event-loop handoff. No remote response or model output was used. A rebrand that changes only the primary catalog hostname can still fetch the upstream manifest when the new primary fails. Make the ownership of both endpoints explicit.
 
+## Behavior after the major rebrand
+
+The canonical prompt checks at `6df424d430` verified that elnox still points to the upstream docs for inherited features and that the skill-enabled prompt uses the existing `hermes-agent` skill identifier. The text now asks the model to check which commands its elnox build supports. The capability gate and network-capable callers retain their existing source paths. The receipt-checked `elnox` and `elnox-acp` fixture commands only invoke local admission and status code. No model-selected upstream fetch was exercised during the rebrand verification.
+
 For the owner's original observation, distinguish a model tool event with a URL or Git search command, a catalog request by the gateway process, and a Git ref lookup by the banner or updater. Match an event timestamp, process, destination and any tool-call ID. Omit tokens, query contents, private prompts and session identifiers from public records. Timing alone cannot attribute the request.
