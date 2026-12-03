@@ -87,7 +87,7 @@ export const arCommandCenter = {
       },
       settings: {
         title: 'الإعدادات',
-        detail: 'تكوين Hermes desktop'
+        detail: 'تكوين elnox'
       },
       capabilities: {
         title: 'المهارات والأدوات',

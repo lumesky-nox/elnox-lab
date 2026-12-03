@@ -4,7 +4,7 @@ export const zhNotifications = {
   intro: '原生桌面通知，区别于应用内提示。设置按设备保存，每台电脑各自独立。',
   enableAll: '启用通知',
   enableAllDesc: '关闭后静音下方所有通知。',
-  focusedHint: '完成提醒仅在 Hermes 处于后台时触发。',
+  focusedHint: '完成提醒仅在 elnox 处于后台时触发。',
   kinds: {
     approval: {
       label: '需要批准',
@@ -60,7 +60,7 @@ export const zhNotifications = {
     watchingWindowNoInput: '当此窗口中打开对话时，Hermes 会得知你上次使用此窗口的时间。尚未检测到任何输入。'
   },
   test: '发送测试通知',
-  testTitle: 'Hermes',
+  testTitle: 'elnox',
   testBody: '通知工作正常。',
   testSent: '测试已发送。如果没有出现，请检查系统通知权限和专注模式／勿扰模式。',
   testUnsupported: '此系统不支持原生通知。',

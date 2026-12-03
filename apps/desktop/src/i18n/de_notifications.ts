@@ -4,7 +4,7 @@ export const deNotifications = {
   intro: 'OS-Benachrichtigungen (keine In-App-Toasts). Pro Gerät.',
   enableAll: 'Benachrichtigungen aktivieren',
   enableAllDesc: 'Aus schaltet jede Benachrichtigung unten stumm.',
-  focusedHint: 'Abschluss-Alerts feuern nur, während Hermes im Hintergrund ist.',
+  focusedHint: 'Abschluss-Alerts feuern nur, während elnox im Hintergrund ist.',
   kinds: {
     approval: {
       label: 'Genehmigung nötig',
@@ -61,7 +61,7 @@ export const deNotifications = {
     watchingWindowNoInput: 'Solange in diesem Fenster eine Unterhaltung geöffnet ist, erfährt Hermes, wann du dieses Fenster zuletzt benutzt hast. Noch keine Eingabe bemerkt.'
   },
   test: 'Testbenachrichtigung senden',
-  testTitle: 'Hermes',
+  testTitle: 'elnox',
   testBody: 'Benachrichtigungen funktionieren.',
   testSent:
     'Test gesendet. Wenn nichts erscheint, überprüfen Sie die Benachrichtigungsberechtigungen Ihres Betriebssystems und Fokus/Nicht stören.',

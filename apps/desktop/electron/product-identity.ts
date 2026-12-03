@@ -23,6 +23,15 @@ export const PRODUCT_IDENTITY: Readonly<ProductIdentity> =
     ? Object.freeze(nodeCreateRequire(import.meta.url)('../product-identity.cjs') as ProductIdentity)
     : Object.freeze(__HERMES_PRODUCT_IDENTITY__)
 
+/** Label built-in variants without changing any registered application identity. */
+export function desktopPresentationName(identity: Readonly<ProductIdentity> = PRODUCT_IDENTITY): string {
+  if (identity.token) {
+    return identity.displayName
+  }
+
+  return identity.displayName.replace(/^Hermes(?: Agent)?(?= |$)/, 'elnox')
+}
+
 /** Pin before the first userData lookup and single-instance lock. Electron's
  * later display-name changes must not redirect an installed build's state.
  * Stable keeps its historical userData and runtime naming behavior.

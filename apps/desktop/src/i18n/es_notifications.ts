@@ -4,7 +4,7 @@ export const esNotifications = {
   intro: 'Notificaciones del sistema operativo (no avisos dentro de la app). Por dispositivo.',
   enableAll: 'Activar notificaciones',
   enableAllDesc: 'Desactivado silencia todas las notificaciones siguientes.',
-  focusedHint: 'Los avisos de finalización solo se activan cuando Hermes está en segundo plano.',
+  focusedHint: 'Los avisos de finalización solo se activan cuando elnox está en segundo plano.',
   kinds: {
     approval: {
       label: 'Se necesita aprobación',
@@ -62,7 +62,7 @@ export const esNotifications = {
     watchingWindowNoInput: 'Mientras haya una conversación abierta en esta ventana, Hermes sabe cuándo usaste esta ventana por última vez. Aún no se ha detectado ninguna entrada.'
   },
   test: 'Enviar notificación de prueba',
-  testTitle: 'Hermes',
+  testTitle: 'elnox',
   testBody: 'Las notificaciones funcionan.',
   testSent:
     'Prueba enviada. Si no aparece nada, revisa los permisos de notificaciones del sistema operativo y el modo Concentración o No molestar.',

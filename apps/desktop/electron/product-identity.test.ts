@@ -86,6 +86,26 @@ test('baked runtime identity never evaluates ambient build selectors', async ():
   }
 })
 
+test('built-in variants have an elnox presentation name without changing their installation identity', async () => {
+  const stable = await identityForVariant(undefined)
+  const light = await identityForVariant('light')
+  const store = await identityForVariant('store')
+  process.env.HERMES_PAYLOAD_TAG = 'canary.20260818T000000Z-v0.28.0'
+  const canary = await identityForVariant('bundled')
+  process.env.HERMES_BUILD_COMMIT = 'abcdef1234567890abcdef1234567890abcdef12'
+  const commit = await identityForVariant('bundled')
+  const { desktopPresentationName } = await import('./product-identity')
+
+  assert.equal(desktopPresentationName(stable), 'elnox')
+  assert.equal(desktopPresentationName(light), 'elnox Light')
+  assert.equal(desktopPresentationName(store), 'elnox')
+  assert.equal(desktopPresentationName(canary), 'elnox Canary')
+  assert.equal(desktopPresentationName(commit), 'elnox abcdef1')
+  assert.equal(desktopPresentationName({ ...stable, token: 'preview', displayName: 'Hermes Preview' }), 'Hermes Preview')
+  assert.equal(stable.appId, 'com.nousresearch.hermes')
+  assert.equal(stable.displayName, 'Hermes')
+})
+
 test('nonstable runtime pins userData before the app name can change', async (): Promise<void> => {
   const stable: ProductIdentity = await identityForVariant('bundled')
   process.env.HERMES_PAYLOAD_TAG = 'canary.20260818T000000Z-v0.28.0'

@@ -4,7 +4,7 @@ export const enNotifications = {
   intro: 'OS notifications (not in-app toasts). Per device.',
   enableAll: 'Enable notifications',
   enableAllDesc: 'Off silences every notification below.',
-  focusedHint: 'Completion alerts only fire while Hermes is in the background.',
+  focusedHint: 'Completion alerts only fire while elnox is in the background.',
   kinds: {
     approval: {
       label: 'Approval needed',
@@ -61,7 +61,7 @@ export const enNotifications = {
     watchingWindowNoInput: 'While a conversation is open in this window, Hermes is told when you last used this window. No input seen yet.'
   },
   test: 'Send test notification',
-  testTitle: 'Hermes',
+  testTitle: 'elnox',
   testBody: 'Notifications are working.',
   testSent: 'Test sent. If nothing appears, check your OS notification permissions and Focus/Do Not Disturb.',
   testUnsupported: 'This system does not support native notifications.',

@@ -4,7 +4,7 @@ export const jaNotifications = {
   intro: 'アプリ内トーストとは別の、ネイティブのデスクトップ通知です。設定は端末ごとに保存されます。',
   enableAll: '通知を有効にする',
   enableAllDesc: 'オフで以下の通知をすべて無効にします。',
-  focusedHint: '完了通知は Hermes がバックグラウンドにあるときのみ表示されます。',
+  focusedHint: '完了通知は elnox がバックグラウンドにあるときのみ表示されます。',
   kinds: {
     approval: {
       label: '承認が必要',
@@ -61,7 +61,7 @@ export const jaNotifications = {
     watchingWindowNoInput: 'このウィンドウで会話を開いている間、このウィンドウを最後に使った時刻が Hermes に伝えられます。まだ入力はありません。'
   },
   test: 'テスト通知を送信',
-  testTitle: 'Hermes',
+  testTitle: 'elnox',
   testBody: '通知は正常に動作しています。',
   testSent: 'テストを送信しました。表示されない場合は、OS の通知許可と集中モード／おやすみモードを確認してください。',
   testUnsupported: 'このシステムはネイティブ通知に対応していません。',

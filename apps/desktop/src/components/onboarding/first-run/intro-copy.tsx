@@ -43,8 +43,8 @@ function typedAt(lines: Lines, elapsed: number): Lines {
 
 /** Centred intro copy that springs up into the empty setup chat. Primary chat view only. */
 export function IntroCopy() {
-  // The backend's prelude writes the same words in the same locale (_GREETINGS in
-  // agent/onboarding_text.py) as the onboarding chat's first assistant row, which replaces this copy.
+  // The opening assistant message replaces this greeting once the backend has
+  // resolved the profile. The splash also appears on custom-profile reruns.
   const { t } = useI18n()
   const lines: Lines = [t.firstRun.intro.greeting, t.firstRun.intro.plan]
   const typedMs = timing(lines).typed

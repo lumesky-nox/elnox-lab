@@ -4,7 +4,7 @@ export const frNotifications = {
   intro: "Notifications système (pas les toasts de l'application). Par appareil.",
   enableAll: 'Activer les notifications',
   enableAllDesc: 'Désactivé coupe toutes les notifications ci-dessous.',
-  focusedHint: 'Les alertes de fin ne se déclenchent que quand Hermes est en arrière-plan.',
+  focusedHint: 'Les alertes de fin ne se déclenchent que quand elnox est en arrière-plan.',
   kinds: {
     approval: {
       label: 'Approbation requise',
@@ -62,7 +62,7 @@ export const frNotifications = {
     watchingWindowNoInput: 'Tant qu’une conversation est ouverte dans cette fenêtre, Hermes sait quand vous avez utilisé cette fenêtre pour la dernière fois. Aucune saisie détectée pour l’instant.'
   },
   test: 'Envoyer une notification de test',
-  testTitle: 'Hermes',
+  testTitle: 'elnox',
   testBody: 'Les notifications fonctionnent.',
   testSent:
     "Test envoyé. Si rien n'apparaît, vérifiez les autorisations de notification de votre système et le mode Ne pas déranger.",
