@@ -51,3 +51,17 @@ Add `--launch-probe` to the admitted Linux bootstrap invocation. The disposable 
 After admission, the launcher reopens the code root, checks its recorded identity and repeats the pending-update check. For Python it opens the selected source file under that root and verifies that the first executable statement is exactly the read-only exit guard. It then executes that checked source with the probe entry name and exits at the guard before importing Hermes startup. Missing or delayed guards refuse. Ordinary inherited entry names continue down their original startup paths.
 
 For desktop, the disposable provisioner records `desktop_probe_sha256` and `desktop_ffmpeg_sha256` for the staged runtime. The launcher verifies the ELF binary and its companion against those receipt values, then starts the actual Electron executable through its open descriptor in RunAsNode mode with a restricted environment. This verifies native process creation and reports the runtime version. Chromium initialization, application JavaScript and renderer startup are outside this probe. The installed package directory and runtime assets must come from a trusted provisioner. Windows and macOS packaged probes explicitly refuse before opening a receipt; their standalone native-verifier cases are still pending.
+
+## Full Linux imports in a disposable verification package
+
+Run the harness with a trusted self-contained CPython prefix and the site-packages directory from the isolated baseline. The harness exports committed source from HEAD and stages both dependency inputs under a new private directory. An optional `--electron-dist` adds a trusted pinned Linux Electron distribution and a minimal sandboxed BrowserWindow smoke. The source checkout, OS home, account credentials, service sockets and synthetic Hermes peer are outside the worker mounts.
+
+```sh
+python -B docs/internal/fixtures/runtime_verification.py all \
+  --python-prefix /absolute/path/to/self-contained-python \
+  --dependencies /absolute/path/to/disposable/site-packages
+```
+
+The worker requires Bubblewrap with writable user-namespace mapping on the host. It refuses before application imports if the sandbox cannot start or private mount, PID and network namespaces and read-only mounts cannot be established. The namespace contains only loopback and does not mount host service sockets. The Python audit hook additionally refuses sockets, subprocesses, file write opens and SQLite connections. The harness compares the staged inventory before admission and again after workers finish, including failure paths. This locally computed inventory verifies staged file integrity. It does not certify an external release artifact or signer.
+
+After admission, the CLI imports its real module and exercises help, ACP imports the real adapter and exercises version dispatch, and gateway imports its real runner with the receipt-pinned profile without starting adapters. The worker points tempfile at the existing read-only scratch directory so directory discovery does not need a test write. Electron, when supplied, starts only after desktop admission and retains Chromium's sandbox protections. No production launcher or platform gate is changed by this harness.

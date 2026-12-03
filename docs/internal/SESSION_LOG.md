@@ -53,3 +53,5 @@ Wired the standalone read-only elnox admission command to the product ownership 
 Added Windows handle-based receipt verification and the Darwin extended ACL policy. Exercised the disposable provisioning and admission-before-payload prototype across four launch surfaces. Recorded the native Windows and macOS validation gaps in NEXT_SESSION.md.
 
 Integrated the receipt gate with the real Linux Python entry files and Electron version probe. Foreign ownership, tampered receipts and pending updates refused before launch target resolution. Recorded the native runner gap and kept Windows/macOS packaged probes disabled.
+
+Added the disposable Linux runtime verifier and its integrity and refusal tests. Real Python initialization completed in the read-only Bubblewrap capsule. The Chromium path reached the native sandbox admission check and refused the staged helper. See TEST_RESULTS.md for the recorded stage boundaries and NEXT_SESSION.md for remaining work.

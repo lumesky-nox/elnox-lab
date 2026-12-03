@@ -21,3 +21,5 @@ The read-only POSIX startup gate is implemented independently of inherited start
 Windows now has a fail-closed SID, ACL and file-ID verifier. Darwin checks extended ACLs on admitted objects. A disposable launcher stages receipts and gates a harmless payload. Native Windows/macOS and actual packaged startup verification remain open.
 
 The disposable Linux launcher now reaches the real CLI, ACP and gateway entry guards after admission and starts the verified Electron binary for a read-only version probe. Native Windows/macOS verification and full packaged application startup remain open.
+
+The new disposable Linux verification package reaches real CLI help, ACP version dispatch and gateway module initialization after ownership admission. Its Bubblewrap worker enforces read-only mounts and private namespaces. Chromium sandbox provisioning and native Windows/macOS checks remain open.
