@@ -49,3 +49,5 @@ The Medium startup inventory in [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md)
 The owner consolidated the visible Git history. The parentless import matched every former development tree entry. GitHub main and elnox-development were verified before retiring the old remote branches. The repository had no visible tags. Subsequent work added the isolated product ownership resolver and recorded 99 passes plus one Windows-only skip across the two targeted files.
 
 Wired the standalone read-only elnox admission command to the product ownership resolver. The POSIX bootstrap validated protected receipt and code metadata, failed closed on interrupted updates and returned a consistent profile context to CLI, ACP, gateway and desktop callers. The final isolated run passed 122 tests plus one native Windows skip. Installed launchers and Windows native receipt verification remain follow-up work.
+
+Added Windows handle-based receipt verification and the Darwin extended ACL policy. Exercised the disposable provisioning and admission-before-payload prototype across four launch surfaces. Recorded the native Windows and macOS validation gaps in NEXT_SESSION.md.

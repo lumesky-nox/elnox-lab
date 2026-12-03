@@ -25,8 +25,12 @@ At takeover the branch was `73ef5d0b`. The preserved Hermes v0.23.6 source is `a
 
 `elnox_bootstrap.py` now checks a fixed, POSIX-owned installation receipt and its live code-directory identity, refuses interrupted updates and resolves startup ownership for CLI, ACP, gateway and desktop. It returns the context without starting inherited components. 28 bootstrap and 94 resolver cases passed on Linux, with one Windows-only test skipped. See BOOTSTRAP_OWNERSHIP.md for invocation and receipt format.
 
+## Completed platform verifier and launcher prototype
+
+Windows admission now validates SID, DACL, reparse-point status and native file IDs on checked handles. macOS admission refuses nonempty extended ACLs. The disposable packaged launcher provisions a receipt and runs admission before spawning a stub payload. Linux recorded 146 passes and three native-only skips. The final tests and negative cases are in TEST_RESULTS.md.
+
 ## Next task and remaining risks
 
-1. Implement and exercise the native Windows receipt verifier with SID, ACL and reparse-point checks. Audit native macOS receipt and ACL semantics as well. Then prototype receipt provisioning and a packaged launcher that calls admission before Python or Electron startup using disposable state. This gate currently emits a context to the calling process. It does not authorize inherited startup mutations.
-2. Run the native Windows junction case and the macOS filesystem tests. Verify ACL and junction behavior, hard-linked credential files before use, mount aliases, privileged scope changes, and replacement between observation and mutation. Prove receipt and lock publication under concurrent starts and crashes before wiring writers.
-3. Follow the native acceptance matrix in COINSTALL_ARCHITECTURE.md for reverse compatibility with unmodified Hermes, service read-back, external account locks and signed updater/rollback. Provider grant loss during rotation, package identities, release feeds and artifact notices remain separate gates. Preserve existing installations and use only disposable state until broader work is authorized.
+1. Obtain non-elevated native Windows and macOS disposable runners. Run the Windows packaged receipt and foreign ACL test, the resolver's junction test, and the macOS extended ACL rejection and positive launch cases. Include ancestor path replacement and permission errors before enabling the verifier in packaged builds.
+2. Connect a trusted packaging/launcher prototype to actual installed entry points in disposable acceptance tests. Prove admission happens before the first inherited Python import or Electron process creation while mutation remains disabled. Verify the installer can provision protected root and receipt metadata across supported targets.
+3. Revalidate receipt and filesystem identity at the eventual writer, including hard-linked credential files, privileged transitions and restart after interruption. Keep native service lifecycle, provider grants and signed update, notices and release authorization as separate gates. See COINSTALL_ARCHITECTURE.md.

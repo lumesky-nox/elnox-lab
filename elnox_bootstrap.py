@@ -5,10 +5,15 @@ for provisioning the fixed receipt alongside this entry point.
 """
 
 import argparse
+from contextlib import contextmanager
+import ctypes as c
+from ctypes import wintypes as w
+import errno
 from dataclasses import asdict, replace
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import re
 import stat
 import sys
 from types import ModuleType
@@ -23,6 +28,232 @@ class BootstrapRefusal(ValueError):
     """Startup could not establish ownership."""
 
 
+class WindowsReceiptError(OSError):
+    pass
+
+
+# Standard and file read/execute rights. Any other allow bit is treated as
+# potentially mutating, including DELETE_CHILD and generic write.
+_READ_EXECUTE = 0xA01200A9
+_TRUSTED_OS_SIDS = frozenset({"S-1-5-18", "S-1-5-32-544"})
+_FILE_ATTRIBUTE_DIRECTORY = 0x10
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+_FILE_READ_ATTRIBUTES = 0x80
+_READ_CONTROL = 0x20000
+_GENERIC_READ = 0x80000000
+_OPEN_EXISTING = 3
+_SHARE_READ = 1
+_OPEN_DIRECTORY_OR_REPARSE_POINT = 0x02200000
+_FILE_ID_INFO = 18
+_SID = re.compile(r"S-1-(?:[0-9]+-)*[0-9]+")
+
+
+def _verify_windows_acl(owner, principal, aces):
+    """Enforce the cooperative installation policy on a decoded DACL."""
+    if owner != principal or not _SID.fullmatch(principal):
+        raise WindowsReceiptError("object owner SID differs from the launch principal")
+    if aces is None:
+        raise WindowsReceiptError("missing or null DACL")
+    for kind, mask, sid in aces:
+        if kind not in {0, 1} or not _SID.fullmatch(sid):
+            raise WindowsReceiptError("unsupported DACL entry")
+        if kind == 0 and sid not in _TRUSTED_OS_SIDS and sid != principal and mask & ~_READ_EXECUTE:
+            raise WindowsReceiptError("DACL grants write access to a foreign SID")
+
+
+def _validate_windows_handle_path(requested, final, attributes, *, directory, links):
+    path = PureWindowsPath(requested)
+    target = PureWindowsPath(final.removeprefix("\\\\?\\"))
+    if (not path.is_absolute() or path.drive.startswith("\\\\") or ".." in path.parts
+            or target != path or attributes & _FILE_ATTRIBUTE_REPARSE_POINT):
+        raise WindowsReceiptError("redirected, nonlocal or reparse-point path")
+    if bool(attributes & _FILE_ATTRIBUTE_DIRECTORY) != directory or (not directory and links != 1):
+        raise WindowsReceiptError("unexpected object type or hard-linked file")
+
+
+class _FileInformation(c.Structure):
+    _fields_ = [
+        ("attributes", w.DWORD), ("creation", w.FILETIME), ("access", w.FILETIME),
+        ("modified", w.FILETIME), ("volume", w.DWORD), ("size_hi", w.DWORD),
+        ("size_lo", w.DWORD), ("links", w.DWORD), ("index_hi", w.DWORD), ("index_lo", w.DWORD),
+    ]
+
+
+class _FileId(c.Structure):
+    _fields_ = [("volume", c.c_uint64), ("identifier", c.c_ubyte * 16)]
+
+
+class _Acl(c.Structure):
+    _fields_ = [
+        ("revision", w.BYTE), ("reserved", w.BYTE), ("size", w.WORD),
+        ("count", w.WORD), ("reserved2", w.WORD),
+    ]
+
+
+class _Ace(c.Structure):
+    _fields_ = [("kind", w.BYTE), ("flags", w.BYTE), ("size", w.WORD), ("mask", w.DWORD)]
+
+
+def _bind(dll, name, result, *parameters):
+    function = getattr(dll, name)
+    function.restype = result
+    function.argtypes = parameters
+    return function
+
+
+def _require(success):
+    if not success:
+        raise c.WinError(c.get_last_error())
+
+
+class WindowsReceipt:
+    def __init__(self):
+        kernel = c.WinDLL("kernel32", use_last_error=True)
+        security = c.WinDLL("advapi32", use_last_error=True)
+        pointer = c.c_void_p
+        out = c.POINTER(pointer)
+        u32 = w.DWORD
+        handle = w.HANDLE
+        self.close = _bind(kernel, "CloseHandle", w.BOOL, handle)
+        self.free = _bind(kernel, "LocalFree", pointer, pointer)
+        self.create = _bind(kernel, "CreateFileW", handle, w.LPCWSTR, u32, u32, pointer, u32, u32, handle)
+        self.info = _bind(kernel, "GetFileInformationByHandle", w.BOOL, handle, c.POINTER(_FileInformation))
+        self.file_id = _bind(kernel, "GetFileInformationByHandleEx", w.BOOL, handle, c.c_int, pointer, u32)
+        self.path = _bind(kernel, "GetFinalPathNameByHandleW", u32, handle, w.LPWSTR, u32, u32)
+        self.read = _bind(kernel, "ReadFile", w.BOOL, handle, pointer, u32, c.POINTER(u32), pointer)
+        self.security = _bind(security, "GetSecurityInfo", u32, handle, c.c_int, u32, out, out, out, out, out)
+        self.get_ace = _bind(security, "GetAce", w.BOOL, pointer, u32, out)
+        self.sid_string = _bind(security, "ConvertSidToStringSidW", w.BOOL, pointer, out)
+        self.sid_length = _bind(security, "GetLengthSid", u32, pointer)
+        self.principal = self._principal(kernel, security)
+
+    def _sid(self, sid):
+        text = c.c_void_p()
+        _require(self.sid_string(sid, c.byref(text)))
+        try:
+            return c.wstring_at(text)
+        finally:
+            self.free(text)
+
+    def _principal(self, kernel, security):
+        current = _bind(kernel, "GetCurrentProcess", w.HANDLE)
+        current_thread = _bind(kernel, "GetCurrentThread", w.HANDLE)
+        open_thread = _bind(security, "OpenThreadToken", w.BOOL, w.HANDLE, w.DWORD, w.BOOL,
+                            c.POINTER(w.HANDLE))
+        token = w.HANDLE()
+        if open_thread(current_thread(), 8, True, c.byref(token)):
+            self.close(token)
+            raise WindowsReceiptError("impersonated launch principal")
+        if c.get_last_error() != 1008:  # ERROR_NO_TOKEN
+            raise c.WinError(c.get_last_error())
+        open_token = _bind(security, "OpenProcessToken", w.BOOL, w.HANDLE, w.DWORD, c.POINTER(w.HANDLE))
+        query = _bind(security, "GetTokenInformation", w.BOOL, w.HANDLE, c.c_int, c.c_void_p, w.DWORD,
+                      c.POINTER(w.DWORD))
+        _require(open_token(current(), 8, c.byref(token)))
+        try:
+            elevated, size = w.DWORD(), w.DWORD()
+            _require(query(token, 20, c.byref(elevated), c.sizeof(elevated), c.byref(size)))
+            if elevated.value:
+                raise WindowsReceiptError("elevated Windows launch is outside per-user admission")
+            if query(token, 1, None, 0, c.byref(size)) or c.get_last_error() != 122:
+                raise WindowsReceiptError("unable to size Windows TokenUser")
+            if not c.sizeof(c.c_void_p) <= size.value <= 65536:
+                raise WindowsReceiptError("unexpected Windows TokenUser size")
+            user = c.create_string_buffer(size.value)
+            _require(query(token, 1, user, len(user), c.byref(size)))
+            return self._sid(c.cast(user, c.POINTER(c.c_void_p))[0])
+        finally:
+            self.close(token)
+
+    def _aces(self, acl):
+        if not acl:
+            return None
+        result = []
+        header = _Acl.from_address(acl.value)
+        for index in range(header.count):
+            entry = c.c_void_p()
+            _require(self.get_ace(acl, index, c.byref(entry)))
+            if entry.value is None or not (
+                acl.value + c.sizeof(_Acl) <= entry.value <= acl.value + header.size - c.sizeof(_Ace)
+            ):
+                raise WindowsReceiptError("invalid DACL entry bounds")
+            ace = _Ace.from_address(entry.value)
+            sid = entry.value + c.sizeof(_Ace)
+            if (ace.kind not in {0, 1} or ace.size < c.sizeof(_Ace) + 8
+                    or entry.value + ace.size > acl.value + header.size):
+                raise WindowsReceiptError("unsupported DACL entry")
+            sid_size = self.sid_length(sid)
+            if not 8 <= sid_size <= ace.size - c.sizeof(_Ace):
+                raise WindowsReceiptError("invalid DACL SID")
+            result.append((ace.kind, ace.mask, self._sid(sid)))
+        return result
+
+    def _verify_security(self, handle):
+        owner, acl, descriptor = (c.c_void_p() for _ in range(3))
+        error = self.security(handle, 1, 5, c.byref(owner), None, c.byref(acl), None, c.byref(descriptor))
+        if error:
+            raise c.WinError(error)
+        try:
+            if not owner:
+                raise WindowsReceiptError("security descriptor is missing an owner SID")
+            _verify_windows_acl(self._sid(owner), self.principal, self._aces(acl))
+        finally:
+            self.free(descriptor)
+
+    def check_components(self, path):
+        path = Path(path)
+        _validate_windows_handle_path(str(path), str(path), _FILE_ATTRIBUTE_DIRECTORY, directory=True, links=1)
+        for component in (*reversed(path.parents), path):
+            try:
+                info = component.lstat()
+            except FileNotFoundError:
+                return
+            if getattr(info, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT:
+                raise WindowsReceiptError("reparse point in installation path")
+
+    @contextmanager
+    def checked(self, path, *, directory, owned=True):
+        # OPEN_REPARSE_POINT protects the leaf. The normalized final path and
+        # ancestor inspection also reject redirects above that leaf.
+        path = Path(path)
+        _validate_windows_handle_path(str(path), str(path), _FILE_ATTRIBUTE_DIRECTORY if directory else 0,
+                             directory=directory, links=1)
+        self.check_components(path)
+        access = _FILE_READ_ATTRIBUTES | (_READ_CONTROL if owned else 0)
+        if not directory:
+            access |= _GENERIC_READ
+        handle = self.create(str(path), access, _SHARE_READ, None, _OPEN_EXISTING,
+                             _OPEN_DIRECTORY_OR_REPARSE_POINT, None)
+        _require(handle not in {None, c.c_void_p(-1).value})
+        try:
+            info = _FileInformation()
+            _require(self.info(handle, c.byref(info)))
+            final = c.create_unicode_buffer(32768)
+            length = self.path(handle, final, len(final), 0)
+            if not 0 < length < len(final):
+                raise WindowsReceiptError("cannot determine final handle path")
+            _validate_windows_handle_path(str(path), final.value, info.attributes,
+                                 directory=directory, links=info.links)
+            if owned:
+                self._verify_security(handle)
+            identity = _FileId()
+            _require(self.file_id(handle, _FILE_ID_INFO, c.byref(identity), c.sizeof(identity)))
+            index = int.from_bytes(identity.identifier, "little")
+            if not index:
+                raise WindowsReceiptError("missing native file identity")
+            yield handle, (identity.volume, index)
+        finally:
+            self.close(handle)
+
+    def read_record(self, path, limit):
+        with self.checked(path, directory=False) as (handle, _):
+            buffer, size = c.create_string_buffer(limit + 1), w.DWORD()
+            _require(self.read(handle, buffer, len(buffer), c.byref(size), None))
+            if size.value > limit:
+                raise WindowsReceiptError(f"{path.name} exceeds its size limit")
+            return buffer.raw[:size.value]
+
+
 def _file_id(info: os.stat_result) -> tuple[int, int]:
     if not info.st_ino:
         raise BootstrapRefusal("filesystem did not report a stable file identity")
@@ -32,6 +263,33 @@ def _file_id(info: os.stat_result) -> tuple[int, int]:
 def _verify_owner(info: os.stat_result, uid: int, label: str) -> None:
     if info.st_uid != uid or info.st_mode & 0o022:
         raise BootstrapRefusal(f"{label} must be owned by the launch principal and protected from peer writes")
+
+
+def _verify_darwin_acl(fd: int) -> None:
+    if sys.platform != "darwin":
+        return
+    libc = c.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+    get_acl = _bind(libc, "acl_get_fd", c.c_void_p, c.c_int)
+    valid = _bind(libc, "acl_valid", c.c_int, c.c_void_p)
+    first = _bind(libc, "acl_get_entry", c.c_int, c.c_void_p, c.c_int, c.POINTER(c.c_void_p))
+    free = _bind(libc, "acl_free", c.c_int, c.c_void_p)
+
+    c.set_errno(0)
+    acl = get_acl(fd)
+    if not acl:
+        if c.get_errno() == errno.ENOENT:
+            return
+        raise BootstrapRefusal("unable to establish macOS extended ACL state")
+    try:
+        if valid(acl) != 0:
+            raise BootstrapRefusal("invalid macOS extended ACL")
+        entry = c.c_void_p()
+        c.set_errno(0)
+        # Darwin's ACL API accepts index 0 and reports EINVAL on an empty ACL.
+        if first(acl, 0, c.byref(entry)) != -1 or c.get_errno() != errno.EINVAL:
+            raise BootstrapRefusal("macOS extended ACLs require separate ownership review")
+    finally:
+        free(acl)
 
 
 def _read_record(parent: int, name: str, uid: int, limit: int) -> bytes:
@@ -49,6 +307,7 @@ def _read_record(parent: int, name: str, uid: int, limit: int) -> bytes:
         _verify_owner(info, uid, name)
         if _file_id(info) != _file_id(observed):
             raise BootstrapRefusal(f"{name} was replaced before it was opened")
+        _verify_darwin_acl(handle.fileno())
         content = handle.read(limit + 1)
     if len(content) > limit:
         raise BootstrapRefusal(f"{name} exceeds its size limit")
@@ -109,6 +368,7 @@ def _refuse_pending_recovery(code_fd: int, uid: int) -> None:
     git_fd = os.open(".git", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=code_fd)
     try:
         _verify_owner(os.fstat(git_fd), uid, "Git metadata")
+        _verify_darwin_acl(git_fd)
         for marker in ("hermes-update-pull", "hermes-update-pull.claim",
                        "MERGE_HEAD", "rebase-merge", "rebase-apply"):
             if _entry_stat(git_fd, marker) is not None:
@@ -117,22 +377,59 @@ def _refuse_pending_recovery(code_fd: int, uid: int) -> None:
         os.close(git_fd)
 
 
+def _parse_installation(raw, code, principal, code_id):
+    record = json.loads(raw, object_pairs_hook=_unique_record)
+    if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1:
+        raise BootstrapRefusal("unsupported installation receipt version")
+    if record.get("product") != "elnox" or record.get("principal") != principal:
+        raise BootstrapRefusal("installation receipt belongs to a different product or principal")
+    if Path(_text(record, "code_root")) != code:
+        raise BootstrapRefusal("installation receipt belongs to a different code root")
+    inventory = _directory_inventory(record)
+    if inventory.get(code) != code_id:
+        raise BootstrapRefusal("installation receipt does not match the code directory identity")
+    return record, inventory
+
+
+def _windows_pending_recovery(code, windows):
+    try:
+        (code / ".hermes-update-zip-swap").lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise BootstrapRefusal("interrupted archive update requires separate review")
+    git = code / ".git"
+    try:
+        git.lstat()
+    except FileNotFoundError:
+        return
+    with windows.checked(git, directory=True):
+        for marker in ("hermes-update-pull", "hermes-update-pull.claim",
+                       "MERGE_HEAD", "rebase-merge", "rebase-apply"):
+            try:
+                (git / marker).lstat()
+            except FileNotFoundError:
+                continue
+            raise BootstrapRefusal("pending checkout transaction requires separate review")
+
+
+def _load_windows_installation(code, windows, principal):
+    with windows.checked(code, directory=True) as (_, identity):
+        raw = windows.read_record(code / RECEIPT, MAX_RECEIPT_BYTES)
+        record, inventory = _parse_installation(raw, code, principal, identity)
+        _windows_pending_recovery(code, windows)
+        source = windows.read_record(code / "product_ownership.py", MAX_RESOLVER_BYTES)
+    return record, inventory, source
+
+
 def _load_installation(code: Path, uid: int) -> tuple[dict, dict[Path, tuple[int, int]], bytes]:
     code_fd = os.open(code, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(code_fd)
         _verify_owner(info, uid, "code root")
+        _verify_darwin_acl(code_fd)
         raw = _read_record(code_fd, RECEIPT, uid, MAX_RECEIPT_BYTES)
-        record = json.loads(raw, object_pairs_hook=_unique_record)
-        if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1:
-            raise BootstrapRefusal("unsupported installation receipt version")
-        if record.get("product") != "elnox" or record.get("principal") != f"uid:{uid}":
-            raise BootstrapRefusal("installation receipt belongs to a different product or principal")
-        if _text(record, "code_root") != str(code):
-            raise BootstrapRefusal("installation receipt belongs to a different code root")
-        inventory = _directory_inventory(record)
-        if inventory.get(code) != _file_id(info):
-            raise BootstrapRefusal("installation receipt does not match the code directory identity")
+        record, inventory = _parse_installation(raw, code, f"uid:{uid}", _file_id(info))
         _refuse_pending_recovery(code_fd, uid)
         source = _read_record(code_fd, "product_ownership.py", uid, MAX_RESOLVER_BYTES)
     finally:
@@ -145,6 +442,7 @@ def _sticky_profile(root: Path, uid: int, expected_id: tuple[int, int]) -> str |
     try:
         info = os.fstat(root_fd)
         _verify_owner(info, uid, "data root")
+        _verify_darwin_acl(root_fd)
         if _file_id(info) != expected_id:
             raise BootstrapRefusal("data root changed before reading the active profile")
         try:
@@ -156,12 +454,18 @@ def _sticky_profile(root: Path, uid: int, expected_id: tuple[int, int]) -> str |
 
 
 def _admit(code: Path, surface: str, profile: str | None) -> dict:
-    if sys.platform not in {"linux", "darwin"}:
+    windows = WindowsReceipt() if sys.platform == "win32" else None
+    if windows is not None:
+        principal = windows.principal
+        record, inventory, source = _load_windows_installation(code, windows, principal)
+    elif sys.platform in {"linux", "darwin"}:
+        uid = os.getuid()
+        if uid != os.geteuid() or os.getgid() != os.getegid():
+            raise BootstrapRefusal("launch principal changed across a privileged boundary")
+        principal = f"uid:{uid}"
+        record, inventory, source = _load_installation(code, uid)
+    else:
         raise BootstrapRefusal("native receipt ownership verification is unavailable on this platform")
-    uid = os.getuid()
-    if uid != os.geteuid() or os.getgid() != os.getegid():
-        raise BootstrapRefusal("launch principal changed across a privileged boundary")
-    record, inventory, source = _load_installation(code, uid)
 
     # Load the one checked module from the verified fd snapshot. This keeps
     # checkout search paths and bytecode caches outside admission.
@@ -170,7 +474,7 @@ def _admit(code: Path, surface: str, profile: str | None) -> dict:
     sys.modules[resolver.__name__] = resolver
     exec(compile(source, resolver.__file__, "exec"), resolver.__dict__)
 
-    identity = resolver.InstallIdentity(resolver.Product.ELNOX, _text(record, "installation_id"), f"uid:{uid}")
+    identity = resolver.InstallIdentity(resolver.Product.ELNOX, _text(record, "installation_id"), principal)
     descriptor = resolver.InstallDescriptor(
         identity, resolver.Platform(sys.platform), _text(record, "account_data_base"), str(code),
         _text(record, "runtime_root"), _optional_text(record, "desktop_user_data"),
@@ -182,22 +486,43 @@ def _admit(code: Path, surface: str, profile: str | None) -> dict:
     if not isinstance(foreign, list) or any(not isinstance(path, str) for path in foreign):
         raise BootstrapRefusal("installation receipt requires a foreign root inventory")
 
+    def check_owned_directory(location, expected):
+        if windows is not None:
+            with windows.checked(location, directory=True) as (_, live):
+                if live != expected:
+                    raise BootstrapRefusal("directory changed after resolution")
+        else:
+            fd = os.open(location, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISDIR(info.st_mode) or _file_id(info) != expected:
+                    raise BootstrapRefusal("directory changed after resolution")
+                _verify_owner(info, uid, str(location))
+                _verify_darwin_acl(fd)
+            finally:
+                os.close(fd)
+
     def observe(path):
+        if windows is not None:
+            windows.check_components(path)
         evidence = resolver.observe_directory(path)
         canonical = Path(evidence.canonical)
+        if windows is not None:
+            if Path(path) != canonical:
+                raise BootstrapRefusal("Windows directory redirected during observation")
+            if evidence.exists:
+                with windows.checked(canonical, directory=True, owned=False) as (_, live):
+                    evidence = replace(evidence, file_id=live)
         if canonical not in inventory:
             return evidence
         if inventory[canonical] != evidence.file_id:
             raise BootstrapRefusal("enrolled directory no longer matches the receipt")
-        info = canonical.stat()
-        _verify_owner(info, uid, "enrolled directory")
-        if _file_id(info) != evidence.file_id:
-            raise BootstrapRefusal("enrolled directory changed while being inspected")
+        check_owned_directory(canonical, evidence.file_id)
         return replace(evidence, owner=identity)
 
     def resolve(sticky=None):
         return resolver.resolve_ownership(
-            descriptor, principal=f"uid:{uid}", mode=modes[surface], observe=observe,
+            descriptor, principal=principal, mode=modes[surface], observe=observe,
             foreign_roots=tuple(foreign), explicit_profile=profile, sticky_profile=sticky,
             pinned_profile=_optional_text(record, "gateway_profile") if surface == "gateway" else None,
         )
@@ -206,18 +531,23 @@ def _admit(code: Path, surface: str, profile: str | None) -> dict:
         context = resolve()
         root = Path(context.data_root)
         if surface == "cli" and profile is None and root in inventory:
-            sticky = _sticky_profile(root, uid, inventory[root])
+            if windows is not None:
+                with windows.checked(root, directory=True) as (_, live):
+                    if live != inventory[root]:
+                        raise BootstrapRefusal("data root changed before reading the active profile")
+                    try:
+                        sticky = windows.read_record(root / "active_profile", 256).decode("utf-8-sig").strip()
+                    except FileNotFoundError:
+                        sticky = None
+            else:
+                sticky = _sticky_profile(root, uid, inventory[root])
             if sticky:
                 context = resolve(sticky)
     except resolver.OwnershipRefusal as exc:
         raise BootstrapRefusal(str(exc)) from exc
 
     for name, expected in context.directory_ids:
-        location = Path(getattr(context, name))
-        info = location.lstat()
-        if not stat.S_ISDIR(info.st_mode) or _file_id(info) != expected:
-            raise BootstrapRefusal(f"{name} changed after resolution")
-        _verify_owner(info, uid, name)
+        check_owned_directory(Path(getattr(context, name)), expected)
     return asdict(context)
 
 
@@ -230,7 +560,9 @@ def main() -> int:
     parser.add_argument("--profile")
     args = parser.parse_args()
     try:
-        result = _admit(Path(__file__).resolve(strict=True).parent, args.surface, args.profile)
+        entry = Path(__file__).absolute()
+        code = entry.parent if sys.platform == "win32" else entry.resolve(strict=True).parent
+        result = _admit(code, args.surface, args.profile)
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)
         return 1
