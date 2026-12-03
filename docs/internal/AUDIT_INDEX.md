@@ -40,3 +40,5 @@ The renderer-only suite now has a terminal baseline. The readiness table support
 The Medium startup inventory in [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md) traces recovery before launcher-home pinning, desktop early reads, child-side and parent-side path selection, and the first auth lock. It scopes a read-only resolver and its acceptance cases.
 
 The first standalone implementation is `product_ownership.py`. BOOTSTRAP_OWNERSHIP.md documents its caller contract. TEST_RESULTS.md records the modeled cross-platform and native Linux checks. Bootstrap integration and native Windows/macOS verification remain open.
+
+`elnox_bootstrap.py` validates the receipt and startup readiness before loading the resolver. The four launch surfaces have subprocess coverage on Linux. See BOOTSTRAP_OWNERSHIP.md and TEST_RESULTS.md for native and packaging gaps.

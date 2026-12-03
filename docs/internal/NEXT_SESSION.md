@@ -21,8 +21,12 @@ At takeover the branch was `73ef5d0b`. The preserved Hermes v0.23.6 source is `a
 
 `product_ownership.py` now resolves a trusted product/install descriptor and independent launch principal with read-only directory observations. It returns canonical code, data, profile, runtime, desktop and shared-auth locations and available directory identities. `tests/test_product_ownership.py` passed 94 tests on Linux with one native Windows junction case skipped. Five inherited packaging metadata cases also passed. The code is standalone and ready for the next bootstrap integration slice.
 
+## Completed read-only admission stage
+
+`elnox_bootstrap.py` now checks a fixed, POSIX-owned installation receipt and its live code-directory identity, refuses interrupted updates and resolves startup ownership for CLI, ACP, gateway and desktop. It returns the context without starting inherited components. 28 bootstrap and 94 resolver cases passed on Linux, with one Windows-only test skipped. See BOOTSTRAP_OWNERSHIP.md for invocation and receipt format.
+
 ## Next task and remaining risks
 
-1. Wire a read-only bootstrap caller that supplies verified installation receipts, principal, native base directories and known foreign roots before inherited imports. Start with a disposable launcher test for explicit profile, sticky versus pinned launch, scrubbed environment and interrupted checkout. Add matching Electron policy tests. Keep the resolver's observed snapshot separate from any authority to mutate.
+1. Implement and exercise the native Windows receipt verifier with SID, ACL and reparse-point checks. Audit native macOS receipt and ACL semantics as well. Then prototype receipt provisioning and a packaged launcher that calls admission before Python or Electron startup using disposable state. This gate currently emits a context to the calling process. It does not authorize inherited startup mutations.
 2. Run the native Windows junction case and the macOS filesystem tests. Verify ACL and junction behavior, hard-linked credential files before use, mount aliases, privileged scope changes, and replacement between observation and mutation. Prove receipt and lock publication under concurrent starts and crashes before wiring writers.
 3. Follow the native acceptance matrix in COINSTALL_ARCHITECTURE.md for reverse compatibility with unmodified Hermes, service read-back, external account locks and signed updater/rollback. Provider grant loss during rotation, package identities, release feeds and artifact notices remain separate gates. Preserve existing installations and use only disposable state until broader work is authorized.
