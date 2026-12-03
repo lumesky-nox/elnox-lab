@@ -1,6 +1,6 @@
 # Resume elnox engineering
 
-Read [OWNER_ACTIONS.md](OWNER_ACTIONS.md) at takeover. Update it as owner-dependent findings arise or resolve, and include it in every handoff. The owner-authorized High review selected the contract in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md). Resume Main on Medium.
+Read [OWNER_ACTIONS.md](OWNER_ACTIONS.md) at takeover. Update it as owner-dependent findings arise or resolve, and include it in every handoff. The owner-authorized High review selected the contract in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md).
 
 Use the elnox-development branch. On a fresh clone run `git fetch origin` and `git switch elnox-development`. Inspect `git status -sb`, `git remote -v`, `git log -5 --oneline` and existing edits. Read README.md, this file, PROJECT_STATE.md, SESSION_LOG.md and BLOCKERS.md before touching source. Verify against Git and test evidence, then consult the focused technical documents. Add the upstream remote from UPSTREAM.md if absent.
 
@@ -20,6 +20,4 @@ When High reasoning would materially improve a decision, stop the affected task 
 
 Read NEXT_SESSION.md for the latest checkpoint. Preserve application and user state during independent verification.
 
-Next: read NEXT_SESSION.md and the selected contract. Start Medium implementation planning from the entry-point inventory. Keep real installations, credentials and registrations untouched.
-
-The Medium startup inventory in [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md) traces recovery before launcher-home pinning, desktop early reads, child-side and parent-side path selection, and the first auth lock. It scopes a read-only resolver and its acceptance cases.
+The latest takeover used a disposable Linux VM for Chromium testing and introduced dashboard display copy in 91d6940642. Resume from NEXT_SESSION.md and compare the recorded verification scope before rerunning tests. Keep the native platform launch gates in place until their own verification passes.

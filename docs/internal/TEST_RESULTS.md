@@ -117,3 +117,11 @@ A separate Python-only run exited 0 after all three admitted paths completed and
 ## elnox dashboard display copy
 
 On elnox-development, with Node 26.12.1 and pnpm 12.15.0, `pnpm --dir web run build` exited 0 and the emitted HTML contained the elnox dashboard tab title. `pnpm --dir web exec vitest run --maxWorkers=2` passed all 636 tests across 85 files. This is the dashboard suite after the display-copy changes.
+
+## Linux Chromium startup recovery
+
+Reused the branch at bb76e7e2f8a1c9210daeffa82895f54284dffa99 and ran the updated verifier in a disposable Debian 13 x86-64 VM. QEMU used TCG, two virtual CPUs, no virtual NIC, a temporary guest root overlay and read-only input media. The guest ran Linux 6.12.118+deb13-amd64; its UID 1000 process passed the user-namespace capability probe. The official Electron 44.10.2 Linux x64 ZIP matched release asset digest d2f9319dc81d6786c684a80f63d728421761f55a27a3ae3bd373250f0f40fdca.
+
+The workspace host blocked UID-map writes. In the VM, the first version of the Bubblewrap fixture made procfs read-only and Chromium refused the unusable sandbox. The desktop fixture now uses private procfs with kernel controls masked so Chromium can create and map its sandbox namespaces. The initial retry reached desktop admission and timed out under software emulation. The package and synthetic peer passed the post-run verification on that retry.
+
+The repository's per-file test runner passed 16 cases in tests/test_elnox_runtime_verification.py with its scratch root redirected to /tmp, matching the earlier runner setup. This includes the new test for read-only package and proc control mounts and desktop-only writable state. These are focused rerun totals.

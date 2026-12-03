@@ -78,3 +78,27 @@ def test_worker_refuses_host_namespaces_before_app_import(harness, tmp_path):
     assert result.returncode == 1
     assert "must use private mount, PID and network namespaces" in result.stderr
     assert "admitted" not in result.stdout
+
+
+@pytest.mark.platforms("linux")
+def test_only_desktop_gets_disposable_writable_mounts(harness, tmp_path):
+    package = tmp_path / "package"
+    state = tmp_path / "state"
+    python = harness._sandbox_command(package, [])
+    desktop = harness._sandbox_command(package, [], desktop_state=state)
+
+    assert "--disable-userns" in python and "--disable-userns" not in desktop
+    assert "--bind" not in python and "--tmpfs" not in python
+    binding = desktop.index("--bind")
+    assert desktop[binding + 1:binding + 3] == [str(state), str(package / "desktop-state")]
+    assert desktop.count("--bind") == 1
+    scratch_paths = [desktop[i + 1] for i, word in enumerate(desktop) if word == "--tmpfs"]
+    assert scratch_paths == ["/proc/sys", "/proc/irq", "/proc/bus", "/tmp", "/dev/shm"]
+    for path in scratch_paths[:3]:
+        mask = desktop.index(path)
+        assert desktop[mask + 1:mask + 3] == ["--remount-ro", path]
+    sysrq = desktop.index("/proc/sysrq-trigger")
+    assert desktop[sysrq - 2:sysrq] == ["--ro-bind", "/dev/null"]
+    package_mount = desktop.index(str(package))
+    assert desktop[package_mount - 1:package_mount + 2] == ["--ro-bind", str(package), str(package)]
+    assert desktop.index("/tmp") < package_mount

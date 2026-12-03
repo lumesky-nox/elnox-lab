@@ -4,7 +4,7 @@ Work on `elnox-development` in `lumesky-nox/elnox-lab`. The default branch is `m
 
 Verify the remote with `git fetch --prune origin`, `git log -3 origin/elnox-development`, and `git ls-remote --symref origin HEAD 'refs/heads/*' 'refs/tags/*'`. Configure local Git identity as `nox perofu <363093772+lumesky-nox@users.noreply.github.com>` before committing. Verify author and committer before pushing.
 
-Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
+Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The latest takeover requested GPT-6.2 Sol High with a limit of two concurrent subagents. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
 ## What was recovered
 
@@ -36,6 +36,10 @@ The disposable package now supports `--launch-probe` for CLI, ACP, gateway and d
 ## Linux runtime verification
 
 The disposable Bubblewrap verifier now stages committed code, a self-contained interpreter and supplied dependencies. It checks package file hashes, modes and internal symlink targets before inherited startup and after the run. It requires read-only mounts and private mount, PID and network namespaces, then admits the elnox receipt before importing the real entry modules. Linux reached CLI help, ACP version dispatch and gateway module initialization. Chromium was admitted but refused its native sandbox check on the staged copy of Electron. A synthetic Hermes peer stayed outside the sandbox. Windows and macOS launch restrictions still apply.
+
+## Dashboard branding checkpoint
+
+Commit 91d6940642 changes the tab title and the mobile and desktop navigation wordmarks to elnox. The build and all 636 dashboard tests passed. See REBRAND_PLAN.md for the scope and TEST_RESULTS.md for commands.
 
 ## Next task and remaining risks
 

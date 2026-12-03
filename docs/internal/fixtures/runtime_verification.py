@@ -21,18 +21,53 @@ from tempfile import TemporaryDirectory
 
 MANIFEST = "runtime-inventory.json"
 ENTRIES = {"cli": "hermes_cli.main", "acp": "acp_adapter.entry", "gateway": "gateway.run"}
+_PROC_CONTROLS = ("/proc/sys", "/proc/irq", "/proc/bus")
 
 
 _DESKTOP_SMOKE = """\
-const { app, BrowserWindow } = require('electron')
-app.setPath('userData', process.argv[2])
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
-  await window.loadURL('about:blank')
+const { app, BrowserWindow, ipcMain } = require('electron')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+async function smoke() {
+  app.setPath('userData', process.argv.at(-1))
+  await app.whenReady()
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      preload: join(__dirname, 'desktop-preload.cjs'),
+    },
+  })
+  const rendererSandboxed = new Promise((resolve, reject) => {
+    window.webContents.once('preload-error', (_event, _file, error) => reject(error))
+    window.webContents.once('render-process-gone', (_event, details) => reject(new Error(details.reason)))
+    ipcMain.once('smoke-sandbox', (event, sandboxed) => {
+      resolve(event.sender === window.webContents && sandboxed === true)
+    })
+  })
+  const [, sandboxed] = await Promise.all([
+    window.loadURL('data:text/html,<title>elnox startup fixture</title>'),
+    rendererSandboxed,
+  ])
+  if (!sandboxed || window.webContents.getTitle() !== 'elnox startup fixture') {
+    throw new Error('sandboxed renderer did not initialize')
+  }
+  const status = readFileSync(`/proc/${window.webContents.getOSProcessId()}/status`, 'utf8')
+  if (!/^Seccomp:\\s+2$/m.test(status) || !/^NoNewPrivs:\\s+1$/m.test(status)) {
+    throw new Error('renderer sandbox protections are missing')
+  }
   window.destroy()
-  console.log('completed sandboxed Chromium initialization')
+  console.log(`completed sandboxed Chromium initialization (Electron ${process.versions.electron})`)
   app.exit(0)
-}).catch(error => { console.error(error); app.exit(1) })
+}
+smoke().catch(error => { console.error(error); app.exit(1) })
+"""
+
+_DESKTOP_PRELOAD = """\
+const { ipcRenderer } = require('electron')
+ipcRenderer.send('smoke-sandbox', process.sandboxed)
 """
 
 
@@ -105,6 +140,7 @@ def stage_package(root, python_prefix, site_packages, electron_dist=None):
     if electron_dist is not None:
         shutil.copytree(electron_dist, root / "electron", symlinks=True)
         (root / "desktop-smoke.cjs").write_text(_DESKTOP_SMOKE, encoding="utf-8")
+        (root / "desktop-preload.cjs").write_text(_DESKTOP_PRELOAD, encoding="utf-8")
         (root / "desktop-state").mkdir()
     directories = {}
     for directory in (code, profile, root / "runtime"):
@@ -125,18 +161,27 @@ def stage_package(root, python_prefix, site_packages, electron_dist=None):
     return revision, hashlib.sha256(raw).hexdigest()
 
 
-def _sandbox_command(root, args, *, desktop=False):
+def _sandbox_command(root, args, *, desktop_state=None):
     chroot = ["/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--unshare-net", "--die-with-parent",
-              "--new-session", "--clearenv", "--proc", "/proc", "--remount-ro", "/proc",
-              "--dev", "/dev", "--remount-ro", "/dev"]
-    if not desktop:
-        # Chromium must be able to create its own nested sandbox.
-        chroot.append("--disable-userns")
+              "--new-session", "--clearenv", "--proc", "/proc", "--dev", "/dev"]
+    if desktop_state is None:
+        chroot += ["--disable-userns", "--remount-ro", "/proc"]
+    else:
+        # Chromium writes its child UID/GID maps in this PID namespace's procfs.
+        # Mask kernel-wide controls while preserving those process-local writes.
+        for path in _PROC_CONTROLS:
+            chroot += ["--tmpfs", path, "--remount-ro", path]
+        chroot += ["--ro-bind", "/dev/null", "/proc/sysrq-trigger"]
+        chroot += ["--tmpfs", "/tmp", "--tmpfs", "/dev/shm"]
+    chroot += ["--remount-ro", "/dev"]
     for path in ("/lib", "/lib64", "/usr/lib", "/usr/lib64"):
         if Path(path).is_dir():
             chroot += ["--ro-bind", path, path]
+    chroot += ["--ro-bind", str(root), str(root)]
+    if desktop_state is not None:
+        chroot += ["--bind", str(desktop_state), str(root / "desktop-state")]
     return [
-        *chroot, "--ro-bind", str(root), str(root), "--chdir", str(root),
+        *chroot, "--chdir", str(root),
         "--remount-ro", "/", "--", str(root / "python/bin/python3"), "-I", "-S", "-B", *args,
     ]
 
@@ -146,13 +191,16 @@ def _namespace_identity():
                     for name in ("mnt", "pid", "net"))
 
 
-def _check_sandbox(root, host_namespaces):
+def _check_sandbox(root, host_namespaces, *, desktop=False):
     own = _namespace_identity()
     if any(a == b for a, b in zip(own.split(":"), host_namespaces.split(":"), strict=True)):
         raise VerificationError("worker must use private mount, PID and network namespaces")
-    for path in (Path("/"), root, Path("/proc"), Path("/dev")):
+    proc_paths = (*_PROC_CONTROLS, "/proc/sysrq-trigger") if desktop else ("/proc",)
+    for path in ("/", root, "/dev", *proc_paths):
         if not os.statvfs(path).f_flag & os.ST_RDONLY:
             raise VerificationError("worker requires read-only mounts")
+    if desktop and os.statvfs(root / "desktop-state").f_flag & os.ST_RDONLY:
+        raise VerificationError("desktop requires disposable writable state")
     interfaces = Path("/proc/self/net/dev").read_text(encoding="ascii").splitlines()[2:]
     if {line.split(":", 1)[0].strip() for line in interfaces} != {"lo"}:
         raise VerificationError("runtime namespace exposes network interfaces other than loopback")
@@ -178,7 +226,7 @@ def _worker(surface, digest, host_namespaces):
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         raise VerificationError("worker requires -I -S -B")
     root = Path(__file__).resolve().parent
-    _check_sandbox(root, host_namespaces)
+    _check_sandbox(root, host_namespaces, desktop=surface == "desktop")
     _verify_inventory(root, digest)
 
     # The bootstrap itself has no inherited imports. Add the staged
@@ -199,16 +247,25 @@ def _worker(surface, digest, host_namespaces):
         "HERMES_DISABLE_LAZY_INSTALLS": "1", "HERMES_SKIP_PIP": "1",
     })
     if surface == "desktop":
-        completed = subprocess.run(
-            [str(root / "electron/electron"), "--headless", "--ozone-platform=headless",
-             str(root / "desktop-smoke.cjs"), context["desktop_user_data"]],
-            env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
-            text=True, check=False, timeout=30,
-        )
+        os.environ.update({
+            "XDG_CACHE_HOME": str(root / "desktop-state" / "cache"),
+            "XDG_CONFIG_HOME": str(root / "desktop-state" / "config"),
+            "TMPDIR": "/tmp", "TMP": "/tmp", "TEMP": "/tmp",
+        })
+        try:
+            completed = subprocess.run(
+                [str(root / "electron/electron"), "--headless", "--ozone-platform=headless",
+                 str(root / "desktop-smoke.cjs"), str(context["desktop_user_data"])],
+                env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
+                text=True, check=False, timeout=60,
+            )
+        except subprocess.TimeoutExpired as exc:
+            diagnostics = (exc.stderr or b"").decode("utf-8", errors="replace")
+            raise VerificationError(f"Chromium startup timed out: {diagnostics.strip()}") from exc
         finished = "completed sandboxed Chromium initialization"
         if completed.returncode or finished not in completed.stdout:
             raise VerificationError(f"Chromium did not initialize securely: {completed.stderr.strip()}")
-        print(finished, flush=True)
+        print(completed.stdout.strip(), flush=True)
         return
     # tempfile's default directory discovery itself attempts a test write.
     # Point it directly at the mounted read-only fixture. Actual writes
@@ -266,6 +323,9 @@ def main():
                                              args.dependencies.resolve(strict=True),
                                              args.electron_dist.resolve(strict=True) if args.electron_dist else None)
             print(f"staged {revision} inventory={digest}", flush=True)
+            desktop_state = root.parent / "desktop-state"
+            if args.electron_dist is not None:
+                desktop_state.mkdir(mode=0o700)
             surfaces = (tuple(ENTRIES) + (("desktop",) if args.electron_dist else ())
                         if args.surface == "all" else (args.surface,))
             outcomes = []
@@ -275,8 +335,9 @@ def main():
                         completed = subprocess.run(
                             _sandbox_command(root, [str(root / "verification.py"), surface,
                                                      "--worker", digest, _namespace_identity()],
-                                             desktop=surface == "desktop"),
-                            stdin=subprocess.DEVNULL, check=False, timeout=90,
+                                             desktop_state=desktop_state if surface == "desktop" else None),
+                            stdin=subprocess.DEVNULL, check=False,
+                            timeout=180 if surface == "desktop" else 90,
                         )
                     except subprocess.TimeoutExpired:
                         print(f"runtime verification timed out: {surface}", file=sys.stderr)
