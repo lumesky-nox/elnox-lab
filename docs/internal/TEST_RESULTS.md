@@ -113,3 +113,7 @@ The Bubblewrap test required launching the namespace tool outside the workspace 
 Native Windows and macOS workers were unavailable. The standalone platform tests and packaged lockout remain pending there.
 
 A separate Python-only run exited 0 after all three admitted paths completed and the package/survivor post-check passed. Inventory SHA-256 was 5da48a7c334d28f4a3e4f93d058e96bf8eabb4b476998c1e412ad3762b85b85d and terminal log SHA-256 was e268f1a4476c672476e49ff6160196b679b31a1f1516be4bb0f727e5593fe6fb.
+
+## elnox dashboard display copy
+
+On elnox-development, with Node 26.12.1 and pnpm 12.15.0, `pnpm --dir web run build` exited 0 and the emitted HTML contained the elnox dashboard tab title. `pnpm --dir web exec vitest run --maxWorkers=2` passed all 636 tests across 85 files. This is the dashboard suite after the display-copy changes.

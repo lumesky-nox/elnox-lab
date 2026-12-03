@@ -35,3 +35,7 @@ Begin with independently reviewable display text and localized assets after base
 The desktop, bootstrap installer, web favicon and documentation site share generated artwork. scripts/generate_icons.py:9–30 identifies separate black/white foreground vectors and platform backgrounds. Its output table at lines 56–90 includes native ICNS/ICO, MSIX scale variants and web assets. Despite the introductory comment in scripts/generate-icons.mjs, git ls-tree at the release confirms the desktop ICNS, bootstrap ICO, web favicon and master SVG are tracked. Change the canonical art and inspect the generated diff per consumer. Distinguish product art from Nous provider/service marks.
 
 Desktop and TUI locale-key inventories serve plugin language packs. apps/desktop/scripts/i18n-keys.mjs loads the English TypeScript catalog with its aliases and flattens the keys; ui-tui/scripts/i18n-keys.ts derives its list from bundled English. Text-only changes should preserve lookup keys and placeholder arity in translated catalogs. Check generated key lists and rendered copy independently.
+
+### First display-only slice
+
+The dashboard tab title and the mobile header and desktop sidebar wordmarks now use elnox. Both visible wordmarks use the existing app.brand translation key. The 17 bundled locales supply the same lowercase product name. This slice is limited to dashboard display copy. The gateway controls, update labels, API fields, plugin keys and desktop package identities retain their existing contracts.
