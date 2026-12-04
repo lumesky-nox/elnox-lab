@@ -32,6 +32,10 @@ The cross-product ownership decision and its limits are recorded in COINSTALL_AR
 
 `elnox_bootstrap.py:_product_command` admits the checked Linux receipt before returning help, version or status. A source prefix with an enrolled mock runtime can continue to the owned gateway for retained CLI, Ink and ACP sessions. `apps/desktop/electron/product-identity.ts:desktopPresentationName` supplies window and menu labels separately from application and storage identifiers. In Python, `hermes_cli/default_soul.py` supplies Fenko for first-run seeding and the home prompt fallback. `agent/system_prompt.py:_identity_parts` prefers the active profile's SOUL and uses a neutral fallback for unconfigured subagents. Existing session prompt restoration remains upstream behavior. See TEST_RESULTS.md for runtime and snapshot verification.
 
+## Owned Desktop startup reads
+
+The installed pre-main Electron probe reuses the verified interpreter and bootstrap. `elnox_gateway.py:_desktop_routes` offers two ticket-protected GETs alongside loopback health. The status projection uses the receipt's installation ID and the admitted gateway's instance and profile. Python checks those against its supervised child; `elnox-startup.ts:checkedBackend` checks the resulting snapshot against the build and admitted context. Scope, authority, data store and runtime generation continue to be separate. See [the inherited startup trace](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary).
+
 ## Managed agent identity
 
 `elnox_bootstrap.py:AGENT_ROSTER` sets the order and role metadata for Fenko, scout, echo and null. `elnox_provision.py` seeds their normal named-profile directories. The receipt requires a v2 seed that binds Fenko's directory identity. Explicit specialist selection changes the admitted profile for that invocation and preserves `home_agent`. The managed gateway inherits the verified profile through its existing lease and rendezvous. Stored sessions remain bound to profile and database identity. The independent inherited `default` layout remains available to Hermes source paths. See [agent management and migration](BOOTSTRAP_OWNERSHIP.md#installed-agent-management).

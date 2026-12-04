@@ -6,13 +6,19 @@ Verify the remote with `git fetch origin elnox-development`, `git log -3 origin/
 
 Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The latest directive used GPT-6.2 Sol High with a limit of two concurrent subagents. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
+## Current checkpoint — owned Desktop status
+
+The build-bound Linux pre-main probe now reads `/api/health`, `GET /api/profiles/active` and `GET /api/status` against the same receipt-admitted gateway. The two private reads redeem independent one-use native HTTP tickets. Electron checks the resulting installation, selected profile, instance, version and readiness before returning diagnostics. The gateway closes before the probe exits. The inherited Electron main and renderer are outside this path. Read the [startup trace and next dependency](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary), [verification](TEST_RESULTS.md#owned-desktop-startup-status) and [blocker](BLOCKERS.md#native-desktop-startup-boundary).
+
+Alt 1 should extract and verify a native pre-ready initializer for receipt-enrolled `desktop-state`, its singleton and isolated storage partitions on a namespace-capable Linux fixture. The next backend dependency is a window-lifetime broker for the already verified child and its native grants. Keep backend discovery, reconnect and shutdown within that generation. The production startup path must use the admitted profile for the flag reader and scope or defer legacy credential migration before importing inherited main. Any future renderer work must preserve the separate Alt 2 response contracts.
+
 ## Current checkpoint — default agent identity
 
 The owner fixed the roster at **Fenko → scout → echo → null**. Fenko is the protected permanent home and orchestrator. scout is research and retains Quick and Deep config slots. echo is coding and debugging. null is reasoning, architecture and planning, with `"null"` always a literal profile ID. The main implementation is `e45a395abdb42d1d635819a4fad1f6b6e68c5265` and live legacy resume coverage is at `d736a669a4c146d7dd8bd504975808fa02e29fd1`. Start from the pushed `elnox-development` tip. Read [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration) and the newest [TEST_RESULTS.md](TEST_RESULTS.md) entry before changing the roster.
 
 Version 2 aliases the compatibility selector `default` to Fenko for interactive product launches, preserves the inherited data root internally, ignores the v1 sticky file and requires the verified Fenko inode. Supported mutations are in the installed `elnox agent` commands. Existing source installations use the explicit, resumable offline transaction. The retired names remain only in legacy adapters, optional compatibility distributions, and historical evidence. The prior optional audit distribution is now `review`.
 
-Next engineering task is the first additional read-only Desktop renderer startup calls bound to the admitted profile and native ticket. Any pre-migration Desktop bundle must be rebuilt against the current receipt. Keep Alt 2's `audit/chat-response-verification` at `0b6050b5c82e729690260901959fb89b4af83048` independent. Integrate the v2 roster metadata separately when the renderer needs it. Leave chat, session and request IDs and response payloads on their existing contracts. See the remaining desktop gates below.
+The Desktop checkpoint above extends the read-only status path using the admitted profile. Any pre-migration Desktop bundle must be rebuilt against the current receipt. Keep Alt 2's `audit/chat-response-verification` at `0b6050b5c82e729690260901959fb89b4af83048` independent. Integrate the v2 roster metadata separately when the renderer needs it. Leave chat, session and request IDs and response payloads on their existing contracts. See the remaining desktop gates below.
 
 ## What was recovered
 
@@ -84,7 +90,7 @@ Admitted interactive launches on the v1 fixture selected MORPHY initially. On th
 
 ## Next milestone and remaining risks
 
-1. Alt 1 should extend the build-bound Desktop bridge from the checked backend probe. Inspect `apps/desktop/electron/local-gateway.ts` and `main.ts` before selecting the smallest additional renderer bootstrap reads. Keep the same admitted profile and native ticket issuer. Verify any `/api/status`, configuration and transcript reads without granting profile mutations. The inherited `gateway ensure`, reconnect and service restart are separate ownership work.
+1. Use the owned status result to begin the native pre-ready initializer described above. Configuration, profile collections and HTTP transcript reads need separate, scoped reader decisions. The verified retained session picker uses the existing canonical JSON-RPC reader.
 2. Before importing Electron main on the admitted path, verify userData, singleton, partitions, bootstrap credential reads and backend context from a native packaged fixture. Keep the audited UI branch `audit/chat-response-verification` independent. Production runtime/desktop, native Windows/macOS launch, OS service registration and updates remain gated.
 3. Keep owner decisions in [OWNER_ACTIONS.md](OWNER_ACTIONS.md). No account or service provisioning blocks the isolated Linux work. Release destinations, signing and native acceptance are separate gates.
 

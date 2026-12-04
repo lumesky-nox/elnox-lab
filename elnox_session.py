@@ -455,12 +455,13 @@ def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime
             workspace = Path(f"/proc/self/fd/{root_fd}").resolve() if database is not None else None
             _configure(home, provider_port, _retained_model(config, model), soul, workspace)
             if database is None:
-                asyncio.run(serve(home, listener, lifetime, generation, parent, _limit_requests))
+                asyncio.run(serve(home, listener, lifetime, generation, parent, _limit_requests, installation=installation))
             else:
                 from persistence_assembly import bind_session_database
 
                 with bind_session_database(home, database):
-                    asyncio.run(serve(home, listener, lifetime, generation, parent, _limit_requests, desktop_profile))
+                    asyncio.run(serve(home, listener, lifetime, generation, parent, _limit_requests,
+                                      desktop_profile=desktop_profile, installation=installation))
         finally:
             # The trusted receipt check runs after the listener, executor and stores close.
             with finish_receipt():
@@ -468,7 +469,7 @@ def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime
     return 0
 
 
-def _desktop_backend_probe(gateway, profile):
+def _desktop_backend_probe(gateway, profile, installation):
     from http.client import HTTPConnection
     from contextlib import closing
 
@@ -479,15 +480,23 @@ def _desktop_backend_probe(gateway, profile):
             data = response.read(16385)
             if response.status != 200 or len(data) > 16384:
                 raise ValueError(f"owned Desktop gateway refused {path} ({response.status})")
-            return json.loads(data)
+            payload = json.loads(data)
+            if not isinstance(payload, dict):
+                raise ValueError(f"owned Desktop gateway returned invalid data for {path}")
+            return payload
 
     health = fetch("/api/health", {})
     active = fetch("/api/profiles/active", {"X-Hermes-Gateway-Ticket": gateway.ticket("native-http")})
+    status = fetch("/api/status", {"X-Hermes-Gateway-Ticket": gateway.ticket("native-http")})
     if (health.get("ok") is not True or health.get("auth_required") is not True
             or active.get("active") != profile or active.get("current") != profile
-            or active.get("instance_id") != gateway.identity[0]):
+            or active.get("instance_id") != gateway.identity[0]
+            or status.get("instance_id") != gateway.identity[0] or status.get("install_id") != installation
+            or status.get("profile") != profile or status.get("auth_required") is not True
+            or status.get("gateway_running") is not True or status.get("gateway_state") != "running"
+            or not isinstance(health.get("version"), str) or status.get("version") != health["version"]):
         raise ValueError("owned Desktop gateway returned a foreign backend identity")
-    return {"health": health, "active_profile": active}
+    return {"health": health, "active_profile": active, "status": status}
 
 
 def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, profile_name, installation,
@@ -501,7 +510,7 @@ def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, prof
         if operation == "tui":
             return _tui(gateway, worker_root, home, resume)
         if operation == "desktop-probe":
-            print(json.dumps(_desktop_backend_probe(gateway, profile_name)))
+            print(json.dumps(_desktop_backend_probe(gateway, profile_name, installation)))
             return 0
         sys.path.insert(0, str(worker_root / "dependencies"))
         asyncio.run(_text_client(gateway, operation, prompt, profile, retained, resume))

@@ -114,12 +114,17 @@ function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string,
   }
 }
 
-function checkedBackend(raw: string, profile: string): unknown {
+function checkedBackend(raw: string, context: DesktopContext): unknown {
   const backend = JSON.parse(raw)
+  const { health, active_profile: active, status } = backend ?? {}
+  const { profile } = context
 
-  if (backend?.health?.ok !== true || backend.health.auth_required !== true || backend.active_profile?.active !== profile
-      || backend.active_profile.current !== profile || typeof backend.active_profile.instance_id !== 'string'
-      || !/^[0-9a-f]{32}$/.test(backend.active_profile.instance_id)) {
+  if (health?.ok !== true || health.auth_required !== true || typeof health.version !== 'string'
+      || active?.active !== profile || active.current !== profile || typeof active.instance_id !== 'string'
+      || !/^[0-9a-f]{32}$/.test(active.instance_id)
+      || status?.install_id !== context.identity.installation_id || status.profile !== profile
+      || status.instance_id !== active.instance_id || status.auth_required !== true
+      || status.gateway_running !== true || status.gateway_state !== 'running' || status.version !== health.version) {
     throw new Error('owned backend does not match the admitted desktop profile')
   }
 
@@ -153,7 +158,7 @@ export function probeElnoxDesktop(build: ElnoxDesktopBuild, probeBackend = false
     validateContext(context, build, uid)
 
     if (probeBackend) {
-      const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, context.profile), context.profile)
+      const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, context.profile), context)
 
       checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
       writeSync(1, `${JSON.stringify({ ...context, backend })}\n`)

@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from elnox_gateway import launch, scratch_generation
+from elnox_session import _connect
 from tests.acp_adapter.test_gateway_sessions import ACPPeer
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text
 from tests.gateway.test_normal_runtime_boot import control
@@ -257,32 +258,65 @@ def test_retained_elnox_and_hermes_complete_overlapping_turns(installed):
 def test_desktop_owned_http_routes_and_bundled_pre_main_probe(installed):
     prefix, peer, env, provider = installed
     _cli(installed, "chat", "--prompt", "Enrol Fenko's store")
+    saved, = _sessions(installed, "fenko")
     record = json.loads((prefix / "code/.elnox-install.json").read_bytes())
     runtime = prefix / "runtime"
+
+    def request(gateway, path, *, headers=None, method="GET", body=None):
+        with closing(HTTPConnection("127.0.0.1", urlsplit(gateway.origin).port, timeout=8)) as http:
+            http.request(method, path, body=body, headers=headers or {})
+            response = http.getresponse()
+            return response.status, response.read()
+
+    async def retained_sessions(gateway):
+        async with _connect(gateway) as connection:
+            return await connection.request("session.list", scope="stored", picker=True)
+
+    def native(gateway, purpose="native-http"):
+        return {"X-Hermes-Gateway-Ticket": gateway.ticket(purpose)}
+
     root_fd = os.open(runtime, os.O_RDONLY | os.O_DIRECTORY)
     try:
         with (scratch_generation(root_fd, record["installation_id"]) as (home, home_fd),
               launch(prefix / "code", "desktop", "fenko", home, home_fd, verify_exit=True) as gateway):
-            def request(path, *, headers=None, method="GET"):
-                with closing(HTTPConnection("127.0.0.1", urlsplit(gateway.origin).port, timeout=8)) as http:
-                    http.request(method, path, headers=headers or {})
-                    response = http.getresponse()
-                    return response.status, response.read()
-
             active = "/api/profiles/active"
-            assert request("/api/health")[0] == 200
-            assert request(active)[0] == 401
-            assert request(active, headers={"X-Hermes-Gateway-Ticket": gateway.ticket("interactive")})[0] == 401
-            headers = {"X-Hermes-Gateway-Ticket": gateway.ticket("native-http")}
-            assert request(active, headers={**headers, "Origin": "https://browser.invalid"})[0] == 401
-            assert request(active, headers={**headers, "Host": "foreign.invalid"})[0] == 401
-            assert request(active + "?profile=echo", headers=headers)[0] == 401
-            status, body = request(active, headers=headers)
+            readiness = "/api/status"
+            assert request(gateway, "/api/health")[0] == 200
+            assert request(gateway, active)[0] == 401
+            assert request(gateway, readiness)[0] == 401
+            assert request(gateway, readiness, headers=native(gateway, "interactive"))[0] == 401
+            assert request(gateway, readiness, headers={"X-Hermes-Gateway-Ticket": "invalid"})[0] == 401
+            active_ticket = native(gateway)
+            status, body = request(gateway, active, headers=active_ticket)
             assert status == 200
             assert json.loads(body) == {"active": "fenko", "current": "fenko", "instance_id": gateway.identity[0]}
-            assert request(active, headers=headers)[0] == 401
-            assert request(active, method="POST")[0] == 405
-            assert request("/api/config")[0] == 404
+            assert request(gateway, readiness, headers=active_ticket)[0] == 401
+
+            headers = native(gateway)
+            for extra in ({"Origin": "https://browser.invalid"}, {"Origin": ""}, {"Host": "foreign.invalid"}):
+                assert request(gateway, readiness, headers={**headers, **extra})[0] == 401
+            assert request(gateway, readiness + "?profile=echo", headers=headers)[0] == 401
+            assert request(gateway, readiness, headers=headers, body='{"profile":"echo"}')[0] == 401
+            for method in ("POST", "PATCH", "DELETE", "HEAD"):
+                assert request(gateway, readiness, headers=headers, method=method)[0] == 405
+            assert request(gateway, active, headers=headers, method="POST")[0] == 405
+            for path in ("/api/config", "/api/config/raw", "/api/env", "/api/profiles/echo", "/api/sessions"):
+                assert request(gateway, path, headers=headers)[0] == 404
+
+            status, body = request(gateway, readiness, headers=headers)
+            assert status == 200
+            assert json.loads(body) == {
+                "version": json.loads(request(gateway, "/api/health")[1])["version"],
+                "auth_required": True, "gateway_running": True, "gateway_state": "running",
+                "install_id": record["installation_id"], "profile": "fenko", "instance_id": gateway.identity[0],
+            }
+            assert request(gateway, readiness, headers=headers)[0] == 401
+            assert [row["id"] for row in asyncio.run(retained_sessions(gateway))["sessions"]] == [saved["id"]]
+            expired_generation, stale_ticket = gateway.identity[0], native(gateway)
+        with (scratch_generation(root_fd, record["installation_id"]) as (home, home_fd),
+              launch(prefix / "code", "desktop", "fenko", home, home_fd, verify_exit=True) as gateway):
+            assert gateway.identity[0] != expired_generation
+            assert request(gateway, "/api/status", headers=stale_ticket)[0] == 401
     finally:
         os.close(root_fd)
 
@@ -315,6 +349,10 @@ registerHooks({
     assert result.returncode == 0, result.stderr
     admitted = json.loads(result.stdout)
     assert admitted["profile"] == "fenko" and admitted["backend"]["active_profile"]["current"] == "fenko"
+    assert admitted["home_agent"] == "fenko"
     assert admitted["backend"]["health"]["auth_required"] is True
+    assert admitted["backend"]["status"]["install_id"] == record["installation_id"]
+    assert admitted["backend"]["status"]["profile"] == admitted["profile"]
+    assert admitted["backend"]["status"]["instance_id"] == admitted["backend"]["active_profile"]["instance_id"]
     assert not (prefix / "desktop-state").exists()
     assert len(provider.requests) == 1

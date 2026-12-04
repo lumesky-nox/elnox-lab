@@ -338,37 +338,47 @@ async def _private_control(runner, home, generation, parent_pid, desktop):
         os.umask(old_umask)
 
 
-def _desktop_routes(runner, host, profile):
+def _desktop_routes(runner, host, home, profile, installation):
     from hermes_cli.dashboard_auth.native_http import authenticate_native_http
     from hermes_cli.version_info import get_version_info
     from starlette.responses import JSONResponse
     from starlette.routing import Route
 
-    def local(request):
-        return request.headers.get("host") == host and "origin" not in request.headers and not request.query_params
-
-    async def health(request):
-        if not local(request):
+    async def read(request):
+        if request.method != "GET":
+            return JSONResponse({"detail": "Method Not Allowed"}, status_code=405, headers={"Allow": "GET"})
+        peer = request.scope.get("hermes.gateway_socket_peer")
+        if (not peer or peer[0] != "127.0.0.1" or request.headers.getlist("host") != [host]
+                or "origin" in request.headers or request.query_params
+                or "transfer-encoding" in request.headers or request.headers.get("content-length", "0") != "0"):
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
-        info = get_version_info()
-        return JSONResponse({"ok": True, "version": info.base_version, "displayVersion": info.display_version,
-                             "commit": info.commit, "auth_required": True})
+        if request.url.path == "/api/health":
+            info = get_version_info()
+            return JSONResponse({"ok": True, "version": info.base_version, "displayVersion": info.display_version,
+                                 "commit": info.commit, "auth_required": True})
+        refusal = await authenticate_native_http(request)
+        if refusal is not None:
+            return refusal
+        grant = getattr(request.state, "native_http_principal", None)
+        if (not grant or grant["purpose"] != "native-http" or grant["scope"] != "profile"
+                or grant["profile_id"] != str(home)):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        instance = runner.session_runtime_descriptor["instance_id"]
+        if request.url.path == "/api/profiles/active":
+            payload = {"active": profile, "current": profile, "instance_id": instance}
+        else:
+            # The owned gateway has already proved readiness to the ticket gate.
+            # Use the enrolled identity without loading the machine dashboard or its stores.
+            payload = {"version": get_version_info().base_version, "auth_required": True,
+                       "gateway_running": True, "gateway_state": "running",
+                       "install_id": installation, "profile": profile, "instance_id": instance}
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
-    async def active(request):
-        if local(request):
-            refusal = await authenticate_native_http(request)
-            if refusal is not None:
-                return refusal
-            grant = getattr(request.state, "native_http_principal", None)
-            if grant and grant["purpose"] == "native-http" and grant["scope"] == "profile":
-                return JSONResponse({"active": profile, "current": profile,
-                                     "instance_id": runner.session_runtime_descriptor["instance_id"]})
-        return JSONResponse({"detail": "Unauthorized"}, status_code=401)
-
-    return [Route("/api/health", health), Route("/api/profiles/active", active)]
+    return [Route(path, read) for path in ("/api/health", "/api/profiles/active", "/api/status")]
 
 
-async def serve(home, listener, lifetime, generation, parent_pid, limit_requests, desktop_profile=None):
+async def serve(home, listener, lifetime, generation, parent_pid, limit_requests, *,
+                installation, desktop_profile=None):
     """Run the real local session authority without service or adapter startup."""
     from starlette.applications import Starlette
     import uvicorn
@@ -390,7 +400,7 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
         state = SimpleNamespace(bound_host="127.0.0.1", bound_port=port, auth_required=False,
                                 trusted_public_hosts=(), session_authority=runner.session_authority)
         desktop = desktop_profile is not None
-        routes = _desktop_routes(runner, f"127.0.0.1:{port}", desktop_profile) if desktop else []
+        routes = _desktop_routes(runner, f"127.0.0.1:{port}", home, desktop_profile, installation) if desktop else []
         denied = Starlette(routes=routes)
         denied.state.gateway_runner = runner
         application = GatewayRuntimeAPI(denied, runner, SimpleNamespace(state=state))

@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -49,8 +50,8 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
 
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  function launch() {
-    return spawnSync(process.execPath, ['--import', pathToFileURL(shim).href, bundle, '--hermes-sandbox-probe'], {
+  function launch(...args) {
+    return spawnSync(process.execPath, ['--import', pathToFileURL(shim).href, bundle, '--hermes-sandbox-probe', ...args], {
       cwd: peer,
       env: {
         HOME: peer,
@@ -111,6 +112,56 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
       source: repo, out: join(root, 'rebuild'), elnoxInstall: prefix, elnoxPython: python
     })).rejects.toThrow()
     expect(inventory()).toEqual(before)
+  })
+
+  // Model checked worker output for Electron's own response validation. The
+  // installed integration test runs these same reads against the real child.
+  test.each([
+    ['matching authority', {}, true],
+    ['foreign installation', { install_id: 'foreign' }, false],
+    ['wrong selected profile', { profile: 'null' }, false],
+    ['different gateway instance', { instance_id: 'f'.repeat(32) }, false],
+    ['unready gateway', { gateway_running: false }, false]
+  ])('validates backend status from %s', async (_label, change, accepted) => {
+    const admitted = launch()
+    expect(admitted.status, admitted.stderr).toBe(0)
+    const context = JSON.parse(admitted.stdout)
+    const instance = 'a'.repeat(32)
+    const backend = {
+      health: { ok: true, auth_required: true, version: 'fixture' },
+      active_profile: { active: 'fenko', current: 'fenko', instance_id: instance },
+      status: {
+        install_id: context.identity.installation_id, profile: 'fenko', instance_id: instance,
+        auth_required: true, gateway_running: true, gateway_state: 'running', version: 'fixture', ...change
+      }
+    }
+    const code = join(prefix, 'code')
+    const stub = [
+      'import sys',
+      'if "--probe-session-backend" in sys.argv:',
+      `    print(${JSON.stringify(JSON.stringify(backend))})`,
+      'else:',
+      `    print(${JSON.stringify(JSON.stringify(context))})`
+    ].join('\n')
+    writeFileSync(join(code, 'elnox_bootstrap.py'), stub)
+    const receipt = join(code, '.elnox-install.json')
+    writeFileSync(receipt, JSON.stringify({
+      ...JSON.parse(readFileSync(receipt, 'utf8')),
+      bootstrap_sha256: createHash('sha256').update(stub).digest('hex')
+    }))
+    const fixtureSource = join(root, 'fixture-source')
+    mkdirSync(fixtureSource)
+    symlinkSync(join(repo, 'apps'), join(fixtureSource, 'apps'), 'dir')
+    writeFileSync(join(fixtureSource, 'elnox_bootstrap.py'), stub)
+    await bundleElectronMain({ source: fixtureSource, out: join(root, 'output'), elnoxInstall: prefix, elnoxPython: python })
+    const result = launch('--elnox-probe-session-backend')
+    expect(result.status, result.stderr).toBe(accepted ? 0 : 1)
+    if (accepted) {
+      expect(JSON.parse(result.stdout).backend).toEqual(backend)
+    } else {
+      expect(result.stdout).toBe('')
+      expect(result.stderr).toContain('owned backend does not match the admitted desktop profile')
+    }
   })
 
   const changes = {
