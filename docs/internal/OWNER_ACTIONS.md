@@ -74,3 +74,5 @@ At every checkpoint, update the affected row when evidence changes its priority 
 Main verified that the native agent payload staging path can preserve the root notice and three sampled nested notices; see DISTRIBUTION.md. The plain Electron artifact has a different input graph. Owner approval of notices for the actual release artifact remains outstanding when publication is authorized.
 
 The renderer baseline and High architecture review have both concluded. The pending release and notice actions still apply to their respective channels.
+
+The retained Linux source install and agent commands require no new service account. The Linux desktop launcher is an admission entry point. Independent native distribution still requires the release destinations, signing and hardware verification above. See [NEXT_SESSION.md](NEXT_SESSION.md#retained-linux-integration-checkpoint).

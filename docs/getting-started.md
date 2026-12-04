@@ -2,7 +2,20 @@
 
 elnox by nox perofu is based on Hermes Agent v0.23.6. MORPHY is the default home assistant. The inherited providers, plugin interfaces, and profile and session formats retain their existing identifiers.
 
-## Try the elnox commands on Linux
+## Install into a Linux development prefix
+
+From a trusted checkout, choose an unused absolute directory under an existing private parent and run the installer as its owner. Replace the example path with your prefix.
+
+```sh
+scripts/install-elnox --prefix /absolute/private/elnox
+/absolute/private/elnox/bin/elnox status
+/absolute/private/elnox/bin/elnox agent list
+/absolute/private/elnox/bin/elnox agent --help
+```
+
+The installer supplies MORPHY, ECHO, SCOUT and FORGE on first setup. Repeating setup preserves your agent changes. Use [agent management](internal/BOOTSTRAP_OWNERSHIP.md#installed-agent-management) to choose the main agent and edit a profile's model, provider, tool settings or SOUL. This source installation exposes the verified management and admission commands. For model-backed development or the mock-session launcher, use the sections below.
+
+## Try the disposable elnox commands on Linux
 
 From the source checkout, use CPython 3.11 or later to run the disposable package fixture.
 

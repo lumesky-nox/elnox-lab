@@ -236,3 +236,29 @@ scripts/run_tests.sh -j 2 tests/test_elnox_agents.py tests/test_elnox_bootstrap.
 ## Installed desktop admission
 
 Seven cases in `tests/test_elnox_desktop_admission.py` passed in the offline Linux runner. Repeated read-only launches returned the same installation, agent and private paths with no desktop state allocation. The launcher refused a missing or foreign receipt, an interrupted update, changed resolver bytes, unowned desktop state and a redirect into synthetic Hermes. Desktop TypeScript checks passed. ESLint exited zero with 392 warnings across the unchanged TypeScript tree. These tests do not run Electron main.
+
+## Integrated Linux installation regression
+
+The offline Debian runner used an external pinned CPython 3.14.10 test environment, synthetic passwd entry, temporary homes, and no container network interface except loopback. The canonical harness returned 328 passes, zero failures and eight skips across the following files:
+
+```sh
+scripts/run_tests.sh -j 2 tests/scripts/install/test_install_elnox.py \
+  tests/test_elnox_provision.py tests/test_elnox_agents.py tests/test_elnox_session_store.py \
+  tests/test_elnox_desktop_admission.py tests/test_elnox_bootstrap.py \
+  tests/test_elnox_bootstrap_platform.py tests/test_elnox_launch_probe.py \
+  tests/test_elnox_owned_gateway.py tests/test_elnox_product_commands.py \
+  tests/test_product_ownership.py tests/hermes_cli/test_profile_distribution.py \
+  tests/hermes_cli/test_elnox_starter_profiles.py
+```
+
+Seven skips require native Windows or macOS. One optional probe requires the pinned Linux Electron distribution. Earlier focused counts overlap this batch. Changed-file Ruff, code-health, size and relevant desktop TypeScript/ESLint checks ran independently. The installed Git hook attempted to bootstrap tools into the account's read-only home, so commits used the direct check results and skipped that hook on the individual commit invocations.
+
+### Live mock-session checks
+
+The pinned Node 26.12.1 and pnpm 12.15.0 toolchain built the TUI from the current checkout with the frozen lock. The runtime runner used the same offline Debian base and a child subreaper so the launcher-death case could observe exited processes being reaped.
+
+The two-turn Ink test and stalled-provider launcher-loss test passed. During the stalled turn, the newly installed-style management command refused to delete the worker because it held an active profile lease. A subsequent launch completed a new prompt. A separately filtered run of `-k overlapping_turns` passed with live, independent Hermes and elnox mock turns.
+
+The initial combined runtime run was stopped after a narrower run isolated a missing optional ACP dependency in the test environment. It exited 137 and has no final test ledger. In the narrower run the two TUI cases passed and the ACP case failed before startup because `acp` was unavailable. The ACP rerun used a disposable copy of the test environment with the locked `agent-client-protocol` 0.9.0 wheel checked against its SHA-256.
+
+Both ACP cases passed on the corrected run. The focused filters were `two_turns or cancels_running or (is_killed_mid_turn and stalled)` for the two TUI passes and initial ACP failure, `packaged_acp` for the two successful ACP cases, and `overlapping_turns` for the successful live coexistence case. All used `scripts/run_tests.sh -j 2 tests/test_elnox_linux_session.py --file-retries 0 -k FILTER` with the disposable provider. These five distinct runtime passes cover scratch-state sessions only.

@@ -87,3 +87,7 @@ Pushed the five revised roles at `2d26626400`. The profile and config group pass
 ## 2026-12-04 — four default agents
 
 Recovered `elnox-development` at `f260b130` and configured the owner-approved Git identity. Added receipt-checked one-time provisioning and bootstrap selection for MORPHY, ECHO, SCOUT and FORGE in the disposable Linux package. Verified the staged roster, recovery, concurrency, profile control and coexistence fixtures. See [TEST_RESULTS.md](TEST_RESULTS.md#four-agent-provisioning), [NEXT_SESSION.md](NEXT_SESSION.md) and [OWNER_ACTIONS.md](OWNER_ACTIONS.md). The production installer and managed profile mutations are the next integration milestones.
+
+## 2026-12-04 — installed Linux lifecycle
+
+Integrated the retained Linux installer, license verification, ownership-checked agent management, retained SQLite storage and read-only desktop admission. Commits and verification scopes are in [NEXT_SESSION.md](NEXT_SESSION.md) and [TEST_RESULTS.md](TEST_RESULTS.md). The Linux source install exposes management and storage diagnostics. Persisted runtime attachment, Electron main and native OS integration remain separate gates. See [OWNER_ACTIONS.md](OWNER_ACTIONS.md) for release decisions.
