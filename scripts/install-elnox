@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python3 -I -S -B "$(dirname -- "$0")/install_elnox.py" "$@"

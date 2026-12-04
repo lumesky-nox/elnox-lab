@@ -299,6 +299,18 @@ def _verify_darwin_acl(fd: int) -> None:
         free(acl)
 
 
+def _rename_exclusive(parent, source, target):
+    """Atomically publish an entry without replacing any existing name."""
+    try:
+        rename = _bind(c.CDLL(None, use_errno=True), "renameat2", c.c_int,
+                       c.c_int, c.c_char_p, c.c_int, c.c_char_p, c.c_uint)
+    except AttributeError as exc:
+        raise BootstrapRefusal("this platform does not support no-replace publication") from exc
+    if rename(parent, os.fsencode(source), parent, os.fsencode(target), 1):
+        error = c.get_errno()
+        raise OSError(error, os.strerror(error), target)
+
+
 def _read_record(parent: int, name: str, uid: int, limit: int, *, private: bool = False) -> bytes:
     observed = os.stat(name, dir_fd=parent, follow_symlinks=False)
     if not stat.S_ISREG(observed.st_mode) or observed.st_nlink != 1:

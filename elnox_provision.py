@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from dataclasses import replace
-import ctypes
-import errno
 import json
 import os
 from pathlib import Path
@@ -23,6 +21,7 @@ from elnox_bootstrap import (
     _open_probe_directory,
     _parse_installation,
     _read_record,
+    _rename_exclusive,
     _refuse_pending_recovery,
     _text,
     _unique_record,
@@ -51,8 +50,8 @@ _ROOT_NAME = ".elnox"
 _STAGE_PREFIX = ".elnox-agents-stage-"
 
 
-def _write_new(directory: int, name: str, content: bytes) -> None:
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+def _write_new(directory: int, name: str, content: bytes, mode: int = 0o600) -> None:
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode, dir_fd=directory)
     with os.fdopen(fd, "wb") as stream:
         stream.write(content)
         stream.flush()
@@ -120,21 +119,12 @@ def _stage_agents(stage: int, code: int, uid: int) -> None:
         os.fsync(profiles)
 
 
-def _publish(parent: int, stage_name: str) -> None:
-    # POSIX rename can replace an empty destination. A user-created empty
-    # directory is reason to refuse, so require Linux's no-replace operation.
+def _publish(parent: int, stage_name: str, destination: str = _ROOT_NAME) -> None:
     try:
-        rename = ctypes.CDLL(None, use_errno=True).renameat2
-    except AttributeError as exc:
-        raise BootstrapRefusal("this platform cannot publish the data root without replacing it") from exc
-    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    rename.restype = ctypes.c_int
-    rename_no_replace = 1
-    if rename(parent, os.fsencode(stage_name), parent, os.fsencode(_ROOT_NAME), rename_no_replace):
-        error = ctypes.get_errno()
-        if error == errno.EEXIST:
-            raise BootstrapRefusal("data root appeared during provisioning")
-        raise OSError(error, os.strerror(error))
+        _rename_exclusive(parent, stage_name, destination)
+    except FileExistsError as exc:
+        label = "data root" if destination == _ROOT_NAME else destination
+        raise BootstrapRefusal(f"{label} appeared during provisioning") from exc
     os.fsync(parent)
 
 

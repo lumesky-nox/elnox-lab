@@ -208,3 +208,13 @@ Exit 0. In command order, the nine files passed 13, 41, 24, 16, 6, 94, 17, 7 and
 The first harness run exposed six fixture failures, including assertions that counted the harness's private home as package data and two inconsistent ownership error expectations. Final tests scope package data to a dedicated subdirectory and use actionable ownership refusals. The main-profile regression returned `default` on the baseline bootstrap and passed after the change.
 
 The full staged lint run surfaced inherited scratch-path findings and an unchanged Ruff finding in `docs/internal/fixtures/coexistence_auth.py`. The default comparison ref was absent in this single-branch checkout. Blob-size and code-health checks passed against the verified takeover commit `f260b130`. Ruff passed on all changed Python files.
+
+## Retained Linux source installer
+
+The staged installer checkpoint passed 36 cases in the canonical offline Debian runner with a synthetic UID 1000 account and an external pinned Python 3.14.10 environment.
+
+```sh
+scripts/run_tests.sh -j 2 tests/scripts/install/test_install_elnox.py tests/test_elnox_provision.py
+```
+
+There were 23 actual installer-command cases and 13 provisioning regressions, with zero failures or skips. The tests verify both orders relative to a synthetic Hermes installation, CLI/ACP/desktop admission before stateful work, concurrent setup, recovery, tampered receipt and inode refusal, and preservation of user profiles on repeat setup. The test runner's private-home fixture adds a sibling in the test parent. The initial concurrency assertion counted that sibling and was corrected to compare against the pre-install inventory. An archived index snapshot gave the final results without later implementation changes.
