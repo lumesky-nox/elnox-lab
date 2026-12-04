@@ -1,7 +1,27 @@
-# Desktop audit checkpoint
+# Desktop audit handoff
 
-Worktree branch `audit/desktop-feature-visibility`. Primary elnox source is `1527b04536eaa252f440ee302a81bc7f6ce59211` with verified Hermes v0.23.6 lineage. The user corrected the scope to this exact lab baseline and requested a separate read-only comparison to upstream main. The pinned upstream comparison is `d85f64a01f32d04c2219d0e5d1cb71918575dfe2`.
+Audit work is on `audit/desktop-feature-visibility`. The product source remains `elnox-development` at audited commit `1527b04536eaa252f440ee302a81bc7f6ce59211`, imported from Hermes v0.23.6. The installed Windows version is unverified. The separate upstream inspection uses `d85f64a01f32d04c2219d0e5d1cb71918575dfe2` on public upstream main.
 
-Completed at the first checkpoint. App entry, route, preference and capability inventory. Focused UI test run passed 136 tests across 18 files. Work in progress. Collect visual-state coverage, Windows walkthrough, adaptation plan and upstream comparison into this folder. Existing Linux CI has two screenshot artifacts, but redirect access to the artifact store from the Cloud host returned Forbidden. The sandboxed local Chromium trial failed on the host's sandbox configuration. Use source-linked fixtures plus checked hosted proof if local capture remains blocked.
+## Completed
 
-Do not move product, platform, gateway or UI branches during the audit. Continue here only. Read [technical audit](DESKTOP_UI_AUDIT.md) and [matrix](FEATURE_VISIBILITY_MATRIX.md).
+- [Technical audit](DESKTOP_UI_AUDIT.md) traces the inherited shell and the distinct owned Desktop entry points.
+- [Feature matrix](FEATURE_VISIBILITY_MATRIX.md) covers 13 registered route IDs, dynamic routes, 168 feature families and their visibility gates. [Settings reference](SETTINGS_REFERENCE.md) indexes 106 curated config keys and 47 renderer manifest fields.
+- [State coverage](UI_STATE_COVERAGE.md) tracks 52 families and 321 named state variants. Two sandboxed Linux Fenko stills were retrieved and verified from native CI.
+- [Windows guide](WINDOWS_UI_SHOWCASE_GUIDE.md) describes read-only installed identification, a disposable inherited full-shell path, and a restricted loopback provider. The provider passed HTTP smoke checks.
+- [Adaptation plan](ELNOX_UI_ADAPTATION_PLAN.md) maps the protected roster and preserves provider/ownership boundaries. [Upstream comparison](UPSTREAM_DESKTOP_COMPARISON.md) treats newer main features independently.
+- Focused UI tests passed 346 tests across 33 files. Inventory IDs, 13 built-in routes, file references and document links were checked against the pin.
+
+## Pending verification
+
+Run the Windows walkthrough on a disposable Windows account or VM with Electron sandboxing working. Identify the installed app version separately, then capture Advanced layout, normal/wide/narrow widths, both themes and remaining states in the visual ledger. The current Windows owned probe and the optional inherited full-shell dev showcase have separate acceptance. Keep the audit branch independent of `elnox-development`, Alt 2 and the Windows canonical-worker branch. Start any redesign only under its own assignment.
+
+## Resume
+
+```sh
+git fetch origin audit/desktop-feature-visibility elnox-development
+git switch audit/desktop-feature-visibility
+git status -sb
+git log -3 --oneline
+```
+
+Use [the screenshot checklist](WINDOWS_UI_SHOWCASE_GUIDE.md#screenshot-checklist) and [the test record](TEST_RESULTS.md) for a capture session. Read entries marked source, existing test or native before comparing screens.
