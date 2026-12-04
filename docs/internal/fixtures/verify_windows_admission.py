@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 import time
 from uuid import uuid4
 
@@ -347,8 +348,8 @@ def _verify_pinned_sidecar_commit(windows, database, connection):
 
 def _verify_canonical_store(prefix, source):
     identity = "elnox-windows-" + uuid4().hex
-    script = Path(__file__).with_name("windows_canonical_store.py")
-    command = [sys.executable, "-I", "-S", "-B", script, prefix, source]
+    script = Path(__file__).resolve().with_name("windows_canonical_store.py")
+    command = [sys.executable, "-I", "-S", "-B", script, prefix, source.resolve(strict=True)]
     expectations = {
         "write": {"session_id": identity, "rows": 2, "pinned_sidecars": ["state.db-wal", "state.db-shm"]},
         "restore": {"session_id": identity, "profile": "fenko", "rows": 2},
@@ -400,10 +401,14 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
                 _verify_provider_streams(launcher, worker, generation, windows, foreign)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
+            try:
+                _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign,
-                                                canonical)
+                                                canonical, _python_provider)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
             if storage_source:
@@ -486,6 +491,79 @@ def _exercise_stream(listener, proof, scenario):
         except ConnectionResetError:
             if scenario != "duplicate-end":
                 raise
+
+
+@contextmanager
+def _python_provider():
+    proof = uuid4().hex
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider, ThreadPoolExecutor(max_workers=1) as pool:
+        provider.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        provider.bind(("127.0.0.1", 0))
+        provider.listen(1)
+        provider.settimeout(10)
+        serving = pool.submit(_exercise_stream, provider, proof, "stream")
+        yield provider.getsockname()[1], proof, serving
+
+
+def _broker_child_pid(output):
+    for line in output:
+        if line.startswith("ELNOX_BROKER_CHILD pid="):
+            return int(line.rsplit("=", 1)[1])
+    raise RuntimeError("supervisor did not attest its native worker process")
+
+
+def _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign):
+    scratch = generation / "provider-supervisor-exit"
+    scratch.mkdir(mode=0o700)
+    proof = uuid4().hex
+    sent = Event()
+
+    def wait_for_withdrawal(provider):
+        connection, _ = provider.accept()
+        with connection:
+            _provider_request(connection, proof)
+            _send_provider_stream(connection, _STREAM[:1])
+            sent.set()
+            try:
+                if connection.recv(1):
+                    raise RuntimeError("terminated supervisor left the broker able to send bytes")
+            except ConnectionResetError:
+                pass  # Forced process termination can reset the connected socket.
+
+    with (windows.checked(scratch, directory=True, share_write=True),
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider, ThreadPoolExecutor(max_workers=2) as pool):
+        provider.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        provider.bind(("127.0.0.1", 0))
+        provider.listen(1)
+        provider.settimeout(8)
+        port = str(provider.getsockname()[1])
+        serving = pool.submit(wait_for_withdrawal, provider)
+        command = [launcher, worker, scratch, foreign, port, f"elnox.fixture.{uuid4().hex}", port, proof, "11"]
+        with subprocess.Popen(command, cwd=launcher.parent, env=_environment(), text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            handle = None
+            try:
+                pid = pool.submit(_broker_child_pid, process.stdout).result(timeout=8)
+                kernel = c.WinDLL("kernel32", use_last_error=True)
+                kernel.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
+                kernel.OpenProcess.restype = w.HANDLE
+                kernel.WaitForSingleObject.argtypes = (w.HANDLE, w.DWORD)
+                kernel.WaitForSingleObject.restype = w.DWORD
+                handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+                if not handle or kernel.WaitForSingleObject(handle, 0) != 258 or not sent.wait(timeout=5):
+                    raise RuntimeError("did not prove a live worker with an active provider stream")
+                process.kill()
+                process.wait(timeout=8)
+                if kernel.WaitForSingleObject(handle, 8000) != 0:
+                    raise RuntimeError("broker worker survived its supervisor's termination")
+                serving.result()
+            finally:
+                if handle:
+                    windows.close(handle)
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=8)
+    print("Terminating the broker supervisor closed the provider socket and signaled the exact native worker.")
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):

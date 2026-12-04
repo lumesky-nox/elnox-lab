@@ -21,6 +21,7 @@ on:
       - elnox_provision.py
       - elnox_windows_desktop.py
       - elnox_windows_gateway.py
+      - elnox_windows_provider.py
       - elnox_windows_store.py
       - elnox_gateway.py
       - gateway/run_api.py
@@ -108,7 +109,7 @@ jobs:
           $workerImage = Join-Path $env:RUNNER_TEMP 'elnox-confinement-worker.exe'
           $workerDigest = (Get-FileHash -Algorithm SHA256 $workerImage).Hash.ToLowerInvariant()
           $canonical = Join-Path $env:RUNNER_TEMP 'canonical-source.zip'
-          git archive --format=zip -0 "--output=$canonical" HEAD -- elnox_gateway.py gateway/__init__.py gateway/run_api.py gateway/run_runtime.py gateway/runtime_bootstrap.py gateway/windows_proactor_accept.py
+          git archive --format=zip -0 "--output=$canonical" HEAD -- elnox_gateway.py elnox_windows_provider.py gateway/__init__.py gateway/run_api.py gateway/run_runtime.py gateway/runtime_bootstrap.py gateway/windows_proactor_accept.py
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical gateway import inventory.' }
           $canonicalDigest = (Get-FileHash -Algorithm SHA256 $canonical).Hash.ToLowerInvariant()
           $wheels = Join-Path $env:RUNNER_TEMP 'canonical-wheels'

@@ -15,7 +15,7 @@ from zipfile import ZIP_STORED, ZipFile
 
 
 _CANONICAL_SOURCES = frozenset({
-    "elnox_gateway.py", "gateway/__init__.py", "gateway/run_api.py", "gateway/run_runtime.py",
+    "elnox_gateway.py", "elnox_windows_provider.py", "gateway/__init__.py", "gateway/run_api.py", "gateway/run_runtime.py",
     "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
 })
 _CANONICAL_ARCHIVE = "canonical-source.zip"
@@ -52,6 +52,22 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         # Restrict default DLL resolution to the admitted application directory and System32.
         if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
             raise ctypes.WinError(ctypes.get_last_error())
+        if len(sys.argv) != 5:
+            raise RuntimeError("confined Python did not receive the two inherited provider handles")
+        import msvcrt
+        import elnox_windows_provider
+
+        expected_client = os.path.join(source_archive, "elnox_windows_provider.py")
+        if os.path.normcase(elnox_windows_provider.__spec__.origin) != os.path.normcase(expected_client):
+            raise RuntimeError("worker provider client loaded outside the pinned canonical archive")
+        writer = msvcrt.open_osfhandle(int(sys.argv[2]), os.O_WRONLY | os.O_BINARY)
+        reader = msvcrt.open_osfhandle(int(sys.argv[3]), os.O_RDONLY | os.O_BINARY)
+        with os.fdopen(writer, "wb", buffering=0) as request, os.fdopen(reader, "rb", buffering=0) as reply:
+            stream = elnox_windows_provider.ProviderStream(request, reply, sys.argv[4])
+            stream.start(b"Fenko streaming fixture")
+            if tuple(stream.chunks()) != (b"first", b" second", b" third"):
+                raise RuntimeError("confined Python observed the wrong provider chunk sequence")
+        record("confined CPython streamed through its inherited provider handles")
         import product_ownership
         import sqlite3
         import _sqlite3
@@ -195,7 +211,8 @@ def _stage_runtime(runtime, resolver, canonical):
     for name in ("_sqlite3.pyd", "sqlite3.dll", "_ctypes.pyd", "_socket.pyd", "select.pyd", "_overlapped.pyd"):
         shutil.copyfile(source / "DLLs" / name, runtime / name)
     for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll",
-                 "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll", "zlib.pyd"):
+                 "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll",
+                 "zlib.pyd", "_multiprocessing.pyd"):
         if (source / "DLLs" / name).is_file():
             shutil.copyfile(source / "DLLs" / name, runtime / name)
 
@@ -264,7 +281,7 @@ def _reject_changed_file(windows, runtime, manifest, digest, receipt, generation
         checked.write_bytes(approved)
 
 
-def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical):
+def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical, provider_fixture):
     runtime = generation / "python"
     scratch = generation / "python-scratch"
     runtime.mkdir(mode=0o700)
@@ -313,10 +330,11 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
     (scratch / "elnox_gateway.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
     (scratch / "starlette.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
     with (windows.checked(scratch, directory=True, share_write=True),
-          _pinned_runtime(windows, runtime, manifest, digest, receipt, generation)):
+          _pinned_runtime(windows, runtime, manifest, digest, receipt, generation),
+          provider_fixture() as (port, proof, served)):
         result = subprocess.run(
-            [launcher, "--python", runtime / "pythonw.exe", runtime, scratch, foreign,
-             f"elnox.python.{generation.name.removeprefix('confinement-')}"],
+            [launcher, "--python-stream", runtime / "pythonw.exe", runtime, scratch, foreign,
+             f"elnox.python.{generation.name.removeprefix('confinement-')}", str(port), proof],
             cwd=launcher.parent, env={"SystemRoot": os.environ["SystemRoot"]},
             capture_output=True, text=True, timeout=35, check=False,
         )
@@ -325,10 +343,12 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
     print(result.stdout.strip(), flush=True)
     print(evidence.strip(), flush=True)
     if (result.returncode or "runtime accepts CPython " not in evidence
+            or "confined CPython streamed through its inherited provider handles" not in evidence
             or "pinned canonical gateway API, lifecycle and ticket modules imported" not in evidence
             or "confined canonical ASGI wrapper loaded" not in evidence
             or (scratch / "ambient-loaded").exists() or (foreign.parent / "unapproved-runtime.db").exists()):
         raise RuntimeError(f"Confined Python runtime fixture exited {result.returncode}\n{result.stderr}")
+    served.result()
 
 
 if __name__ == "__main__":

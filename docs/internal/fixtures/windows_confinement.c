@@ -26,7 +26,8 @@
 enum frame_type { BEGIN_REQUEST = 1, CANCEL_REQUEST, STREAM_CHUNK, STREAM_END, STREAM_ERROR, STREAM_CANCELLED };
 enum fixture_mode {
     DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
-    DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE
+    DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE,
+    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE
 };
 enum stream_failure { PEER_CLOSED = 1, PEER_TIMEOUT, RESPONSE_LIMIT, BAD_FRAME, BAD_PROVIDER_PROOF, PROVIDER_UNAVAILABLE };
 
@@ -634,7 +635,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
                   wchar_t *python_root, enum fixture_mode mode)
 {
-    BOOL broker = python_root == NULL;
+    BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE;
     char generation[GENERATION_SIZE];
     const wchar_t *generation_text = wcsrchr(profile, L'.');
     if (broker && (!generation_text || !load_identifier(++generation_text, generation)))
@@ -741,13 +742,21 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
 
     phase = L"construct isolated startup configuration";
     UINT root_length = GetSystemWindowsDirectoryW(system_root, (UINT)LENGTH(system_root));
-    int command_length = broker
-        ? swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %ls %u",
-                     image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
-                     (unsigned long long)(uintptr_t)request_write, (unsigned long long)(uintptr_t)reply_read,
-                     generation_text, (unsigned)mode)
-        : swprintf_s(command, LENGTH(command), L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\"",
-                     image, python_root, foreign);
+    int command_length;
+    if (mode == PYTHON_STREAM_PROBE) {
+        command_length = swprintf_s(command, LENGTH(command),
+                                    L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls",
+                                    image, python_root, foreign, (unsigned long long)(uintptr_t)request_write,
+                                    (unsigned long long)(uintptr_t)reply_read, generation_text);
+    } else if (broker) {
+        command_length = swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %ls %u",
+                                    image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
+                                    (unsigned long long)(uintptr_t)request_write, (unsigned long long)(uintptr_t)reply_read,
+                                    generation_text, (unsigned)mode);
+    } else {
+        command_length = swprintf_s(command, LENGTH(command), L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\"",
+                                    image, python_root, foreign);
+    }
     if (!root_length || root_length >= LENGTH(system_root)
         || swprintf_s(environment, LENGTH(environment),
                       L"LOCALAPPDATA=%ls%cPYTHONPATH=%ls%cSystemRoot=%ls%cTEMP=%ls%cTMP=%ls%c",
@@ -779,6 +788,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         goto finish;
     }
     wprintf(L"AppContainer SID and job verified before resume.\n");
+    if (mode == SUPERVISOR_EXIT_PROBE)
+        wprintf(L"ELNOX_BROKER_CHILD pid=%lu\n", child.dwProcessId);
     fflush(stdout);
     phase = L"resume confined worker";
     if (ResumeThread(child.hThread) != 1)
@@ -861,6 +872,13 @@ int wmain(int argc, wchar_t **argv)
 {
     if (argc == 7 && !wcscmp(argv[1], L"--python"))
         return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE);
+    if (argc == 9 && !wcscmp(argv[1], L"--python-stream")) {
+        char proof[PROVIDER_PROOF_SIZE];
+        if (!load_identifier(argv[8], proof))
+            return 1;
+        return launch(argv[2], argv[4], argv[5], 0, argv[6], (unsigned short)wcstoul(argv[7], NULL, 10),
+                      proof, argv[3], PYTHON_STREAM_PROBE);
+    }
     if (argc != 8 && argc != 9)
         return 1;
     char proof[PROVIDER_PROOF_SIZE];
@@ -870,7 +888,7 @@ int wmain(int argc, wchar_t **argv)
     if (argc == 9) {
         wchar_t *end;
         unsigned long selected = wcstoul(argv[8], &end, 10);
-        if (!selected || *end || selected > WORKER_EXIT_PROBE)
+        if (!selected || *end || selected > SUPERVISOR_EXIT_PROBE)
             return 1;
         mode = (enum fixture_mode)selected;
     }
