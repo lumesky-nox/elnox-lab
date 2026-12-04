@@ -65,6 +65,19 @@ python -m pytest -q --tb=short --basetemp="$scratch_dir/pytest-install" \
 
 The tests ran repository-stage fixtures only. A native Windows/Tauri interruption across a stage boundary, marker replacement failure and recovery of an already installed signed package remain unverified.
 
+## Private Windows alpha preparation
+
+| Boundary | Current code and remaining work |
+| --- | --- |
+| Receipt and launcher | `elnox_bootstrap.py:WindowsReceipt` already reads the unelevated launch SID, NTFS identity and a checked DACL, with refusals for unknown ACLs, reparse points and links. `scripts/install_elnox.py` and the build-bound elnox Electron entry are Linux-only. The managed Windows lane needs an installer transaction that publishes those same verified identities and binds the actual launcher to them. |
+| Executable and package identity | `apps/desktop/product-identity.cjs` still derives a Nous namespace and Store identity. `electron-builder.config.cjs` supplies upstream issuer and publisher defaults for MSIX. Reuse the packaging machinery only with independently approved executable, application and package identities, and compare the rendered manifest and signed file against that choice. |
+| Native lifecycle | The existing Windows installer, update and process fixtures exercise Hermes. elnox needs its own enrolled data, desktop storage, singleton and gateway identities, protected agent seed and an ownership-checked stop, recovery and uninstall path. Inherited `state.db`, canonical session IDs and internal gateway protocol names remain compatibility contracts. Installed application IDs, package family, registration and storage defaults must be distinct. |
+| Credentials | Use the approved supplying-store ownership boundary before enabling safeStorage, OAuth, provider configuration or saved connections. Windows qualification then needs two disposable products running at once with separate grants, retained sessions and an explicit active-session survivor during elnox installation and removal. |
+
+Run `py -I -B docs/internal/fixtures/verify_windows_admission.py` on an unelevated account in a disposable native Windows environment with a private NTFS temporary directory. The harness uses the existing packaged receipt fixture. It compares repeat desktop and CLI ownership, checks overlap and interrupted-update refusal, applies a foreign write ACE only to the disposable receipt, verifies the packaged runtime remains gated and checks the synthetic Hermes survivor. This is a receipt lane. The native Windows installation, Electron, gateway, roster and retained-chat lane begins after an owned Windows installer and startup path are available.
+
+For private delivery, a directly distributed signed MSIX needs an approved package name and matching trusted publisher/signature on the receiving Windows installation. It can be supplied without Store enrollment, a public feed or release publication. A separately approved portable build would need executable signing for the chosen delivery policy and explicit first-run, storage and cleanup verification; it would delay testing MSIX install/uninstall behavior. Keep the format and publisher choice in [OWNER_ACTIONS.md](OWNER_ACTIONS.md) until an artifact can be qualified.
+
 A subsequent isolated run added PowerShell 7.7.0 for Linux. All 27 selected installer fixtures passed, including the four previously skipped. The harness uses host Git in a temporary PM store for PowerShell on POSIX. Native Windows filesystem and installer behavior are still open. See [baseline execution](BASELINE_EXECUTION.md#offline-release-installer-and-dashboard-registration-fixtures).
 
 ## Desktop notice staging at the baseline
