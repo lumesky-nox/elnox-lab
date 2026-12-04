@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024" role="img">
+  <title>elnox — Meridian app icon candidate</title>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#101211"/>
+  <g fill="#F8F9F6"><path fill-rule="evenodd" d="M64 32C83 32 97 46 97 65V69H46C48 80 55 86 66 86C74 86 81 83 86 77L95 85C88 93 78 97 65 97C44 97 31 83 31 65C31 46 45 32 64 32ZM46 58H83C81 48 74 43 64 43C55 43 48 49 46 58Z"/></g>
+</svg>

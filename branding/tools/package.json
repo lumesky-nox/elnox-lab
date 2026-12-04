@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "geist": "1.7.0",
+    "icon-gen": "6.0.0",
+    "lucide-static": "0.577.0",
+    "playwright-core": "1.58.2",
+    "sharp": "0.35.6"
+  }
+}
