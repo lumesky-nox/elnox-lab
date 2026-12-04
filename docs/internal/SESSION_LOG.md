@@ -140,3 +140,7 @@ Resumed from `14ea3c5360ebaa0255f5934b1cd6240b94733686`. Pushed the restricted p
 ## 2026-12-04 — Fenko renderer bootstrap
 
 Recovered `8ec001b4141adcfed0ead5dfcad80f36c0770ad0` and pushed the readiness handshake at `79ac12f41cfac7c6494802630b834abc8e446781`. Prepared the renderer entry to mount the owned chat workspace with the inherited transcript. Verified the DOM flow and independently used the same conversation state across two installed mock-provider gateways. Native renderer activation remains gated on integrated repeat and crash acceptance. [Test ledger](TEST_RESULTS.md#fenko-renderer-bootstrap) · [Handoff](NEXT_SESSION.md) · [Owner checklist](OWNER_ACTIONS.md)
+
+## 2026-12-04 — Hosted native desktop acceptance
+
+Resumed `elnox-development` at `a37ed6e9c5dfadf3110ee54bc55a90ca892f4871`. The GitHub-hosted Linux VM passed the complete sandboxed lifecycle fixture. The hosted Windows receipt fixture passed after correcting how the verified owner is represented by CPython's NTFS ACL. The first visible Fenko restart check exposed the gateway's deferred orphan close, prompting the bounded main-process detach before broker shutdown. The final hosted run streamed the first reply, restored the same conversation in a new sandboxed Electron window and streamed a follow-up with retained context from a fresh gateway. [Verification ledger](TEST_RESULTS.md#hosted-native-desktop-acceptance) · [Handoff](NEXT_SESSION.md) · [Owner checklist](OWNER_ACTIONS.md)

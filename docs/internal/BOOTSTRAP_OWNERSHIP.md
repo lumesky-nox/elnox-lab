@@ -213,7 +213,22 @@ To exercise both runs and crash refusal with the same enrolled state in an offli
 
 Omit `--dependencies` for the storage-only native window. Both modes refuse a root or mismatched real/effective user.
 
-The software-emulated guest needed a warm import cache to reach the first combined launch. Before the fixture's CLI seed, the test copied standard `__pycache__` entries built with the pinned CPython and `py_compile.PycInvalidationMode.CHECKED_HASH` from the identical staged source and dependency bytes. The cache was confined to the disposable prefix. On this guest, preparation still did not make repeat startup reliable within the gateway's 35-second deadline. On the next run, use the named fixture phase and the last gateway phase to distinguish admission or storage failure from slow imports, authority initialization, and listener readiness.
+The combined fixture passed on an unelevated GitHub-hosted Ubuntu 22.04 VM with working user namespaces and the original deadlines. The same installation and partition hosted two different gateway instances. The contention probe refused a duplicate, and the crash probe withdrew the gateway and preserved the singleton evidence for a refusal on the next start. The earlier software-emulated guest needed a warm import cache to reach the first combined launch and missed the rendezvous deadline on some attempts. For a failure on a new host, use the named fixture phase and last gateway phase. [Hosted Linux lifecycle run](https://github.com/lumesky-nox/elnox-lab/actions/runs/47351126050)
+
+#### Visible native Fenko chat
+
+Build the existing desktop renderer with `pnpm --dir apps/desktop exec vite build --outDir "$ELNOX_RENDERER"`. Stage that output as `renderer/` alongside the admitted `electron-main.mjs` and its restricted preload. Start the mode explicitly with `"$ELNOX_ELECTRON" /path/to/bundle/electron-main.mjs --elnox-native-chat-window` from an unelevated graphical session. The bundles and renderer files require canonical paths, launching-user ownership and protection from group and other writers. The first launch uses the source-installed opt-in runtime with the enrolled mock provider.
+
+The admitted window verifies its Chromium sandbox and exact file document, then binds the existing main-process chat bridge before showing the window. Its private partition denies foreign resources, new windows, renderer navigation, downloads and permission grants. The renderer opens through the already implemented readiness handshake. The broker remains held for the window lifetime. The default probe path still uses its controlled document. Inherited main, credential migration, saved routes and updates remain outside the owned chat mode.
+
+For a fully disposable two-launch smoke, run the existing native lifecycle fixture first and then run the visible chat fixture with a real X11 display or `xvfb-run -a`:
+
+```sh
+xvfb-run -a "$ELNOX_PYTHON" -I -B docs/internal/fixtures/verify_desktop_chat.py \
+  --node "$ELNOX_NODE" --electron "$ELNOX_ELECTRON" \
+  --dependencies "$ELNOX_TEST_DEPENDENCIES" --renderer "$ELNOX_RENDERER" \
+  --artifacts /path/to/fixture-proof
+```
 
 #### Isolated early launch configuration
 
