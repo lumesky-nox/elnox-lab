@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -158,7 +159,8 @@ def _verify_lease(prefix, context):
 
 
 def _verify_gateway_transport(prefix, context):
-    result = _run(prefix, "desktop", "--probe-windows-gateway-transport")
+    arguments = ("desktop", "--probe-windows-gateway-transport")
+    result = _run(prefix, *arguments)
     identity = context["identity"]
     if result.returncode or json.loads(result.stdout) != {
         "installation_id": identity["installation_id"], "profile": "fenko", "transport": "verified",
@@ -181,7 +183,16 @@ def _verify_gateway_transport(prefix, context):
         finally:
             expected.stdin.close()
             expected.wait(timeout=10)
-    print("Windows PID-checked duplex pipe and Winsock listener transfer passed")
+    evidence = _kill_supervisor(prefix, arguments, "--windows-gateway-transport-hold", json.loads,
+                                stdin=subprocess.PIPE)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
+        client.settimeout(3)
+        if client.connect_ex(("127.0.0.1", evidence["port"])) != 10061:  # WSAECONNREFUSED
+            raise RuntimeError("the Windows gateway listener survived supervisor termination")
+    result = _run(prefix, *arguments)
+    if result.returncode:
+        raise RuntimeError(f"Windows gateway transport did not reopen after termination: {result.stderr.strip()}")
+    print("Windows PID-checked duplex pipe, Winsock listener transfer and job withdrawal passed")
 
 
 def _verify_session_store(prefix):
@@ -217,7 +228,12 @@ def _verify_session_store(prefix):
         else:
             raise RuntimeError("Windows allowed replacement of the leased database file")
         with closing(sqlite3.connect(owned.as_uri() + "?mode=rw", uri=True)) as connection, connection:
+            if connection.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
+                raise RuntimeError("leased Windows SQLite did not enter WAL mode")
             connection.execute("PRAGMA user_version = 2")
+            connection.commit()
+            if not all(database.with_name(database.name + extension).is_file() for extension in ("-wal", "-shm")):
+                raise RuntimeError("leased Windows SQLite did not create its expected sidecars")
 
     result = _run(prefix, *arguments)
     if result.returncode or json.loads(result.stdout) != {"profile": "fenko", "storage": "ready"}:
@@ -225,6 +241,10 @@ def _verify_session_store(prefix):
     with closing(sqlite3.connect(database)) as connection:
         if connection.execute("PRAGMA user_version").fetchone() != (2,):
             raise RuntimeError("Windows SQLite dropped the committed change across lease reopen")
+    unexpected = home / "state.db-shadow"
+    unexpected.touch()
+    _refused(prefix, "unrecognized Windows retained session sidecar", *arguments)
+    unexpected.unlink()
     database.rename(displaced)
     shutil.copyfile(displaced, database)
     _refused(prefix, "database was replaced", *arguments)
@@ -328,7 +348,7 @@ def _windows_window(root, electron, bundle):
                 or Path(payload["user_data"]) != state
                 or Path(payload["partition_storage"]) != state / "Partitions" / f"elnox-{uid}"):
             raise RuntimeError(f"unexpected Windows native desktop evidence: {payload}")
-        return payload["pid"]
+        return payload
 
     def run():
         result = subprocess.run(_launcher(prefix, args), cwd=prefix, env=_environment(), capture_output=True,
@@ -338,24 +358,24 @@ def _windows_window(root, electron, bundle):
         validate(result.stdout)
 
     run()
-    _kill_window_supervisor(prefix, args, validate)
+    _kill_supervisor(prefix, args, "--windows-desktop-window-hold", validate)
     run()
     if list(peer.iterdir()) != [sentinel] or sentinel.read_bytes() != b"independent Hermes state":
         raise RuntimeError("Windows desktop changed the Hermes peer")
     print("Windows sandboxed Electron, owned partition, contention, launcher death and restart passed")
 
 
-def _kill_window_supervisor(prefix, args, validate):
-    command = _launcher(prefix, (*args, "--windows-desktop-window-hold"))
-    with (subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=subprocess.DEVNULL,
+def _kill_supervisor(prefix, args, hold, validate, *, stdin=subprocess.DEVNULL):
+    command = _launcher(prefix, (*args, hold))
+    with (subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=stdin,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as supervisor,
           ThreadPoolExecutor(max_workers=1) as reader):
         output = reader.submit(lambda: next((line for line in supervisor.stdout if line.strip()), ""))
         try:
             line = output.result(timeout=50)
             if not line:
-                raise RuntimeError(f"native Electron never became ready: {supervisor.stderr.read()}")
-            pid = validate(line)
+                raise RuntimeError(f"owned child never became ready: {supervisor.stderr.read()}")
+            evidence = validate(line)
             kernel = c.WinDLL("kernel32", use_last_error=True)
             kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
             kernel.OpenProcess.restype = w.HANDLE
@@ -363,23 +383,24 @@ def _kill_window_supervisor(prefix, args, validate):
             kernel.WaitForSingleObject.restype = w.DWORD
             kernel.CloseHandle.argtypes = [w.HANDLE]
             kernel.CloseHandle.restype = w.BOOL
-            child = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+            child = kernel.OpenProcess(0x100000, False, evidence["pid"])  # SYNCHRONIZE
             if not child:
                 raise c.WinError(c.get_last_error())
             try:
                 _refused(prefix, "already leased", *args)
                 if kernel.WaitForSingleObject(child, 0) != 258:  # WAIT_TIMEOUT
-                    raise RuntimeError("Electron left before the launcher termination check")
+                    raise RuntimeError("owned child left before the launcher termination check")
                 supervisor.kill()
                 supervisor.wait(timeout=15)
                 if kernel.WaitForSingleObject(child, 15000) != 0:
-                    raise RuntimeError("Windows did not stop Electron after its supervisor died")
+                    raise RuntimeError("Windows did not stop the child after its supervisor died")
             finally:
                 kernel.CloseHandle(child)
         finally:
             if supervisor.poll() is None:
                 supervisor.kill()
                 supervisor.wait(timeout=15)
+    return evidence
 
 
 def main():

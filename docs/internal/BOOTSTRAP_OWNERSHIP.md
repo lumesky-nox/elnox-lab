@@ -42,6 +42,12 @@ Windows receipts keep the same fields and version. Set `principal` to the exact 
 
 The Windows reader checks lexical ancestors for reparse points, opens objects without following leaf redirects, compares normalized handle paths and uses the same verified handle for receipt reads and identity inspection. PowerShell and registry queries are outside this path. Future mutation must still revalidate handles and parent directory protection. Packaged use under redirected or elevated installations is outside this prototype.
 
+### Windows gateway transport and SQLite lease
+
+The installed probe acquires the existing desktop lease and loads receipt-pinned `elnox_windows_gateway.py`. The same supervisor job contains the child. The duplex pipe is restricted to the admitted SID. Each end checks the kernel PID before exchanging bounded frames. The supervisor transfers its already-bound, exclusive numeric loopback listener with Winsock socket sharing. The child verifies the admitted installation, profile and listener before answering. Readiness, foreign-process refusal and listener withdrawal are tested in the standard-user lane.
+
+`elnox_windows_store.py` opens an explicitly enrolled `state.db` in the admitted Fenko profile. The storage receipt binds the installation, profile, database and dedicated byte-range lock. An open NTFS handle permits SQLite I/O and denies deletion or replacement until the lease closes. The adapter checks the known sidecar paths and rejects a pending publication. The fixture provisions its own disposable database. Canonical source enrollment, authorized recovery, Windows worker isolation and live chat require a separate review before this lease is used by the gateway.
+
 ## macOS receipt review
 
 POSIX mode bits alone omit Darwin extended ACLs. The verifier reads the ACL of each admitted file or directory descriptor through `acl_get_fd`. It accepts an absent or valid empty ACL, and refuses nonempty or unreadable ACL state. Apple's open-source implementation reports ENOENT for an absent FILESEC_ACL property and EINVAL for index zero of an empty ACL. The existing code root, receipt, resolver, sticky profile and selected directory checks use this policy. Review APFS case behavior, inherited parent ACLs, mount transitions, app signing and installation by another principal on a native worker before distribution. [Apple Libc](https://github.com/apple-oss-distributions/Libc/tree/main/posix1e)

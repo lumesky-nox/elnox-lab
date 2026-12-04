@@ -795,7 +795,8 @@ def _probe_windows_gateway_transport(code, args):
           windows.checked(code / RECEIPT, directory=False)):
         record, _, _ = _load_windows_installation(code, windows, windows.principal)
         desktop = _checked_windows_module(windows, code, record, "desktop")
-        return _checked_windows_module(windows, code, record, "gateway").probe_supervisor(code, context, desktop)
+        return _checked_windows_module(windows, code, record, "gateway").probe_supervisor(
+            code, context, desktop, hold=args.windows_gateway_transport_hold)
 
 
 def _probe_windows_session_lease(code, args):
@@ -1301,11 +1302,14 @@ def main() -> int:
     mode.add_argument("--windows-gateway-transport-child", metavar="PIPE", help=argparse.SUPPRESS)
     mode.add_argument("--probe-windows-session-lease", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--windows-desktop-window-hold", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--windows-gateway-transport-hold", action="store_true", help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
         head, separator, tail = head[:split], True, head[split + 1:]
     args = parser.parse_args(head)
+    if args.windows_gateway_transport_hold and not args.probe_windows_gateway_transport:
+        parser.error("Windows gateway hold requires a transport probe")
     if args.product_command and (args.surface not in {"cli", "acp"} or args.profile is not None):
         parser.error("use cli or acp with --product-command and pass profile selection after --")
     if separator and not args.product_command:

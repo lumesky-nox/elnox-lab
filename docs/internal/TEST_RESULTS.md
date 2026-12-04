@@ -537,3 +537,5 @@ The managed transport passed on Windows Server 2025 under the standard user in [
 ## Windows retained SQLite lease
 
 The Windows source fixture now enrolls a disposable Fenko SQLite file and a separate native lock, exercises the existing ownership record shape, and tests an actual SQLite write while the database is pinned against replacement. It checks an independent process refusing the held lock, a fresh integrity-checked open, and refusal after swapping the on-disk database. This exercises the storage boundary before starting the canonical gateway. Native CI is pending.
+
+The standard-user [Windows run 47368373385](https://github.com/lumesky-nox/elnox-lab/actions/runs/47368373385) passed the installed source, transport, native SQLite lease and Electron regression. A follow-up fixture also checks WAL sidecars and forced transport supervisor loss. The local Linux ownership, launch, installer and gateway regressions passed 105 cases, with six platform or optional skips. The [native Linux desktop regression](https://github.com/lumesky-nox/elnox-lab/actions/runs/47367759780) passed. Ruff, code health and Git whitespace checks passed.

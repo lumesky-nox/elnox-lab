@@ -149,7 +149,7 @@ def probe_child(context, name):
         listener, generation = _receive_listener(control, context)
         with listener:
             control.send({"generation": generation, "port": listener.getsockname()[1]})
-            if control.receive() != {"verb": "probe", "generation": generation}:
+            if control.receive(timeout=15) != {"verb": "probe", "generation": generation}:
                 raise ValueError("unexpected Windows gateway probe command")
             listener.settimeout(5)
             connection, _ = listener.accept()
@@ -158,19 +158,23 @@ def probe_child(context, name):
     return 0
 
 
-def _probe_exchange(control, listener, child, context, generation):
+def _transfer_listener(control, listener, child, context, generation):
     port = listener.getsockname()[1]
     control.send({"owner": _identity(context), "generation": generation, "port": port,
                   "listener": b64encode(listener.share(child.pid)).decode("ascii")})
     if control.receive() != {"generation": generation, "port": port}:
         raise ValueError("Windows gateway acknowledged a stale launch generation")
+    return port
+
+
+def _probe_exchange(control, generation, port):
     control.send({"verb": "probe", "generation": generation})
     with socket.create_connection(("127.0.0.1", port), timeout=5) as client, client.makefile("rb") as stream:
         if stream.read(20) != b"elnox-owned-listener":
             raise ValueError("Windows child did not serve the transferred listener")
 
 
-def probe_supervisor(code, context, desktop):
+def probe_supervisor(code, context, desktop, *, hold=False):
     """Exercise process custody and socket transfer under the checked desktop lease."""
     from uuid import uuid4
 
@@ -188,7 +192,14 @@ def probe_supervisor(code, context, desktop):
             try:
                 desktop._connected_client(kernel, pipe, child)
                 control = ControlPipe(kernel, pipe, lambda: child.poll() is None)
-                _probe_exchange(control, listener, child, context, generation)
+                port = _transfer_listener(control, listener, child, context, generation)
+                if hold:
+                    print(json.dumps({"pid": child.pid, "port": port}), flush=True)
+                    # The native fixture terminates this supervisor while the verified
+                    # child is waiting on the control pipe and owns the shared listener.
+                    sys.stdin.buffer.read(1)
+                    return 0
+                _probe_exchange(control, generation, port)
                 if child.wait(timeout=5):
                     raise ValueError("Windows gateway transport probe did not shut down cleanly")
             finally:
