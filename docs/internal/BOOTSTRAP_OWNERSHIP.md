@@ -213,6 +213,8 @@ To exercise both runs and crash refusal with the same enrolled state in an offli
 
 Omit `--dependencies` for the storage-only native window. Both modes refuse a root or mismatched real/effective user.
 
+The software-emulated guest needed a warm import cache to reach the first combined launch. Before the fixture's CLI seed, the test copied standard `__pycache__` entries built with the pinned CPython and `py_compile.PycInvalidationMode.CHECKED_HASH` from the identical staged source and dependency bytes. The cache was confined to the disposable prefix. On this guest, preparation still did not make repeat startup reliable within the gateway's 35-second deadline.
+
 #### Next inherited startup boundary
 
 `entry.ts:configuredElectronFlags` reads the legacy-resolved `config.yaml` before the WSLg relaunch decision. The smallest independent slice is to read the admitted profile's checked configuration in the managed entry and exercise the existing pure `renderer-heap-flags.ts:readDesktopLaunchConfig` on those bytes. Verify that ambient Hermes selectors, file replacement and symlinks cannot select the input. Applying arbitrary Electron options and relaunching remain separate from the read-only slice. Inherited `main.ts:acquireSingleInstanceLock` can remove a stale artifact and retry. Its ready chain also migrates legacy secret storage and restores saved routes. Those paths, existing window restoration and renderer bootstrap must use separate ownership proofs before importing inherited main.

@@ -60,3 +60,11 @@ Desktop bundles pin the installation receipt and must be rebuilt and verified ag
 ## Native Desktop startup boundary
 
 The inherited main applies user data and obtains a singleton at module initialization. Its ready chain can use legacy safeStorage and persistent partitions. Backend startup can read saved remote routes, invoke the ordinary gateway resolver or run installer and restart paths. Keep that import gated pending an admitted early-config adapter and separation of persistent writers. The outer cloud host's `/proc/self/uid_map` is read-only. Use the [offline native fixture](BOOTSTRAP_OWNERSHIP.md#native-window-and-gateway-handoff) for Chromium acceptance. A leftover singleton after abnormal native exit remains quarantined pending an ownership-aware recovery design. [Ordered dependencies](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary)
+
+## Native desktop repeat acceptance
+
+The offline Linux guest passed one combined sandboxed Electron and Fenko gateway launch. Further attempts missed the gateway rendezvous deadline during the CLI seed, or refused the second Electron launch before a second success could be recorded. Repeat the integrated fixture on a faster isolated Linux host with working user namespaces. [Evidence](TEST_RESULTS.md#native-window-and-gateway-verification)
+
+## Git push credential
+
+GitHub rejected the workspace's Git credential after the push of `c1f87a0db6de89cec45cb1e86b2189475298bedd`. The subsequent evidence is committed on the local `elnox-development` branch. Refresh write access, compare the branch heads and push the local commits to that branch. Keep the requested commit identity.
