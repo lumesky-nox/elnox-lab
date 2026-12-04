@@ -19,6 +19,7 @@ on:
       - docs/internal/fixtures/windows_runtime_probe.py
       - docs/internal/fixtures/windows_listener_probe.py
       - docs/internal/fixtures/windows_iocp_probe.py
+      - docs/internal/fixtures/windows_asgi_probe.py
       - elnox_bootstrap.py
       - elnox_provision.py
       - elnox_windows_desktop.py
@@ -30,6 +31,7 @@ on:
       - gateway/run_runtime.py
       - gateway/runtime_bootstrap.py
       - gateway/windows_proactor_accept.py
+      - hermes_cli/dashboard_auth/native_http.py
       - persistence/**
       - persistence_assembly.py
       - uv.lock
@@ -111,12 +113,10 @@ jobs:
           $workerImage = Join-Path $env:RUNNER_TEMP 'elnox-confinement-worker.exe'
           $workerDigest = (Get-FileHash -Algorithm SHA256 $workerImage).Hash.ToLowerInvariant()
           $canonical = Join-Path $env:RUNNER_TEMP 'canonical-source.zip'
-          git archive --format=zip -0 "--output=$canonical" HEAD -- elnox_gateway.py elnox_windows_provider.py gateway/__init__.py gateway/run_api.py gateway/run_runtime.py gateway/runtime_bootstrap.py gateway/windows_proactor_accept.py
-          if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical gateway import inventory.' }
-          $canonicalDigest = (Get-FileHash -Algorithm SHA256 $canonical).Hash.ToLowerInvariant()
           $wheels = Join-Path $env:RUNNER_TEMP 'canonical-wheels'
-          & $python -I -S -B docs/internal/fixtures/windows_runtime_probe.py uv.lock $wheels
-          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the locked HTTP wheels.' }
+          & $python -I -S -B docs/internal/fixtures/windows_runtime_probe.py uv.lock $wheels --source-archive $canonical
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the locked HTTP runtime inputs.' }
+          $canonicalDigest = (Get-FileHash -Algorithm SHA256 $canonical).Hash.ToLowerInvariant()
           $storageArchive = Join-Path $env:RUNNER_TEMP 'canonical-storage.zip'
           git archive --format=zip "--output=$storageArchive" HEAD -- persistence persistence_assembly.py hermes_platform hermes_cli agent pm session_rules utils hermes_constants.py hermes_dir_acl.py hermes_scope.py hermes_startup_watchdog.py hermes_yaml.py process_identity.py session_retention.py sqlite_support.py storage_errors.py storage_user_copy.py
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical persistence sources.' }
@@ -136,7 +136,7 @@ jobs:
             Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,elnox_windows_gateway.py,elnox_windows_store.py,SOUL.md,LICENSE,uv.lock -Destination $source
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
-            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_canonical_store.py,docs/internal/fixtures/windows_listener_probe.py,docs/internal/fixtures/windows_iocp_probe.py -Destination $fixtures
+            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_canonical_store.py,docs/internal/fixtures/windows_listener_probe.py,docs/internal/fixtures/windows_iocp_probe.py,docs/internal/fixtures/windows_asgi_probe.py -Destination $fixtures
             $storage = Join-Path $lane 'storage-source'
             Expand-Archive -LiteralPath $storageArchive -DestinationPath $storage
             Expand-Archive -LiteralPath $yamlArchive -DestinationPath (Join-Path $storage 'dependencies')

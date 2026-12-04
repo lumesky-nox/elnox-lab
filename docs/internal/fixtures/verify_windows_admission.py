@@ -6,6 +6,7 @@ from contextlib import ExitStack, closing, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import hashlib
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -614,10 +615,10 @@ def _listener_worker_report(scratch):
                      if (path := scratch / name).is_file())
 
 
-def _verify_python_listener(launcher, runtime, generation, windows, foreign):
-    def command(scratch, scenario, mode="listener"):
+def _verify_python_listener(launcher, runtime, generation, windows, foreign, installation):
+    def command(scratch, scenario, mode="listener", instance=None):
         return [launcher, f"--python-{mode}", runtime / "pythonw.exe", runtime, scratch, foreign,
-                f"elnox.listener.{uuid4().hex}", str(scenario)]
+                f"elnox.listener.{instance or uuid4().hex}", str(scenario)]
 
     scratch = generation / "python-listener"
     scratch.mkdir(mode=0o700)
@@ -633,8 +634,8 @@ def _verify_python_listener(launcher, runtime, generation, windows, foreign):
         3: ("replay", "unexpected data after the single listener offer"),
         4: ("wrong-port", "imported socket differs"),
         5: ("not-listening", "imported socket differs"),
-        6: ("wrong-process", "OSError:"),
-        7: ("invalid-share", "OSError:"),
+        6: ("wrong-process", "listener offer names a different worker process"),
+        7: ("invalid-share", "empty serialized Winsock descriptor"),
         8: ("wrong-address", "imported socket differs"),
     }
     for scenario, (name, expected) in cases.items():
@@ -658,6 +659,101 @@ def _verify_python_listener(launcher, runtime, generation, windows, foreign):
                 or "IOCP cancelled a pending accept and served the original listener with AcceptEx" not in report):
             raise RuntimeError(f"missing Windows asynchronous listener proof: {report}")
         print(f"Confined Python worker {pid} verified IOCP wakeup, AcceptEx cancellation, response and withdrawal.")
+
+    stale = previous = None
+    for attempt in (1, 2):
+        scratch = generation / f"python-asgi-{attempt}"
+        scratch.mkdir(mode=0o700)
+        nonce = uuid4().hex
+        stale, current = _verify_asgi_readiness(command(scratch, 0, "asgi", nonce), scratch, windows,
+                                                nonce, installation, stale)
+        if current == previous:
+            raise RuntimeError("fresh confined server repeated the previous canonical instance")
+        previous = current
+
+
+def _probe_http(port, ticket=None, *, method="GET", path="/api/profiles/active", headers=None, body=None):
+    sent = dict(headers or {})
+    if ticket is not None:
+        sent["X-Hermes-Gateway-Ticket"] = ticket
+    with closing(HTTPConnection("127.0.0.1", port, timeout=2)) as client:
+        client.request(method, path, body=body, headers=sent)
+        with closing(client.getresponse()) as response:
+            return response.status, dict(response.getheaders()), response.read(4096)
+
+
+def _check_asgi_requests(port, grants, nonce, installation, stale):
+    first, second, wrong_purpose, unused = grants
+    negatives = (
+        (None, {}, 401), ("invalid", {}, 401), (wrong_purpose, {}, 401),
+        (first, {"method": "POST"}, 405), (first, {"headers": {"Host": "elsewhere"}}, 401),
+        (first, {"headers": {"Origin": ""}}, 401), (first, {"headers": {"X-Forwarded-For": "127.0.0.1"}}, 401),
+        (first, {"body": b"x"}, 401), (first, {"path": "/api/profiles/active?profile=echo"}, 401),
+        (first, {"path": "/api/status"}, 404), (first, {"path": "/api/ws"}, 404),
+    )
+    if stale is not None:
+        negatives += ((stale, {}, 401),)
+    for ticket, arguments, expected in negatives:
+        if _probe_http(port, ticket, **arguments)[0] != expected:
+            raise RuntimeError(f"canonical readiness returned the wrong refusal for {arguments or 'unauthorized grant'}")
+    if _probe_http(port, first, headers={"X-Too-Large": "x" * 5000})[0] not in {400, 431}:
+        raise RuntimeError("canonical readiness accepted oversized request headers")
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as malformed:
+        malformed.sendall(b"GET / HTTP/1.1\r\nmalformed header\r\n\r\n")
+        with malformed.makefile("rb") as wire:
+            if not wire.readline(100).startswith(b"HTTP/1.1 400"):
+                raise RuntimeError("canonical readiness accepted malformed HTTP")
+
+    def read_profile(ticket):
+        status, headers, raw = _probe_http(port, ticket)
+        body = json.loads(raw)
+        if (status != 200 or body["active"] != "fenko" or body["current"] != "fenko"
+                or headers.get("x-elnox-generation") != nonce or headers.get("x-elnox-installation") != installation
+                or headers.get("x-elnox-scope") != "confined-readiness-probe"):
+            raise RuntimeError("canonical profile readiness reported the wrong admission")
+        return body["instance_id"]
+
+    instance = read_profile(first)
+    if _probe_http(port, first)[0] != 401 or read_profile(second) != instance:
+        raise RuntimeError("canonical profile readiness reused a ticket or changed instance")
+    return unused, instance
+
+
+def _asgi_attestation(stdout):
+    _, bound_port = _attestation(stdout, "ELNOX_CONFINED_LISTENER ").split()
+    packed = _attestation(stdout, "ELNOX_FIXTURE_GRANTS ")
+    if len(packed) != 4 * 43:
+        raise RuntimeError("readiness fixture received an incomplete grant set")
+    return int(bound_port.split("=", 1)[1]), [packed[index:index + 43] for index in range(0, len(packed), 43)]
+
+
+def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale):
+    started = time.monotonic()
+    with (windows.checked(scratch, directory=True, share_write=True),
+          subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process,
+          ThreadPoolExecutor(max_workers=1) as pool):
+        try:
+            port, grants = pool.submit(_asgi_attestation, process.stdout).result(timeout=10)
+            startup_ms = round((time.monotonic() - started) * 1000)
+            result = _check_asgi_requests(port, grants, nonce, installation, stale)
+            if process.wait(timeout=6):
+                raise RuntimeError("canonical readiness server did not drain")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    raise RuntimeError("canonical listener survived the drained worker")
+            except (ConnectionRefusedError, TimeoutError):
+                pass
+            if "probe revoked grants and withdrew the listener" not in _listener_worker_report(scratch):
+                raise RuntimeError("worker did not report canonical readiness withdrawal")
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            raise RuntimeError(f"Windows canonical ASGI readiness failed: {exc}\n{process.stderr.read()}"
+                               f"\n{_listener_worker_report(scratch)}") from exc
+    print(f"Confined Windows ASGI served authenticated canonical profile readiness and shut down; ready in {startup_ms} ms.")
+    return result
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):

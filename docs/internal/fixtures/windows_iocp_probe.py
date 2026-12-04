@@ -122,12 +122,16 @@ async def _exercise(listener, admit, record, idle):
     record("IOCP cancelled a pending accept and served the original listener with AcceptEx")
 
 
-def verify(listener, admit, record):
+def run(coroutine):
     idle = Event()
 
-    def run():
+    def drive():
         with asyncio.Runner(loop_factory=partial(EventProactorLoop, idle)) as runner:
-            runner.run(_exercise(listener, admit, record, idle))
+            runner.run(coroutine(idle))
 
     with ThreadPoolExecutor(max_workers=1) as thread:
-        thread.submit(run).result()
+        thread.submit(drive).result()
+
+
+def verify(listener, admit, record):
+    run(lambda idle: _exercise(listener, admit, record, idle))

@@ -1,13 +1,14 @@
 """Admit the exact Winsock listener from the confined worker's private launch pipes."""
 
 from contextlib import closing
+import os
 import re
 import socket
 from struct import Struct
 from typing import BinaryIO
 
 
-_OFFER = Struct("!4s32sHH")
+_OFFER = Struct("!4s32sIHH")
 _ACK = Struct("!4s32sH")
 _MAX_SHARE = 1024
 
@@ -26,15 +27,19 @@ def _read_exact(pipe: BinaryIO, size: int) -> bytes:
     return bytes(data)
 
 
-def read_offer(pipe: BinaryIO, generation: str) -> tuple[int, bytes]:
+def read_offer(pipe: BinaryIO, generation: str, worker: int) -> tuple[int, bytes]:
     if not re.fullmatch(r"[a-f0-9]{32}", generation):
         raise ListenerRefusal("invalid local listener generation")
-    version, claimed, port, size = _OFFER.unpack(_read_exact(pipe, _OFFER.size))
+    version, claimed, recipient, port, size = _OFFER.unpack(_read_exact(pipe, _OFFER.size))
     if version != b"ELW1" or claimed != generation.encode("ascii") or not port or not 1 <= size <= _MAX_SHARE:
         raise ListenerRefusal("listener offer version, generation, port or size differs")
+    if recipient != worker:
+        raise ListenerRefusal("listener offer names a different worker process")
     shared = _read_exact(pipe, size)
     if pipe.read(1):
         raise ListenerRefusal("unexpected data after the single listener offer")
+    if not any(shared):
+        raise ListenerRefusal("empty serialized Winsock descriptor")
     return port, shared
 
 
@@ -52,17 +57,27 @@ def import_listener(shared: bytes, port: int) -> socket.socket:
         raise
 
 
-def acknowledge(pipe: BinaryIO, generation: str, port: int) -> None:
+def acknowledge(pipe: BinaryIO, generation: str, port: int, tickets: tuple[str, ...] = ()) -> None:
     frame = _ACK.pack(b"ELR1", generation.encode("ascii"), port)
+    if tickets:
+        if len(tickets) != 4 or any(not re.fullmatch(r"[a-zA-Z0-9_-]{43}", ticket) for ticket in tickets):
+            raise ListenerRefusal("readiness probe minted an unexpected grant set")
+        frame += "".join(tickets).encode("ascii")
     if pipe.write(frame) != len(frame):
         raise ListenerRefusal("listener acknowledgement did not reach the supervisor")
     pipe.flush()
 
 
-def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, asynchronous=False) -> None:
-    port, shared = read_offer(reply, generation)
+def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode="listener", installation="") -> None:
+    port, shared = read_offer(reply, generation, os.getpid())
     with import_listener(shared, port) as listener:
-        if asynchronous:
+        if mode == "asgi":
+            import windows_asgi_probe
+
+            windows_asgi_probe.verify(listener, lambda tickets: acknowledge(request, generation, port, tickets),
+                                      generation, installation, record)
+            return
+        if mode == "iocp":
             import windows_iocp_probe
 
             windows_iocp_probe.verify(listener, lambda: acknowledge(request, generation, port), record)

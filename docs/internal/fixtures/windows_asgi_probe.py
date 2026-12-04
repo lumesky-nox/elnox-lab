@@ -1,0 +1,123 @@
+"""Run the real canonical profile-read route on an admitted Windows listener."""
+
+import asyncio
+import os
+from pathlib import Path
+import re
+from types import SimpleNamespace
+from uuid import uuid4
+
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+import uvicorn
+
+from elnox_gateway import _desktop_routes
+from gateway.run_api import GatewayRuntimeAPI
+from gateway.runtime_bootstrap import TicketStore
+from gateway.session_authorities import SessionAuthorities
+from windows_iocp_probe import run
+
+
+_PROFILE_ROUTE = "/api/profiles/active"
+_HEADER_LIMIT = 4096
+
+
+class ReadinessProbe:
+    """Scope the actual HTTP route to a diagnostic authority in scratch."""
+
+    def __init__(self, port, generation, installation):
+        if not re.fullmatch(r"[0-9a-f]{32}", installation):
+            raise ValueError("Windows ASGI probe requires an enrolled installation")
+        self.installation = installation
+        self.generation = generation
+        self.instance = uuid4().hex
+        self.completions = 0
+        self.complete = asyncio.Event()
+        home = Path.cwd()
+        authorities = SessionAuthorities(home)
+        authorities.add(home, SimpleNamespace(instance_id=self.instance, profile_id=str(home)))
+        self.store = TicketStore(self.instance, frozenset({str(home)}))
+        descriptor = {"state": "starting", "instance_id": self.instance,
+                      "served_profiles": [{"profile_id": str(home), "home": str(home)}]}
+        self.runner = SimpleNamespace(session_authorities=authorities, session_ticket_store=self.store,
+                                      session_runtime_descriptor=descriptor, _draining=False)
+        self.home = home
+        self.host = f"127.0.0.1:{port}"
+        routes = _desktop_routes(self.runner, self.host, home, "fenko", installation)
+        app = Starlette(routes=[route for route in routes if route.path == _PROFILE_ROUTE])
+        app.router.redirect_slashes = False
+        app.state.gateway_runner = self.runner
+        self.canonical = GatewayRuntimeAPI(app, self.runner, SimpleNamespace(state=app.state))
+
+    def mark_ready(self) -> tuple[str, ...]:
+        self.runner.session_runtime_descriptor["state"] = "ready"
+        return tuple(self.store.mint(profile_id=str(self.home), subject=f"fixture:{self.generation}", purpose=purpose)
+                     for purpose in ("native-http", "native-http", "interactive", "native-http"))
+
+    def drain(self) -> None:
+        self.runner.session_runtime_descriptor["state"] = "draining"
+        self.runner._draining = True
+        self.store.revoke()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            return
+        if scope.get("raw_path") != _PROFILE_ROUTE.encode("ascii"):
+            await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+            return
+        headers = scope["headers"]
+        if sum(len(key) + len(value) + 4 for key, value in headers) > _HEADER_LIMIT:
+            await JSONResponse({"detail": "Request headers too large"}, status_code=431)(scope, receive, send)
+            return
+        if any(key == b"forwarded" or key.startswith(b"x-forwarded-") for key, _ in headers):
+            await JSONResponse({"detail": "Unauthorized"}, status_code=401)(scope, receive, send)
+            return
+        authorized = False
+
+        async def report(message):
+            nonlocal authorized
+            if message["type"] == "http.response.start" and message["status"] == 200:
+                authorized = True
+                message["headers"].extend((
+                    (b"x-elnox-installation", self.installation.encode("ascii")),
+                    (b"x-elnox-generation", self.generation.encode("ascii")),
+                    (b"x-elnox-scope", b"confined-readiness-probe"),
+                ))
+            await send(message)
+            if authorized and message["type"] == "http.response.body" and not message.get("more_body"):
+                self.completions += 1
+                if self.completions == 2:
+                    self.complete.set()
+
+        await self.canonical(scope, receive, report)
+
+
+async def _serve(listener, acknowledge, generation, installation, record):
+    probe = ReadinessProbe(listener.getsockname()[1], generation, installation)
+    config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,
+                            proxy_headers=False, access_log=False, h11_max_incomplete_event_size=_HEADER_LIMIT,
+                            timeout_graceful_shutdown=2)
+    server = uvicorn.Server(config)
+    config.load()
+    server.lifespan = config.lifespan_class(config)
+    await server.startup(sockets=[listener])
+    if not server.started or server.should_exit:
+        raise RuntimeError("canonical ASGI profile listener did not start")
+    try:
+        acknowledge(probe.mark_ready())
+        record("canonical authenticated profile route ready over the original Windows socket")
+        await asyncio.wait_for(probe.complete.wait(), timeout=8)
+    finally:
+        probe.drain()
+        await server.shutdown(sockets=[listener])
+    record("canonical ASGI readiness probe revoked grants and withdrew the listener")
+
+
+def verify(listener, acknowledge, generation, installation, record):
+    # Reuse the canonical read path against a scratch-only, one-profile authority.
+    # The worker receives no persistent profile directory or database handle.
+    os.environ.update(HERMES_HOME=str(Path.cwd()), HERMES_RUNTIME_DIR=str(Path.cwd()),
+                      HERMES_SHARED_AUTH_DIR=str(Path.cwd()), HERMES_DISABLE_LAZY_INSTALLS="1")
+    run(lambda _idle: _serve(listener, acknowledge, generation, installation, record))

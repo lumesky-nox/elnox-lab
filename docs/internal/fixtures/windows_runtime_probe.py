@@ -17,9 +17,24 @@ from zipfile import ZIP_STORED, ZipFile
 _CANONICAL_SOURCES = frozenset({
     "elnox_gateway.py", "elnox_windows_provider.py", "gateway/__init__.py", "gateway/run_api.py", "gateway/run_runtime.py",
     "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
+    "agent/__init__.py", "agent/jiter_preload.py", "agent/provider_registry.py",
+    "gateway/drain_control.py", "gateway/memory_status.py", "gateway/run_idle_exit.py", "gateway/session_authorities.py",
+    "hermes_cli/__init__.py", "hermes_cli/_startup_fast.py", "hermes_cli/browser_credential.py",
+    "hermes_cli/release_channels.py", "hermes_cli/steward.py", "hermes_cli/update_channel.py",
+    "hermes_cli/version_info.py", "hermes_cli/web_session_sockets.py",
+    "hermes_cli/dashboard_auth/__init__.py", "hermes_cli/dashboard_auth/base.py",
+    "hermes_cli/dashboard_auth/native_http.py", "hermes_cli/dashboard_auth/registry.py",
+    "hermes_constants.py", "hermes_yaml.py", "persistence/__init__.py", "persistence/core/__init__.py",
+    "persistence/core/aio.py", "persistence/core/artifacts.py", "persistence/core/capabilities.py",
+    "persistence/core/context.py", "persistence/core/conventions.py", "persistence/core/errors.py",
+    "persistence/core/fences.py", "persistence/core/health.py", "persistence/core/identity.py",
+    "persistence/gateway/__init__.py", "persistence/gateway/routing.py",
+    "persistence/housekeeping/__init__.py", "persistence/housekeeping/profile_identity.py",
+    "pm/__init__.py", "pm/environments.py", "pm/paths.py",
+    "utils/__init__.py", "utils/env.py", "utils/files.py", "utils/urls.py",
 })
 _CANONICAL_ARCHIVE = "canonical-source.zip"
-_HTTP_PACKAGES = frozenset({"anyio", "click", "colorama", "h11", "idna", "starlette", "typing-extensions", "uvicorn"})
+_HTTP_PACKAGES = frozenset({"anyio", "click", "colorama", "h11", "idna", "ruamel-yaml", "starlette", "typing-extensions", "uvicorn"})
 
 
 _ENTRY = """
@@ -52,7 +67,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         # Restrict default DLL resolution to the admitted application directory and System32.
         if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
             raise ctypes.WinError(ctypes.get_last_error())
-        if len(sys.argv) == 6 and sys.argv[5] in {"listener", "iocp"}:
+        if len(sys.argv) == 6 and sys.argv[5] in {"listener", "iocp", "asgi"}:
             import msvcrt
             import windows_listener_probe
 
@@ -62,7 +77,8 @@ with open("runtime-report", "x", encoding="utf-8") as report:
             writer = msvcrt.open_osfhandle(int(sys.argv[2]), os.O_WRONLY | os.O_BINARY)
             reader = msvcrt.open_osfhandle(int(sys.argv[3]), os.O_RDONLY | os.O_BINARY)
             with os.fdopen(writer, "wb", buffering=0) as request, os.fdopen(reader, "rb", buffering=0) as reply:
-                windows_listener_probe.verify(request, reply, sys.argv[4], record, asynchronous=sys.argv[5] == "iocp")
+                windows_listener_probe.verify(request, reply, sys.argv[4], record, mode=sys.argv[5],
+                                              installation=APPROVED_INSTALLATION)
             raise SystemExit(0)
         if len(sys.argv) != 5:
             raise RuntimeError("confined Python did not receive the two inherited provider handles")
@@ -204,15 +220,26 @@ def _stage_wheels(runtime, wheelhouse, lock):
     names = {}
     for name, wheel in _locked_wheels(lock).items():
         filename = wheel["url"].rsplit("/", 1)[1]
+        source = wheelhouse / filename
         target = runtime / filename
-        shutil.copyfile(wheelhouse / filename, target)
-        if target.stat().st_size != wheel["size"] or "sha256:" + _sha(target) != wheel["hash"]:
+        if source.stat().st_size != wheel["size"] or "sha256:" + _sha(source) != wheel["hash"]:
             raise RuntimeError(f"staged HTTP wheel differs from uv.lock: {filename}")
+        if name == "ruamel-yaml":
+            # zipimport needs an explicit directory for this namespace package.
+            with ZipFile(source) as original, ZipFile(target, "x", compression=ZIP_STORED) as admitted:
+                admitted.writestr("ruamel/", b"")
+                for member in original.infolist():
+                    if member.filename != "ruamel/":
+                        admitted.writestr(member.filename, original.read(member))
+        else:
+            shutil.copyfile(source, target)
+            if _sha(target) != wheel["hash"].removeprefix("sha256:"):
+                raise RuntimeError(f"HTTP wheel changed during staging: {filename}")
         names[name] = filename
     return names
 
 
-def _stage_runtime(runtime, resolver, canonical):
+def _stage_runtime(runtime, resolver, canonical, installation):
     source = Path(sys.base_prefix)
     python_tag = f"python{sys.version_info.major}{sys.version_info.minor}"
     for name in ("pythonw.exe", f"{python_tag}.dll", "vcruntime140.dll"):
@@ -246,8 +273,9 @@ def _stage_runtime(runtime, resolver, canonical):
     wheels = _stage_wheels(runtime, wheelhouse, lock)
     search = [f"{python_tag}.zip", ".", _CANONICAL_ARCHIVE, *sorted(wheels.values())]
     (runtime / f"{python_tag}._pth").write_text("\n".join(search) + "\n", encoding="ascii")
-    (runtime / "bootstrap.py").write_text(f"APPROVED_HTTP_WHEELS = {wheels!r}\n" + _ENTRY, encoding="utf-8")
-    for name in ("windows_listener_probe.py", "windows_iocp_probe.py"):
+    prelude = f"APPROVED_HTTP_WHEELS = {wheels!r}\nAPPROVED_INSTALLATION = {installation!r}\n"
+    (runtime / "bootstrap.py").write_text(prelude + _ENTRY, encoding="utf-8")
+    for name in ("windows_listener_probe.py", "windows_iocp_probe.py", "windows_asgi_probe.py"):
         shutil.copyfile(Path(__file__).resolve().with_name(name), runtime / name)
     shutil.copyfile(resolver, runtime / "product_ownership.py")
 
@@ -300,7 +328,8 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
     scratch = generation / "python-scratch"
     runtime.mkdir(mode=0o700)
     scratch.mkdir(mode=0o700)
-    _stage_runtime(runtime, code / "product_ownership.py", canonical)
+    identity = json.loads(receipt_path.read_bytes())["installation_id"]
+    _stage_runtime(runtime, code / "product_ownership.py", canonical, identity)
     receipt = _sha(receipt_path)
     manifest = generation / "python-runtime.json"
     enrolled = _inventory(windows, runtime, receipt, generation)
@@ -364,12 +393,16 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
         raise RuntimeError(f"Confined Python runtime fixture exited {result.returncode}\n{result.stderr}")
     served.result()
     with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
-        listener_fixture(launcher, runtime, generation, windows, foreign)
+        listener_fixture(launcher, runtime, generation, windows, foreign, identity)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Prepare the locked pure wheels for the native ASGI import fixture.")
     parser.add_argument("lock", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--source-archive", type=Path)
     options = parser.parse_args()
     prepare_wheels(options.lock, options.output)
+    if options.source_archive:
+        subprocess.run(["git", "archive", "--format=zip", "-0", f"--output={options.source_archive}", "HEAD", "--",
+                        *sorted(_CANONICAL_SOURCES)], cwd=options.lock.resolve().parent, check=True, timeout=20)
