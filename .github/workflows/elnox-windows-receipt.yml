@@ -83,6 +83,16 @@ jobs:
           $stdout = Join-Path $env:RUNNER_TEMP 'elnox-windows-receipt.out'
           $stderr = Join-Path $env:RUNNER_TEMP 'elnox-windows-receipt.err'
           $captureDir = Join-Path $env:RUNNER_TEMP "elnox-filter-observation-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          function Invoke-TraceCommand([string]$action, [string[]]$options = @()) {
+            $arguments = @('wfp', 'capture', $action) + $options
+            $trace = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\netsh.exe') -ArgumentList $arguments -WorkingDirectory $captureDir -RedirectStandardOutput (Join-Path $captureDir "$action.out") -RedirectStandardError (Join-Path $captureDir "$action.err") -NoNewWindow -PassThru
+            if (!$trace.WaitForExit(12000)) {
+              $trace.Kill()
+              Write-Host "WFP capture $action exceeded its diagnostic deadline."
+              return $false
+            }
+            return $trace.ExitCode -eq 0
+          }
           $python = (Get-Command python.exe).Source
           $launcherImage = Join-Path $env:RUNNER_TEMP 'elnox-confinement.exe'
           $launcherDigest = (Get-FileHash -Algorithm SHA256 $launcherImage).Hash.ToLowerInvariant()
@@ -108,13 +118,7 @@ jobs:
             $recording = $false
             if ($env:ELNOX_CAPTURE_WFP -eq 'true') {
               New-Item -ItemType Directory -Path $captureDir | Out-Null
-              Push-Location $captureDir
-              try {
-                netsh.exe wfp capture start cab=off traceonly=off keywords=none | Out-Null
-                $recording = $LASTEXITCODE -eq 0
-              } finally {
-                Pop-Location
-              }
+              $recording = Invoke-TraceCommand start @('cab=off', 'traceonly=off', 'keywords=none')
             }
             try {
               $process = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
@@ -125,8 +129,7 @@ jobs:
               }
             } finally {
               if ($recording) {
-                Push-Location $captureDir
-                try { netsh.exe wfp capture stop | Out-Null } finally { Pop-Location }
+                $null = Invoke-TraceCommand stop
               }
             }
             Get-Content -LiteralPath $stdout, $stderr
