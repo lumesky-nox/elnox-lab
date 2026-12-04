@@ -162,7 +162,8 @@ export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBacke
     if (broker) { await prepared.showChat(broker, watchdog) }
     await stopBroker()
     writeSync(1, `${JSON.stringify({ profile: context.profile, user_data: userData, partition_storage: storage,
-      installation_id: context.identity.installation_id, sandboxed: true, backend_instance_id: live?.instance, chat: chatMode })}\n`)
+      installation_id: context.identity.installation_id, sandboxed: true, backend_instance_id: live?.instance,
+      ozone_platform: app.commandLine.getSwitchValue?.('ozone-platform') || null, chat: chatMode })}\n`)
 
     if (!window.isDestroyed()) { window.destroy() }
     app.quit()

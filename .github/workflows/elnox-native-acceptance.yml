@@ -7,8 +7,19 @@ on:
       - .github/workflows/elnox-native-acceptance.yml
       - apps/desktop/electron/elnox-native-window.ts
       - apps/desktop/electron/elnox-native-chat.ts
+      - apps/desktop/electron/elnox-linux-launch.ts
+      - apps/desktop/electron/elnox-startup.ts
+      - apps/desktop/scripts/bundle-electron-main.mjs
       - docs/internal/fixtures/verify_desktop_window.py
       - docs/internal/fixtures/verify_desktop_chat.py
+      - docs/internal/fixtures/verify_macos_admission.py
+      - docs/internal/fixtures/packaged_bootstrap.py
+      - elnox_bootstrap.py
+      - elnox_provision.py
+      - elnox_gateway.py
+      - elnox_session.py
+      - scripts/install_elnox.py
+      - product_ownership.py
 
 permissions:
   contents: read
@@ -73,3 +84,25 @@ jobs:
           path: ${{ runner.temp }}/elnox-native-proof/*.png
           if-no-files-found: error
           retention-days: 7
+
+  macos-receipt:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: macos-15
+            arch: arm64
+          - image: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
+      - name: Verify native Darwin receipt admission and ACL refusal
+        run: python -I -S -B docs/internal/fixtures/verify_macos_admission.py --arch '${{ matrix.arch }}'

@@ -33,6 +33,7 @@ export const electronOutputs = Object.freeze({
   main: 'electron-main.mjs', preload: 'electron-preload.js', previewGuestPreload: 'preview-guest-preload.js',
 })
 export const elnoxChatPreload = 'electron-elnox-chat-preload.cjs'
+export const elnoxLinuxLauncher = 'electron-elnox-launch.mjs'
 
 function installedDesktopReceipt(code, uid) {
   const codeStat = statSync(code)
@@ -131,6 +132,12 @@ export async function bundleElectronMain({ source, out, stamp, dev = false, elno
       entryPoints: [join(source, 'apps/desktop/electron/elnox-chat-preload.ts')],
       format: 'cjs',
       outfile: join(out, elnoxChatPreload),
+    })
+    await build({
+      ...common,
+      entryPoints: [join(source, 'apps/desktop/electron/elnox-linux-launch.ts')],
+      format: 'esm',
+      outfile: join(out, elnoxLinuxLauncher),
     })
     return { stampClock: bakedStamp }
   }

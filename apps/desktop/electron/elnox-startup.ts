@@ -235,7 +235,9 @@ export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
   }
 }
 
-function readElnoxLaunchConfig(yaml: unknown) {
+type OzoneBackend = 'x11' | 'wayland'
+
+function readElnoxLaunchConfig(yaml: unknown): { platform: OzoneBackend | null; hint: OzoneBackend | null } {
   if (typeof yaml !== 'string') {
     throw new Error('the admitted profile did not return its desktop launch configuration')
   }
@@ -248,6 +250,13 @@ function readElnoxLaunchConfig(yaml: unknown) {
     platform: platform === 'x11' || platform === 'wayland' ? platform : null,
     hint: hint === 'x11' || hint === 'wayland' ? hint : null
   }
+}
+
+export function admittedElnoxDisplay(build: ElnoxDesktopBuild): OzoneBackend | null {
+  const { context } = checkedDesktop(build, { readLaunchConfig: true })
+  const { platform, hint } = readElnoxLaunchConfig(context.desktop_launch_yaml)
+
+  return platform ?? hint
 }
 
 export function probeElnoxDesktop(build: ElnoxDesktopBuild, mode: 'admission' | 'backend' | 'launch-config'): number {

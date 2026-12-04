@@ -26,6 +26,7 @@ def _user_text(value):
 
 def verify(args, root):
     from tests.fakes.fake_llm_provider import FakeLLMServer, Text
+    import yaml
 
     run = runpy.run_path(str(FIXTURES / "verify_desktop_window.py"))["_run"]
     provision = runpy.run_path(str(FIXTURES / "packaged_bootstrap.py"))["provision_session"]
@@ -55,6 +56,8 @@ def verify(args, root):
         installer = [sys.executable, "-I", "-S", "-B", SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
                      "--enroll-desktop-state", "--foreign-root", peer]
         run("enroll desktop state", installer, root, env)
+        config = prefix / ".elnox/profiles/fenko/config.yaml"
+        base_config = yaml.safe_dump(yaml.safe_load(config.read_text(encoding="utf-8")))
         cli = prefix / "bin/elnox"
         run("seed retained store", [cli, "chat", "--prompt", "Enroll native chat storage"], root, env)
 
@@ -69,9 +72,12 @@ def verify(args, root):
         shutil.copytree(args.renderer, bundle / "renderer")
 
         def launch(scene):
-            proof = json.loads(run(f"visible Fenko {scene} launch", [args.electron, "--ozone-platform=x11",
-                bundle / "electron-main.mjs", f"--elnox-native-chat-probe={scene}"], root, env))
+            flag = "--ozone-platform=x11" if scene == "first" else "--ozone-platform-hint=x11"
+            config.write_text(f"{base_config}desktop:\n  electron_flags: [{flag}, --no-sandbox]\n", encoding="utf-8")
+            proof = json.loads(run(f"visible Fenko {scene} launch", [args.node, bundle / "electron-elnox-launch.mjs",
+                args.electron, f"--elnox-native-chat-probe={scene}"], root, env))
             assert proof["chat"] == scene and proof["profile"] == "fenko" and proof["sandboxed"] is True
+            assert proof["ozone_platform"] == "x11"
             assert not list((prefix / "runtime").iterdir())
             assert not list((prefix / "desktop-state").glob("Singleton*"))
             return proof
