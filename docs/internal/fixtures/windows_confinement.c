@@ -32,7 +32,8 @@ enum fixture_mode {
     PYTHON_ASGI_PROBE
 };
 enum listener_offer { OWNED_OFFER, STALE_OFFER, SHORT_OFFER, REPLAY_OFFER, WRONG_PORT_OFFER,
-                      NO_LISTEN_OFFER, WRONG_PROCESS_OFFER, INVALID_SHARE_OFFER, WRONG_ADDRESS_OFFER };
+                      NO_LISTEN_OFFER, WRONG_PROCESS_OFFER, INVALID_SHARE_OFFER, WRONG_ADDRESS_OFFER,
+                      INTERRUPTED_OFFER };
 enum stream_failure { PEER_CLOSED = 1, PEER_TIMEOUT, RESPONSE_LIMIT, BAD_FRAME, BAD_PROVIDER_PROOF, PROVIDER_UNAVAILABLE };
 
 typedef struct {
@@ -812,10 +813,17 @@ static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_I
     message[header + 3] = (BYTE)(sizeof(*info) & 0xffu);
     if (scenario != INVALID_SHARE_OFFER)
         memcpy(message + header + 4, info, sizeof(*info));
-    DWORD length = (DWORD)sizeof(message) - (scenario == SHORT_OFFER ? 1u : 0u);
+    DWORD length = (DWORD)sizeof(message) - (scenario == SHORT_OFFER || scenario == INTERRUPTED_OFFER ? 1u : 0u);
     DWORD error = write_listener_offer(channel->reply, message, length);
     if (!error && scenario == REPLAY_OFFER)
         error = write_listener_offer(channel->reply, message, length);
+    if (!error && scenario == INTERRUPTED_OFFER) {
+        /* Hold the final byte and EOF until the fixture terminates one endpoint. */
+        wprintf(L"ELNOX_PENDING_LISTENER pid=%lu port=%hu\n", recipient, port);
+        fflush(stdout);
+        DWORD wait = WaitForSingleObject(channel->worker, BROKER_WAIT_MS);
+        return wait == WAIT_OBJECT_0 ? ERROR_BROKEN_PIPE : wait == WAIT_TIMEOUT ? WAIT_TIMEOUT : GetLastError();
+    }
     /* EOF is part of admission: the worker consumes exactly one descriptor. */
     CloseHandle(channel->reply);
     channel->reply = NULL;
@@ -1125,7 +1133,8 @@ int wmain(int argc, wchar_t **argv)
                      || !wcscmp(argv[1], L"--python-asgi"))) {
         wchar_t *end;
         unsigned long scenario = wcstoul(argv[7], &end, 10);
-        if (!*argv[7] || *end || scenario > WRONG_ADDRESS_OFFER)
+        if (!*argv[7] || *end || scenario > INTERRUPTED_OFFER ||
+            (scenario == INTERRUPTED_OFFER && wcscmp(argv[1], L"--python-listener")))
             return 1;
         enum fixture_mode mode = !wcscmp(argv[1], L"--python-asgi") ? PYTHON_ASGI_PROBE
             : !wcscmp(argv[1], L"--python-iocp") ? PYTHON_IOCP_PROBE : PYTHON_LISTENER_PROBE;

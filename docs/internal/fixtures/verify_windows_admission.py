@@ -519,13 +519,14 @@ def _attestation(output, prefix):
 
 
 @contextmanager
-def _live_worker(windows, pid):
+def _live_worker(windows, pid, *, terminate=False):
     kernel = c.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
     kernel.OpenProcess.restype = w.HANDLE
     kernel.WaitForSingleObject.argtypes = (w.HANDLE, w.DWORD)
     kernel.WaitForSingleObject.restype = w.DWORD
-    handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+    rights = 0x100000 | (0x0001 if terminate else 0)  # SYNCHRONIZE and optional PROCESS_TERMINATE
+    handle = kernel.OpenProcess(rights, False, pid)
     if not handle:
         raise c.WinError(c.get_last_error())
     try:
@@ -598,6 +599,8 @@ def _exchange_confined_listener(command, scratch, windows):
         try:
             ready = pool.submit(_attestation, process.stdout, "ELNOX_CONFINED_LISTENER ")
             pid, port = (int(field.split("=", 1)[1]) for field in ready.result(timeout=10).split())
+            if not _listener_is_listed(port):
+                raise RuntimeError("Windows omitted the admitted endpoint from its live listener table")
             address = "127.0.0.1", port
             with socket.create_connection(address, timeout=2) as peer:
                 peer.sendall(b"Q")
@@ -682,6 +685,12 @@ def _verify_python_listener(launcher, runtime, generation, windows, foreign, ins
     _verify_asgi_readiness(command(scratch, 0, "asgi", nonce), scratch, windows,
                            nonce, installation, stale, abrupt=True)
 
+    for endpoint in ("worker", "supervisor"):
+        scratch = generation / f"python-listener-interrupt-{endpoint}"
+        scratch.mkdir(mode=0o700)
+        nonce = uuid4().hex
+        _verify_interrupted_transfer(command(scratch, 9, instance=nonce), scratch, windows, nonce, endpoint)
+
 
 def _probe_http(port, ticket=None, *, method="GET", path="/api/profiles/active", headers=None, body=None):
     sent = dict(headers or {})
@@ -731,21 +740,107 @@ def _read_asgi_profile(port, ticket, nonce, installation):
     return body["instance_id"]
 
 
+def _listener_address(stdout, marker):
+    worker, bound_port = _attestation(stdout, marker).split()
+    return int(worker.removeprefix("pid=")), int(bound_port.removeprefix("port="))
+
+
 def _asgi_attestation(stdout):
-    worker, bound_port = _attestation(stdout, "ELNOX_CONFINED_LISTENER ").split()
+    worker, port = _listener_address(stdout, "ELNOX_CONFINED_LISTENER ")
     packed = _attestation(stdout, "ELNOX_FIXTURE_GRANTS ")
     if len(packed) != 4 * 43:
         raise RuntimeError("readiness fixture received an incomplete grant set")
-    return (int(worker.split("=", 1)[1]), int(bound_port.split("=", 1)[1]),
+    return (worker, port,
             [packed[index:index + 43] for index in range(0, len(packed), 43)])
 
 
+class _TcpListener(c.Structure):
+    _fields_ = [(name, w.DWORD) for name in ("state", "local_address", "local_port", "remote_address",
+                                            "remote_port", "owner_pid")]
+
+
+def _listener_is_listed(port):
+    read_table = c.WinDLL("iphlpapi").GetExtendedTcpTable
+    read_table.argtypes = (c.c_void_p, c.POINTER(w.DWORD), w.BOOL, w.ULONG, c.c_int, w.ULONG)
+    read_table.restype = w.DWORD
+    length = w.DWORD()
+    table = None
+    for _ in range(4):
+        # TCP_TABLE_OWNER_PID_LISTENER measures native listening state even when a direct connect times out.
+        error = read_table(table, c.byref(length), False, socket.AF_INET, 3, 0)
+        if error != 122:  # ERROR_INSUFFICIENT_BUFFER, including growth between the two reads
+            break
+        table = c.create_string_buffer(length.value)
+    if error:
+        raise c.WinError(error)
+    count = w.DWORD.from_buffer(table).value
+    entries = (_TcpListener * count).from_buffer(table, c.sizeof(w.DWORD))
+    return any(socket.ntohs(entry.local_port & 0xffff) == port for entry in entries)
+
+
 def _require_listener_withdrawal(port):
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=1):
-            raise RuntimeError("the transferred listener survived worker shutdown")
-    except ConnectionRefusedError:
-        pass
+    if _listener_is_listed(port):
+        raise RuntimeError("Windows still reports the transferred listener after worker shutdown")
+
+
+def _remove_fixture_container(nonce):
+    userenv = c.WinDLL("userenv")
+    userenv.DeleteAppContainerProfile.argtypes = (w.LPCWSTR,)
+    userenv.DeleteAppContainerProfile.restype = c.c_long
+    result = userenv.DeleteAppContainerProfile(f"elnox.listener.{nonce}")
+    if result < 0:
+        raise RuntimeError(f"deleting the killed supervisor's test container returned 0x{result & 0xffffffff:08x}")
+
+
+def _require_listener_exclusive(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as duplicate:
+        duplicate.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            duplicate.bind(("127.0.0.1", port))
+        except OSError as exc:
+            if exc.winerror not in {10013, 10048}:  # WSAEACCES, WSAEADDRINUSE
+                raise
+        else:
+            raise RuntimeError("a second socket acquired the pending listener address")
+
+
+def _interrupt_transfer(process, pool, windows, endpoint):
+    pid, port = pool.submit(_listener_address, process.stdout, "ELNOX_PENDING_LISTENER ").result(timeout=5)
+    with _live_worker(windows, pid, terminate=endpoint == "worker") as (kernel, handle):
+        if not _listener_is_listed(port):
+            raise RuntimeError("the pending supervisor listener is absent from the Windows listener table")
+        _require_listener_exclusive(port)
+        if endpoint == "worker":
+            kernel.TerminateProcess.argtypes = (w.HANDLE, w.UINT)
+            kernel.TerminateProcess.restype = w.BOOL
+            if not kernel.TerminateProcess(handle, 1):
+                raise c.WinError(c.get_last_error())
+        else:
+            process.kill()
+        if kernel.WaitForSingleObject(handle, 5000) != 0:
+            raise RuntimeError("native worker survived interrupted listener custody")
+    output, errors = process.communicate(timeout=5)
+    if endpoint == "worker" and (process.returncode != 1 or "Win32 result 109" not in errors):
+        raise RuntimeError(f"supervisor did not report broken transfer after worker exit: {errors}")
+    if "ELNOX_CONFINED_LISTENER " in output:
+        raise RuntimeError("an incomplete transfer acknowledged listener custody")
+    _require_listener_withdrawal(port)
+
+
+def _verify_interrupted_transfer(command, scratch, windows, nonce, endpoint):
+    with (windows.checked(scratch, directory=True, share_write=True),
+          subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process,
+          ThreadPoolExecutor(max_workers=1) as pool):
+        try:
+            _interrupt_transfer(process, pool, windows, endpoint)
+            if endpoint == "supervisor":
+                _remove_fixture_container(nonce)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+    print(f"Terminating the {endpoint} during partial listener transfer withdrew the listener without acknowledgement.")
 
 
 def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, installation):
@@ -756,12 +851,7 @@ def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, instal
         if kernel.WaitForSingleObject(handle, 5000) != 0:
             raise RuntimeError("canonical readiness worker survived its supervisor's termination")
     _require_listener_withdrawal(port)
-    userenv = c.WinDLL("userenv")
-    userenv.DeleteAppContainerProfile.argtypes = (w.LPCWSTR,)
-    userenv.DeleteAppContainerProfile.restype = c.c_long
-    result = userenv.DeleteAppContainerProfile(f"elnox.listener.{nonce}")
-    if result < 0:
-        raise RuntimeError(f"deleting the killed supervisor's test container returned 0x{result & 0xffffffff:08x}")
+    _remove_fixture_container(nonce)
     print(f"Terminating the authenticated ASGI supervisor signaled worker {pid} and withdrew its listener.")
 
 
@@ -774,6 +864,8 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
         try:
             pid, port, grants = pool.submit(_asgi_attestation, process.stdout).result(timeout=10)
             startup_ms = round((time.monotonic() - started) * 1000)
+            if not _listener_is_listed(port):
+                raise RuntimeError("the authenticated endpoint is absent from the Windows listener table")
             if abrupt:
                 _terminate_asgi_supervisor(process, windows, pid, port, grants[0], nonce, installation)
                 return None
