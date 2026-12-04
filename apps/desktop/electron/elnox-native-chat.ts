@@ -55,6 +55,12 @@ export function restrictChatWindow(window: BrowserWindow, browserSession: Sessio
 // The probe uses the same visible window and clicks its public React controls.
 // Its fixed data never supplies a script, IPC method, credential or endpoint.
 async function verifyFenkoConversation(scene: 'first' | 'resume') {
+  const exposed = Object.keys(Reflect.get(window, 'elnoxChat') ?? {}).sort().join(',')
+
+  if (exposed !== 'onClosed,onEvent,request' || Reflect.get(window, 'hermesDesktop') !== undefined || window.open('about:blank') !== null) {
+    throw new Error('the native chat document has unexpected renderer capabilities')
+  }
+
   async function waitFor<T>(read: () => T | undefined, label: string): Promise<T> {
     const deadline = Date.now() + 20000
 

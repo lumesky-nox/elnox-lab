@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { readFileSync, writeSync } from 'node:fs'
 import path from 'node:path'
 
-import { app, BrowserWindow, ipcMain, type Session, session } from 'electron'
+import { app, BrowserWindow, type Session, session } from 'electron'
 
 import type { NativeChatMode } from './elnox-native-chat'
 import { type ElnoxDesktopBuild, leaseElnoxDesktopState } from './elnox-startup'
@@ -43,6 +43,7 @@ async function prepareWindow(browserSession: Session, mode?: NativeChatMode) {
   async function showChat(broker: ReturnType<typeof startElnoxWindowBackend>, watchdog: NodeJS.Timeout) {
     if (!chat || !assets || !mode) { return }
 
+    const { ipcMain } = await import('electron')
     const { bindElnoxOwnedChat } = await import('./elnox-owned-chat')
     const dispose = await bindElnoxOwnedChat(ipcMain, window.webContents, assets.url, broker)
 
@@ -96,7 +97,10 @@ export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBacke
   }
 
   try {
-    if (app.isReady() || ['no-sandbox', 'disable-setuid-sandbox', 'user-data-dir'].some(flag => app.commandLine.hasSwitch(flag))) {
+    const conflictingSwitches = ['no-sandbox', 'disable-setuid-sandbox', 'user-data-dir', 'disable-web-security',
+      'remote-debugging-port', 'remote-debugging-pipe']
+
+    if (app.isReady() || conflictingSwitches.some(flag => app.commandLine.hasSwitch(flag))) {
       throw new Error('native desktop initialization requires pre-ready sandboxed startup')
     }
 
