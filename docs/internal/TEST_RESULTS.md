@@ -228,3 +228,7 @@ The canonical isolated Linux runner passed five installed lifecycle cases, 41 bo
 ```sh
 scripts/run_tests.sh -j 2 tests/test_elnox_agents.py tests/test_elnox_bootstrap.py tests/test_elnox_product_commands.py
 ```
+
+## Retained session storage
+
+`scripts/run_tests.sh -j 2 tests/test_elnox_session_store.py` passed 17 tests, with zero failures or skips. This uses the actual installed prefix and inherited SessionDB. The fixtures cover database reopening and transcript continuation, separate profiles and concurrent peer stores, profile lifecycle, interrupted enrollment, SQLite WAL crash recovery, replaced ownership, remote links and installed read-only inspection. Real CLI/TUI/ACP restart and resume against a retained store remain open. A ready storage receipt cannot activate the existing scratch-only session launcher.

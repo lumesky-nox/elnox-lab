@@ -773,6 +773,24 @@ def _agent_command(code, argv):
         os.close(fd)
 
 
+def _status_session_store(code, context):
+    uid = os.getuid()
+    fd = _open_probe_directory(code, uid, dict(context["directory_ids"])["code_root"])
+    try:
+        _refuse_pending_recovery(fd, uid)
+        record, _ = _parse_installation(_read_record(fd, RECEIPT, uid, MAX_RECEIPT_BYTES),
+                                        code, f"uid:{uid}", _file_id(os.fstat(fd)))
+        worker = _load_session_module(code, fd, uid, record, "elnox_session_store", "session_store_sha256")
+        api = SimpleNamespace(lease_profile=lambda checked: _leased_profile(code, checked, "cli"),
+                              admit=lambda profile: _admit(code, "cli", profile), refusal=BootstrapRefusal,
+                              read_record=_read_record, unique_record=_unique_record, entry_stat=_entry_stat,
+                              file_id=_file_id, rename_exclusive=_rename_exclusive)
+        print(json.dumps(worker.inspect_store(context, api)))
+        return 0
+    finally:
+        os.close(fd)
+
+
 def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None):
     uid = os.getuid()
     ids = dict(context["directory_ids"])
@@ -852,7 +870,7 @@ def _product_command(code: Path, surface: str, argv: list[str]) -> int:
     commands.add_argument("-V", "--version", dest="command", action="store_const", const="version",
                           help="Show the development build's upstream baseline")
     common = ("help", "version", "status")
-    operations = (*common, "tui", "chat") if surface == "cli" else (*common, "session")
+    operations = (*common, "sessions-status", "tui", "chat") if surface == "cli" else (*common, "session")
     commands.add_argument("operation", nargs="?", choices=operations,
                           help="Select an admitted launcher operation")
     if surface == "cli":
@@ -871,6 +889,8 @@ def _product_command(code: Path, surface: str, argv: list[str]) -> int:
     if operation in {"tui", "chat", "session"}:
         return _launch_disposable_session(code, context, "acp" if operation == "session" else operation, prompt,
                                           surface=surface)
+    if operation == "sessions-status":
+        return _status_session_store(code, context)
     if operation == "version":
         print(f"{prog} development build (Hermes Agent v0.23.6 baseline)")
     elif operation == "status":
