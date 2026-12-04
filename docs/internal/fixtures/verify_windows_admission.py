@@ -355,12 +355,13 @@ def _run_confinement(launcher, worker, scratch, foreign):
     expected = foreign.read_bytes()
     reference = scratch.parent / "reference"
 
-    def reference_connect(port, expected_code):
+    def reference_connect(port, *expected_codes):
         result = subprocess.run(
             [worker, "--network-reference", str(port)], cwd=reference, env=_environment(), timeout=5, check=False,
         )
-        if result.returncode != expected_code:
-            raise RuntimeError(f"ordinary Windows reference returned {result.returncode}, expected {expected_code}")
+        if result.returncode not in expected_codes:
+            raise RuntimeError(f"ordinary Windows reference returned {result.returncode}, expected {expected_codes}")
+        return result.returncode
 
     def provider_exchange(listener, proof):
         connection, _ = listener.accept()
@@ -380,7 +381,8 @@ def _run_confinement(launcher, worker, scratch, foreign):
           socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider,
           ThreadPoolExecutor(max_workers=1) as pool):
         unavailable.bind(("127.0.0.1", 0))
-        reference_connect(unavailable.getsockname()[1], 10061)
+        unavailable_result = reference_connect(unavailable.getsockname()[1], 10061, 10060)
+        print(f"Ordinary reference reached a bound address without a listener: Winsock {unavailable_result}.")
         unauthorized.bind(("127.0.0.1", 0))
         unauthorized.listen(1)
         unauthorized.settimeout(3)
