@@ -18,14 +18,17 @@ import struct
 import subprocess
 import sys
 import sysconfig
+from threading import Event
 import time
 
+import psutil
 import pytest
 
 from tests.e2e.core.terminal._vt import Screen
 from tests.acp_adapter.test_gateway_sessions import ACPPeer
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text
-from tests.waiting import wait_until
+from tests.gateway.test_normal_runtime_boot import control
+from tests.waiting import async_wait_until, wait_until
 
 if sys.platform == "linux":
     import fcntl
@@ -253,6 +256,61 @@ def test_two_turns_in_packaged_terminal(package, provider):
         assert _PERSONA in persona and _FOREIGN_PERSONA not in persona and _PROJECT_CANARY not in persona
 
 
+def _owned_gateway_pid(parent, bundle):
+    bootstrap = str(bundle / "code" / "elnox_bootstrap.py")
+    gateways = []
+    for child in psutil.Process(parent).children():
+        with suppress(psutil.NoSuchProcess):
+            args = child.cmdline()
+            if bootstrap in args and "--owned-gateway" in args:
+                gateways.append(child.pid)
+    assert len(gateways) == 1
+    return gateways[0]
+
+
+def test_packaged_terminal_refuses_recovery_after_owned_gateway_crash(package, provider):
+    bundle, peer, env = package
+    with _terminal([str(bundle / "bin" / "elnox"), "-p", "worker", "tui"], peer, env) as terminal:
+        terminal.wait_for("/help for commands")
+        terminal.wait_for("─ ready │")
+        parent = terminal.proc.pid
+        gateway = _owned_gateway_pid(parent, bundle)
+
+        fd = os.pidfd_open(gateway)
+        try:
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+        finally:
+            os.close(fd)
+
+        refusal = b"owned canonical gateway exited during the terminal session"
+        terminal._read_until(lambda: refusal in terminal.raw, "owned gateway crash refusal")
+        assert terminal.proc.wait(timeout=15) == 1
+        assert not Path(f"/proc/{gateway}").exists()
+        wait_until(lambda: not session_members(parent), what="packaged TUI exit after gateway crash")
+    assert not provider.requests
+
+
+def test_owned_gateway_stops_when_packaged_launcher_is_killed(package, provider):
+    bundle, peer, env = package
+    with _terminal([str(bundle / "bin" / "elnox"), "-p", "worker", "tui"], peer, env) as terminal:
+        terminal.wait_for("/help for commands")
+        terminal.wait_for("─ ready │")
+        fd = os.pidfd_open(_owned_gateway_pid(terminal.proc.pid, bundle))
+        try:
+            terminal.proc.kill()
+            assert terminal.proc.wait(timeout=15) == -signal.SIGKILL
+            assert select.select([fd], [], [], 15)[0], "owned gateway outlived its launcher"
+        finally:
+            if not select.select([fd], [], [], 0)[0]:
+                signal.pidfd_send_signal(fd, signal.SIGKILL)
+            os.close(fd)
+    # The test interrupted the sole scratch-directory owner. Remove only its
+    # fixture state after proving the gateway has exited.
+    scratch, = (bundle / "runtime").glob("elnox-session-*")
+    shutil.rmtree(scratch)
+    assert not provider.requests
+
+
 def test_concurrent_text_launches_keep_profiles_and_transcripts_separate(package, provider):
     bundle, peer, env = package
 
@@ -283,6 +341,123 @@ def test_concurrent_text_launches_keep_profiles_and_transcripts_separate(package
     assert _PERSONA in personas[_PROMPTS[0]]
     assert "You are MORPHY" in personas[_PROMPTS[1]]
     assert all(_FOREIGN_PERSONA not in persona and _PROJECT_CANARY not in persona for persona in personas.values())
+
+
+@contextmanager
+def _live_hermes(root, provider):
+    home = root / ".hermes" / "profiles" / "worker"
+    home.mkdir(parents=True, mode=0o700)
+    for directory in ("account", "tmp", "runtime", "state"):
+        (root / directory).mkdir(mode=0o700)
+    (home / "SOUL.md").write_text(_FOREIGN_PERSONA, encoding="utf-8")
+    (home / "config.yaml").write_text(json.dumps({
+        "gateway": {"multiplex_profiles": False},
+        "model": {"provider": "custom", "default": "hermes-peer-model", "base_url": provider.base_url,
+                  "key_env": "OPENAI_API_KEY"},
+        "platform_toolsets": {"cli": []}, "updates": {"check": False}, "model_catalog": {"enabled": False},
+        "models_dev": {"url": provider.base_url.removesuffix("/v1") + "/models-dev-offline"},
+        "auxiliary": {"title_generation": {"enabled": False}},
+    }), encoding="utf-8")
+    env = {
+        "HOME": str(root / "account"), "HERMES_HOME": str(home), "HERMES_RUNTIME_DIR": str(root / "runtime"),
+        "XDG_RUNTIME_DIR": str(root / "runtime"), "XDG_STATE_HOME": str(root / "state"),
+        "HERMES_SHARED_AUTH_DIR": str(root / "runtime"), "TMPDIR": str(root / "tmp"),
+        "HERMES_DISABLE_LAZY_INSTALLS": "1", "HERMES_SKIP_PIP": "1",
+        "PATH": "", "LANG": "C.UTF-8", "PYTHONPATH": str(_SOURCE), "PYTHONUNBUFFERED": "1",
+        "OPENAI_API_KEY": "hermes-peer-only",
+    }
+    with (root / "hermes.log").open("w") as log, subprocess.Popen(
+        [sys.executable, "-B", "-m", "gateway.run"], cwd=_SOURCE, env=env,
+        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+    ) as process:
+        def ready():
+            if process.poll() is not None:
+                pytest.fail((root / "hermes.log").read_text(encoding="utf-8")[-3000:])
+            try:
+                identity = control(home, "identify")
+            except (OSError, ValueError, AssertionError):
+                return None
+            return identity if identity.get("state") == "ready" else None
+
+        try:
+            yield home, wait_until(ready, timeout=45, what="the ordinary Hermes peer's canonical readiness")
+            assert process.poll() is None
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGINT)
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+
+
+async def _hermes_turn(home, identity):
+    from hermes_cli.gateway_client import GatewayClient, gateway_ws_target
+    from types import SimpleNamespace
+    from websockets.asyncio.client import connect
+
+    reply = control(home, "session-ticket", {
+        "profile_id": str(home), "instance_id": identity["instance_id"], "purpose": "interactive",
+    })
+    url, protocols = gateway_ws_target(SimpleNamespace(api_origin=identity["api_origin"]), reply["ticket"])
+    async with connect(url, subprotocols=protocols, proxy=None) as socket, GatewayClient(socket) as client:
+        session = await client.rpc("session.create", source="cli", request_id="live-hermes-test")
+        sid = session["session_id"]
+        receipt = await client.rpc("prompt.submit", session_id=sid, input_id="live-hermes-input",
+                                   text="Independent Hermes question")
+
+        async def finished():
+            result = await client.rpc("prompt.receipt", session_id=sid, admission_id=receipt["admission_id"])
+            return result if result["status"] == "terminal" else None
+
+        result = await async_wait_until(finished, timeout=40, what="the Hermes turn to settle")
+        assert result["outcome"] == "completed"
+        snapshot = await client.rpc("session.resume", session_id=sid)
+        assert "Independent Hermes answer" in json.dumps(snapshot["messages"])
+
+
+def test_live_hermes_and_checked_elnox_complete_overlapping_turns(package, provider):
+    bundle, _peer, env = package
+    hermes_started = Event()
+    elnox_finished = Event()
+    foreign_root = bundle.parent / "live-hermes"
+    receipt_path = bundle / "code" / ".elnox-install.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt["foreign_roots"].append(str(foreign_root))
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+    def respond(_request):
+        hermes_started.set()
+        assert elnox_finished.wait(timeout=45)
+        return Text("Independent Hermes answer")
+
+    with FakeLLMServer(script=respond, aux=respond, api_key="hermes-peer-only") as peer_provider, _live_hermes(
+        foreign_root, peer_provider,
+    ) as (hermes_home, identity), ThreadPoolExecutor(max_workers=1) as pool:
+        hermes = pool.submit(asyncio.run, _hermes_turn(hermes_home, identity))
+        try:
+            wait_until(lambda: hermes_started.is_set() or hermes.done(), timeout=30,
+                       what="a Hermes provider request or an early peer failure")
+            if not hermes_started.is_set():
+                hermes.result()
+                pytest.fail("Hermes never sent its turn to its own provider")
+            result = subprocess.run(
+                [bundle / "bin" / "elnox", "-p", "worker", "chat", "--prompt", _PROMPTS[0]],
+                cwd=hermes_home, env={**env, "HERMES_HOME": str(hermes_home)},
+                capture_output=True, text=True, check=False, timeout=45,
+            )
+            assert result.returncode == 0 and result.stdout.strip() == _REPLIES[0], result.stderr
+            assert len(provider.requests) == 1
+            assert control(hermes_home, "identify")["instance_id"] == identity["instance_id"]
+        finally:
+            elnox_finished.set()
+        hermes.result(timeout=45)
+
+    assert len(peer_provider.requests) == 1
+    assert peer_provider.requests[0]["body"]["model"] == "hermes-peer-model"
+    assert _PERSONA in json.dumps(provider.requests[0]["body"]["messages"])
+    assert _FOREIGN_PERSONA in json.dumps(peer_provider.requests[0]["body"]["messages"])
 
 
 @pytest.mark.asyncio
@@ -343,9 +518,11 @@ def _canary_package(parent):
     worker.write_text(
         "from pathlib import Path\n"
         "Path(__file__).with_name('worker-started').touch()\n"
-        "def run(*args): return 0\n",
+        "def run(*args, **kwargs): return 0\n",
         encoding="utf-8",
     )
+    gateway = code / "elnox_gateway.py"
+    shutil.copyfile(_SOURCE / gateway.name, gateway)
     runtime = code / "session-runtime"
     (runtime / "dependencies").mkdir(parents=True)
     (runtime / "tui").mkdir()
@@ -363,7 +540,7 @@ def _canary_package(parent):
         record["directories"][str(path)] = [info.st_dev, info.st_ino]
     record["disposable_session"] = {
         "provider_port": 1, "model": _MODEL, "worker_sha256": _digest(worker),
-        "node_sha256": _digest(node), "tui_sha256": _digest(entry),
+        "gateway_sha256": _digest(gateway), "node_sha256": _digest(node), "tui_sha256": _digest(entry),
     }
     receipt.write_text(json.dumps(record), encoding="utf-8")
     return bundle

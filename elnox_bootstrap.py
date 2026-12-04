@@ -651,7 +651,19 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     return result
 
 
-def _launch_disposable_session(code, context, operation, prompt):
+def _load_session_module(code, fd, uid, receipt, module_name, digest_name):
+    path = code / (module_name + ".py")
+    source = _read_record(fd, path.name, uid, MAX_RESOLVER_BYTES)
+    if hashlib.sha256(source).hexdigest() != receipt.get(digest_name):
+        raise BootstrapRefusal(f"{path.name} differs from the installation receipt")
+    module = ModuleType(module_name)
+    module.__file__ = str(path)
+    sys.modules[module_name] = module
+    exec(compile(source, str(path), "exec"), module.__dict__)
+    return module
+
+
+def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None):
     uid = os.getuid()
     ids = dict(context["directory_ids"])
     fd = _open_probe_directory(code, uid, tuple(ids["code_root"]))
@@ -664,9 +676,6 @@ def _launch_disposable_session(code, context, operation, prompt):
         session = record.get("disposable_session")
         if not isinstance(session, dict) or "runtime_root" not in ids:
             raise BootstrapRefusal("this installation has no enrolled disposable session runtime")
-        source = _read_record(fd, "elnox_session.py", uid, MAX_RESOLVER_BYTES)
-        if hashlib.sha256(source).hexdigest() != session.get("worker_sha256"):
-            raise BootstrapRefusal("session worker differs from the installation receipt")
         runtime = _open_probe_directory("session-runtime", uid, parent=fd)
         try:
             for directory in ("dependencies", "tui"):
@@ -706,9 +715,15 @@ def _launch_disposable_session(code, context, operation, prompt):
             root_fd = _open_probe_directory(root, uid, tuple(ids["runtime_root"]))
             try:
                 _refuse_pending_recovery(fd, uid)
-                namespace = {"__name__": "_elnox_session", "__file__": str(code / "elnox_session.py")}
-                exec(compile(source, namespace["__file__"], "exec"), namespace)
-                return namespace["run"](code, worker_root, root_fd, port, model, soul, operation, prompt, str(profile))
+                _load_session_module(code, fd, uid, session, "elnox_gateway", "gateway_sha256")
+                worker = _load_session_module(code, fd, uid, session, "elnox_session", "worker_sha256")
+                if child is not None:
+                    home_fd, listener_fd, lifetime_fd, generation = child
+                    return worker.run_gateway_child(code, worker_root, Path(context["runtime_root"]),
+                                                    int(home_fd), int(listener_fd), int(lifetime_fd), generation,
+                                                    port, model, soul)
+                return worker.run(code, worker_root, root_fd, operation, prompt, str(profile),
+                                  surface=surface, profile_name=context["profile"])
             finally:
                 os.close(root_fd)
         finally:
@@ -749,7 +764,8 @@ def _product_command(code: Path, surface: str, argv: list[str]) -> int:
     elif prompt is not None:
         parser.error("--prompt requires chat")
     if operation in {"tui", "chat", "session"}:
-        return _launch_disposable_session(code, context, "acp" if operation == "session" else operation, prompt)
+        return _launch_disposable_session(code, context, "acp" if operation == "session" else operation, prompt,
+                                          surface=surface)
     if operation == "version":
         print(f"{prog} development build (Hermes Agent v0.23.6 baseline)")
     elif operation == "status":
@@ -769,6 +785,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--launch-probe", action="store_true")
     mode.add_argument("--product-command", action="store_true")
+    mode.add_argument("--owned-gateway", nargs=4, help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -783,6 +800,12 @@ def main() -> int:
         code = entry.parent if sys.platform == "win32" else entry.resolve(strict=True).parent
         if args.product_command:
             return _product_command(code, args.surface, tail)
+        if args.owned_gateway:
+            if sys.platform != "linux" or args.surface not in {"cli", "acp"} or args.profile is None:
+                raise BootstrapRefusal("owned gateway requires an admitted Linux fixture profile")
+            context = _admit(code, args.surface, args.profile)
+            return _launch_disposable_session(code, context, "child", None, surface=args.surface,
+                                              child=args.owned_gateway)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)

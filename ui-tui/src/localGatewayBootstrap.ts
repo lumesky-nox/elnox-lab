@@ -15,17 +15,23 @@ let ownedGrantConsumed = false
 
 const OWNED_GRANT_MAX_BYTES = 4096
 
+function validOwnedProtocols(protocols: unknown): boolean {
+  if (!Array.isArray(protocols) || protocols.length !== 2 || protocols[0] !== 'hermes-gateway-v1') { return false }
+
+  const ticket = protocols[1]
+
+  return typeof ticket === 'string' && /^hermes-gateway-ticket\.[A-Za-z0-9_-]{43}$/.exec(ticket)?.[0] === ticket
+}
+
 function validOwnedGrant(value: unknown): value is GatewayConnection {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) { return false }
 
   const { url, protocols, profile_id, instance_id } = value as Partial<GatewayConnection>
   const origin = typeof url === 'string' ? /^ws:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/api\/ws$/.exec(url) : null
-  const ticket = Array.isArray(protocols) && typeof protocols[1] === 'string' ? protocols[1] : ''
 
   return Object.keys(value).length === 4 &&
     origin !== null && origin[0] === url && Number(origin[1]) <= 65535 &&
-    Array.isArray(protocols) && protocols.length === 2 && protocols[0] === 'hermes-gateway-v1' &&
-    /^hermes-gateway-ticket\.[A-Za-z0-9_-]{43}$/.exec(ticket)?.[0] === ticket &&
+    validOwnedProtocols(protocols) &&
     typeof profile_id === 'string' && profile_id.startsWith('/') && !profile_id.includes('\0') &&
     profile_id !== '/' && resolve(profile_id) === profile_id &&
     typeof instance_id === 'string' && instance_id.length === 32 && /^[a-f0-9]{32}$/.test(instance_id)
