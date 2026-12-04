@@ -14,7 +14,6 @@ Use the elnox-development branch. On a fresh clone run `git fetch origin` and `g
 - Verified — the build-bound Desktop startup probe now checks live `/api/status` with fresh native authority and the existing health/profile reads. See [TEST_RESULTS.md](TEST_RESULTS.md#owned-desktop-startup-status).
 - Verified — two real controlled Electron launches in the offline namespace-capable Debian guest used the same enrolled Fenko partition and sandboxed renderer. Focused Linux admission and app-shim results are separate. [Evidence](TEST_RESULTS.md#native-window-and-gateway-verification)
 - Verified in one real native launch — the controlled window used the enrolled state lease, verified singleton and parent-bound control socket to start the owned broker. Same-installation repeat and crash acceptance remain open. The [test ledger](TEST_RESULTS.md#native-window-and-gateway-verification) records each guest and host result.
-- Blocked — pushing the latest evidence commits requires refreshed GitHub write access. Preserve the local development branch and compare it with the remote before resuming. [Handoff](NEXT_SESSION.md)
 - Pending — read-only early configuration from the admitted profile before considering inherited main. Full production startup, runtime enrollment, native packages and distribution have separate gates. [Handoff](NEXT_SESSION.md)
 - Blocked — Windows and macOS packaged launch until native platform verification. Production mutation and release work still require the contract and owner-dependent prerequisites in BLOCKERS.md and OWNER_ACTIONS.md.
 

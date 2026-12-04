@@ -64,7 +64,3 @@ The inherited main applies user data and obtains a singleton at module initializ
 ## Native desktop repeat acceptance
 
 The offline Linux guest passed one combined sandboxed Electron and Fenko gateway launch. Further attempts missed the gateway rendezvous deadline during the CLI seed, or refused the second Electron launch before a second success could be recorded. Repeat the integrated fixture on a faster isolated Linux host with working user namespaces. [Evidence](TEST_RESULTS.md#native-window-and-gateway-verification)
-
-## Git push credential
-
-GitHub rejected the workspace's Git credential after the push of `c1f87a0db6de89cec45cb1e86b2189475298bedd`. The subsequent evidence is committed on the local `elnox-development` branch. Refresh write access, compare the branch heads and push the local commits to that branch. Keep the requested commit identity.
