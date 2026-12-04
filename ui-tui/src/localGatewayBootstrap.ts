@@ -1,13 +1,75 @@
-/** Local gateway bootstrap for the Ink TUI: run ui-tui's `gateway_bootstrap.py` on the install's
-interpreter and parse its grant (or its named terminal failure). Kept out of the transport class;
-Ink's `GatewayClient` passes it as the shared client's `connect`. */
+/** The Ink client's canonical gateway bootstrap. A checked elnox launch supplies its grant by
+descriptor. Ordinary source launches use the existing `gateway_bootstrap.py` helper. */
 import { execFile } from 'node:child_process'
+import { closeSync, fstatSync, readSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { GatewayConnection } from '@hermes/shared/gateway-client'
 
 import { pythonHelperPath } from './lib/pythonHelpers.js'
+
+const ownedGrantFd = process.env.ELNOX_TUI_GRANT_FD
+export const ownedGatewayLaunch = ownedGrantFd !== undefined
+let ownedGrantConsumed = false
+
+const OWNED_GRANT_MAX_BYTES = 4096
+
+function validOwnedGrant(value: unknown): value is GatewayConnection {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) { return false }
+
+  const { url, protocols, profile_id, instance_id } = value as Partial<GatewayConnection>
+  const origin = typeof url === 'string' ? /^ws:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/api\/ws$/.exec(url) : null
+  const ticket = Array.isArray(protocols) && typeof protocols[1] === 'string' ? protocols[1] : ''
+
+  return Object.keys(value).length === 4 &&
+    origin !== null && origin[0] === url && Number(origin[1]) <= 65535 &&
+    Array.isArray(protocols) && protocols.length === 2 && protocols[0] === 'hermes-gateway-v1' &&
+    /^hermes-gateway-ticket\.[A-Za-z0-9_-]{43}$/.exec(ticket)?.[0] === ticket &&
+    typeof profile_id === 'string' && profile_id.startsWith('/') && !profile_id.includes('\0') &&
+    profile_id !== '/' && resolve(profile_id) === profile_id &&
+    typeof instance_id === 'string' && instance_id.length === 32 && /^[a-f0-9]{32}$/.test(instance_id)
+}
+
+function takeOwnedGrant(start: boolean, recover: boolean): GatewayConnection {
+  if (ownedGrantConsumed) {
+    throw new Error('gateway unavailable: the elnox launch grant cannot be reused. Start a new elnox session.')
+  }
+
+  ownedGrantConsumed = true
+  delete process.env.ELNOX_TUI_GRANT_FD
+
+  const fd = Number(ownedGrantFd)
+
+  if (process.platform !== 'linux' || !Number.isSafeInteger(fd) || fd < 3 || String(fd) !== ownedGrantFd) {
+    throw new Error('gateway unavailable: invalid elnox launch grant descriptor.')
+  }
+
+  try {
+    try {
+      if (!start || recover) { throw new Error('grant only valid for the initial attach') }
+
+      const info = fstatSync(fd)
+
+      if (!info.isFile() || info.nlink !== 0 || info.uid !== process.getuid?.() ||
+          info.size < 1 || info.size > OWNED_GRANT_MAX_BYTES) {
+        throw new Error('invalid grant file')
+      }
+
+      const bytes = Buffer.alloc(info.size + 1)
+      const length = readSync(fd, bytes, 0, bytes.length, 0)
+      const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)))
+
+      if (length !== info.size || !validOwnedGrant(value)) { throw new Error('invalid grant data') }
+
+      return value
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    throw new Error('gateway unavailable: invalid elnox launch grant. Start a new elnox session.')
+  }
+}
 
 const resolvePython = () => {
   // Trust HERMES_PYTHON only. The launcher guarantees it: hermes_cli/main.py
@@ -40,6 +102,8 @@ const BOOTSTRAP_ENSURE_DEADLINE_MS = 60_000
 const BOOTSTRAP_HELPER_GRACE_MS = 15_000
 
 export const bootstrapLocalGateway = async (start: boolean, recover = false): Promise<GatewayConnection> => {
+  if (ownedGatewayLaunch) { return takeOwnedGrant(start, recover) }
+
   const root = process.env.HERMES_PYTHON_SRC_ROOT ?? resolve(import.meta.dirname, '../../')
 
   const { stdout } = await promisify(execFile)(resolvePython(),

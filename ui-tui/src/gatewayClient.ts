@@ -6,12 +6,13 @@ import { WebSocket as UndiciWebSocket } from 'undici'
 import { t } from './i18n/runtime.js'
 import { launchToolProgress } from './launchOptions.js'
 import { recordParentLifecycle } from './lib/parentLog.js'
-import { bootstrapLocalGateway, isTerminalBootstrapFailure } from './localGatewayBootstrap.js'
+import { bootstrapLocalGateway, isTerminalBootstrapFailure, ownedGatewayLaunch } from './localGatewayBootstrap.js'
 
 const STARTUP_TIMEOUT_MS = Math.max(5000, parseInt(process.env.HERMES_TUI_STARTUP_TIMEOUT_MS ?? '15000', 10) || 15000)
 const REQUEST_TIMEOUT_MS = Math.max(30000, parseInt(process.env.HERMES_TUI_RPC_TIMEOUT_MS ?? '120000', 10) || 120000)
 
-const envUrl = (name: 'HERMES_TUI_GATEWAY_URL' | 'HERMES_TUI_SIDECAR_URL') => () => process.env[name]?.trim() || null
+const envUrl = (name: 'HERMES_TUI_GATEWAY_URL' | 'HERMES_TUI_SIDECAR_URL') => () =>
+  ownedGatewayLaunch ? null : process.env[name]?.trim() || null
 
 export class GatewayClient extends SharedGatewayClient {
   constructor(bootstrap: ConnectGateway = bootstrapLocalGateway) {
