@@ -113,3 +113,8 @@ Resumed from `049038788e2204dc439a5a775536b6e6f225fc61`. Traced the inherited pr
 Resumed from `859398926c7396b2bb2951ddc68a8ca7b399574e`. Staged the explicit source installer transaction for private Desktop state and added the pre-ready inode lease, state inspection and controlled sandboxed window route. Verified installer/recovery and the Electron admission shim. The host refused the native sandbox capability check. The next independent work is a tested gateway lifetime preparation layer. See [evidence](TEST_RESULTS.md#native-desktop-state-and-pre-ready-initialization).
 
 Pushed the native state slice at `7489486cc0c6392504797c3ab70b0b44481a6f30`. Added and tested the private-pipe lifetime broker with the real installed mock gateway. A clean close and abrupt parent death both reaped the runtime without losing retained history. The next task is verifying native singleton and partition effects in the offline guest before wiring in the broker.
+
+
+## 2026-12-04 — native window and gateway handoff
+
+Recovered the pushed development checkpoint at `443ab760e1`. Booted the existing offline Debian fixture and confirmed two sandboxed Electron launches sharing one enrolled Fenko partition, with the synthetic Hermes checksum unchanged. Connected the controlled window to the existing broker using the verified state lease, singleton owner, checked interpreter/source and private parent socket. Focused host ownership and bundle checks passed. See [TEST_RESULTS.md](TEST_RESULTS.md#native-window-and-gateway-verification) for scoped native and host evidence and [NEXT_SESSION.md](NEXT_SESSION.md) for the inherited entry boundary.

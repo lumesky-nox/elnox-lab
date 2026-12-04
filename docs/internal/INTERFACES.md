@@ -53,8 +53,8 @@ The source-owned CLI and ACP launchers accept literal `"null"` for the specialis
 
 ## Native Desktop initialization contract
 
-The source installer exposes the explicit `--enroll-desktop-state` action. The build-bound native probe is opt-in with `--elnox-native-window-probe`; its intended success output names the admitted profile, user data and partition path, installation ID and sandbox result. The private Python `--lease-desktop-state FD` option acquires an inode lease without modifying state or importing the engine. The internal broker takes an inherited state descriptor and a private input pipe, emits the existing verified backend snapshot, and accepts one `status
-` frame at a time. Closing the pipe owns shutdown. No renderer, inherited preload, IPC or Alt 2 chat contract changes in this slice.
+The source installer exposes the explicit `--enroll-desktop-state` action. The build-bound native probe is opt-in with `--elnox-native-window-probe`; its success output names the admitted profile, user data and partition path, installation ID and sandbox result. The private Python `--lease-desktop-state FD` option acquires an inode lease without modifying state or importing the engine. The internal broker takes an inherited state descriptor and a private input pipe, emits the existing verified backend snapshot, and accepts one `status
+` frame at a time. The native integration uses the private `--elnox-native-window-backend-probe` flag and an unnamed socket controlled by Electron main. Its diagnostic output adds `backend_instance_id` after checking readiness before and after renderer initialization. Normal quit closes the control connection and awaits the owned broker. Renderer, preload, IPC and Alt 2 chat contracts stay unchanged.
 
 ## Desktop pre-main status snapshot
 

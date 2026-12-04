@@ -90,7 +90,7 @@ The installed mock runtime retains one verified SQLite profile without retaining
 
 ## Linux Electron state enrollment
 
-The explicit source installer publishes an installation/principal/inode-bound state directory and enrolls it in the existing receipt inventory. The opt-in native initializer uses the receipt and a kernel lease before Electron touches that directory or asks for a singleton. It refuses unverified Chromium artifacts instead of guessing PID ownership. Installation-specific persistent partitions live under the verified sessionData root. This scope excludes inherited OAuth and updater hooks and native recovery writes. See [native verification scope](BOOTSTRAP_OWNERSHIP.md#enrolled-native-window-checkpoint).
+The explicit source installer publishes an installation/principal/inode-bound state directory and enrolls it in the existing receipt inventory. The opt-in native initializer uses the receipt and a kernel lease before Electron touches that directory or asks for a singleton. It refuses unverified Chromium artifacts instead of guessing PID ownership. Installation-specific persistent partitions live under the verified sessionData root. The native gateway handoff reuses the state descriptor and proves the local Chromium singleton and direct parent before starting the existing broker. A previous crash's singleton metadata stays quarantined. Inherited OAuth, updater hooks and recovery writes remain gated. [Native verification scope](BOOTSTRAP_OWNERSHIP.md#native-window-and-gateway-handoff)
 
 ## Owned Linux roster migration
 

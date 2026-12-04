@@ -619,7 +619,37 @@ def _check_desktop_contents(parent, uid, device):
                 raise BootstrapRefusal("desktop state contains a linked or non-regular entry")
 
 
-def _lease_desktop_state(context, fd):
+def _check_window_singleton(fd, uid):
+    import socket
+
+    parent = os.getppid()
+    for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+        info = _entry_stat(fd, name)
+        if info is None or not stat.S_ISLNK(info.st_mode) or info.st_uid != uid or info.st_nlink != 1:
+            raise BootstrapRefusal("Electron did not publish the expected owned singleton entries")
+    if (parent <= 1 or os.readlink("SingletonLock", dir_fd=fd) != f"{socket.gethostname()}-{parent}"
+            or os.getppid() != parent):
+        raise BootstrapRefusal("Electron singleton does not name the broker's live parent")
+
+
+def _check_window_channel():
+    import socket
+    import struct
+
+    parent = os.getppid()
+    if not stat.S_ISSOCK(os.fstat(0).st_mode):
+        raise BootstrapRefusal("the native window requires a private supervisor socket")
+    with socket.socket(fileno=os.dup(0)) as channel:
+        if (channel.family != socket.AF_UNIX or channel.type != socket.SOCK_STREAM
+                or channel.getsockname() or channel.getpeername()):
+            raise BootstrapRefusal("the native window requires an unnamed supervisor socket pair")
+        peer = struct.Struct("3i")
+        pid, uid, _ = peer.unpack(channel.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, peer.size))
+    if parent <= 1 or pid != parent or uid != os.getuid() or os.getppid() != parent:
+        raise BootstrapRefusal("the native supervisor socket does not belong to the broker's live parent")
+
+
+def _lease_desktop_state(context, fd, *, from_window=False):
     import fcntl
 
     uid = os.getuid()
@@ -629,13 +659,28 @@ def _lease_desktop_state(context, fd):
     if (context.get("home_agent") != HOME_AGENT or expected is None or _file_id(info) != expected
             or not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077):
         raise BootstrapRefusal("native desktop state must be enrolled and private to the admitted installation")
+    live = _open_probe_directory(state, uid, expected)
+    try:
+        if from_window:
+            # A separate open must conflict first. The inherited description
+            # must then own that same lock, rather than take an idle one.
+            try:
+                fcntl.flock(live, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                raise BootstrapRefusal("the native window did not retain its desktop state lease")
+    finally:
+        os.close(live)
     # The parent passes its open file description. Its descriptor keeps this
     # kernel lease even after the admission subprocess exits.
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError as exc:
         raise BootstrapRefusal("the enrolled desktop state is already leased") from exc
-    os.close(_open_probe_directory(state, uid, expected))
+    if from_window:
+        _check_window_singleton(fd, uid)
+        return
     if any(_entry_stat(fd, name) is not None for name in ("SingletonLock", "SingletonCookie", "SingletonSocket")):
         raise BootstrapRefusal("unverified Electron singleton state requires separate review")
     _check_desktop_contents(fd, uid, info.st_dev)
@@ -1066,6 +1111,7 @@ def main() -> int:
     mode.add_argument("--probe-session-backend", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--lease-desktop-state", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-desktop-backend", type=int, help=argparse.SUPPRESS)
+    mode.add_argument("--hold-desktop-window-backend", type=int, help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -1092,13 +1138,17 @@ def main() -> int:
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,
                                               child=args.owned_gateway)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
-        state_fd = args.lease_desktop_state if args.hold_desktop_backend is None else args.hold_desktop_backend
+        broker_fd = (args.hold_desktop_window_backend if args.hold_desktop_window_backend is not None
+                     else args.hold_desktop_backend)
+        state_fd = args.lease_desktop_state if broker_fd is None else broker_fd
         if state_fd is not None:
             if sys.platform != "linux" or args.surface != "desktop" or state_fd < 4:
                 raise BootstrapRefusal("desktop state leases require an admitted Linux desktop descriptor")
-            _lease_desktop_state(result, state_fd)
-            if args.hold_desktop_backend is not None:
-                if not stat.S_ISFIFO(os.fstat(0).st_mode):
+            _lease_desktop_state(result, state_fd, from_window=args.hold_desktop_window_backend is not None)
+            if broker_fd is not None:
+                if args.hold_desktop_window_backend is not None:
+                    _check_window_channel()
+                elif not stat.S_ISFIFO(os.fstat(0).st_mode):
                     raise BootstrapRefusal("the owned desktop backend requires a private supervisor pipe")
                 return _launch_disposable_session(code, result, "desktop-broker", None, surface="desktop")
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:

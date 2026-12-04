@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 
@@ -44,12 +45,12 @@ def _enroll(installed):
     )
 
 
-def _lease(installed, fd):
+def _lease(installed, fd, operation="--lease-desktop-state", control=None):
     prefix, peer = installed
     return subprocess.run(
         [sys.executable, "-I", "-S", "-B", prefix / "code/elnox_bootstrap.py", "desktop",
-         "--lease-desktop-state", str(fd)],
-        cwd=peer, env={}, pass_fds=(fd,), text=True, capture_output=True, check=False, timeout=20,
+         operation, str(fd)],
+        cwd=peer, env={}, pass_fds=(fd,), stdin=control, text=True, capture_output=True, check=False, timeout=20,
     )
 
 
@@ -172,6 +173,42 @@ def test_desktop_lease_stays_with_parent_descriptor_until_close(installed):
         assert result.returncode == 0, result.stderr
     finally:
         os.close(reopened)
+
+
+def test_window_broker_requires_inherited_lease_and_live_parent_singleton(installed):
+    prefix, _ = installed
+    assert _enroll(installed).returncode == 0
+    state = prefix / "desktop-state"
+    operation = "--hold-desktop-window-backend"
+    desktop = os.open(state, os.O_RDONLY | os.O_DIRECTORY)
+    other = os.open(state, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        result = _lease(installed, desktop, operation)
+        assert result.returncode == 1 and "did not retain" in result.stderr
+        assert _lease(installed, desktop).returncode == 0
+        result = _lease(installed, other, operation)
+        assert result.returncode == 1 and "already leased" in result.stderr
+        result = _lease(installed, desktop, operation)
+        assert result.returncode == 1 and "expected owned singleton" in result.stderr
+        lock = state / "SingletonLock"
+        wrong_parent = f"{socket.gethostname()}-{os.getpid() + 1}"
+        lock.symlink_to(wrong_parent)
+        (state / "SingletonCookie").symlink_to("preserve-cookie")
+        (state / "SingletonSocket").symlink_to("preserve-socket")
+        result = _lease(installed, desktop, operation)
+        assert result.returncode == 1 and "live parent" in result.stderr
+        assert os.readlink(lock) == wrong_parent
+        lock.unlink()
+        lock.symlink_to(f"{socket.gethostname()}-{os.getpid()}")
+        result = _lease(installed, desktop, operation, subprocess.DEVNULL)
+        assert result.returncode == 1 and "private supervisor socket" in result.stderr
+        supervisor, child = socket.socketpair()
+        with supervisor, child:
+            result = _lease(installed, desktop, operation, child)
+            assert result.returncode == 1 and "no enrolled disposable session runtime" in result.stderr
+    finally:
+        os.close(other)
+        os.close(desktop)
 
 
 @pytest.mark.parametrize("case", ("foreign-fd", "replaced-root", "symlink", "hardlink", "singleton", "world-readable"))

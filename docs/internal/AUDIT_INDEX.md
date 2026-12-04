@@ -45,7 +45,7 @@ The first standalone implementation is `product_ownership.py`. BOOTSTRAP_OWNERSH
 
 ## Native Desktop state and singleton coverage
 
-Reviewed `scripts/install_elnox.py:_enroll_desktop_state`, `elnox_bootstrap.py:_lease_desktop_state`, the checked Electron subprocess handoff and `elnox-native-window.ts`. Tests cover ownership before writes, published-state recovery, concurrent descriptor locks, state alias refusals and the app shim through window construction. The installed lifetime broker test covers repeated same-instance reads, pipe EOF, abrupt parent death, clean shutdown and retained history. Native singleton and sandbox behavior and the real window-to-broker handoff require the offline guest. [Test evidence](TEST_RESULTS.md#native-desktop-state-and-pre-ready-initialization)
+Reviewed `scripts/install_elnox.py:_enroll_desktop_state`, `elnox_bootstrap.py:_lease_desktop_state`, the checked Electron subprocess handoff and `elnox-native-window.ts`. Tests cover ownership before writes, published-state recovery, concurrent descriptor locks, state alias refusals and the app shim through window construction. The installed lifetime broker test covers repeated same-instance reads, pipe EOF, abrupt parent death, clean shutdown and retained history. The window handoff adds review of the checked interpreter/source descriptors, native singleton metadata, socket peer credentials and generation pinning in `elnox-window-backend.ts`. Inherited main writers and renderer routing remain separate coverage. [Test evidence](TEST_RESULTS.md#native-window-and-gateway-verification)
 
 ## Owned Desktop startup status
 

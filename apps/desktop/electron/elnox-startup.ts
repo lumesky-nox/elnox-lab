@@ -1,8 +1,9 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { type Writable } from 'node:stream'
 
 export interface ElnoxDesktopBuild {
   prefix: string
@@ -13,7 +14,7 @@ export interface ElnoxDesktopBuild {
   bootstrapDigest: string
 }
 
-interface DesktopContext {
+export interface DesktopContext {
   identity: { product: string; installation_id: string; principal: string }
   code_root: string
   data_root: string
@@ -82,10 +83,7 @@ function validateContext(context: DesktopContext, build: ElnoxDesktopBuild, uid:
   }
 }
 
-function admitDesktop(
-  build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer,
-  { profile, stateFd }: { profile?: string; stateFd?: number } = {}
-): string {
+function openCheckedPython(build: ElnoxDesktopBuild): number {
   const python = openSync(build.python, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
 
   try {
@@ -95,6 +93,20 @@ function admitDesktop(
       throw new Error('Python interpreter differs from the desktop build')
     }
 
+    return python
+  } catch (error) {
+    closeSync(python)
+    throw error
+  }
+}
+
+function admitDesktop(
+  build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer,
+  { profile, stateFd }: { profile?: string; stateFd?: number } = {}
+): string {
+  const python = openCheckedPython(build)
+
+  try {
     const args = profile ? ['--probe-session-backend', '--profile', profile] : []
 
     if (stateFd !== undefined) { args.push('--lease-desktop-state', '4') }
@@ -119,7 +131,7 @@ function admitDesktop(
   }
 }
 
-function checkedBackend(raw: string, context: DesktopContext): unknown {
+export function checkedBackend(raw: string, context: DesktopContext) {
   const backend = JSON.parse(raw)
   const { health, active_profile: active, status } = backend ?? {}
   const { profile } = context
@@ -133,7 +145,7 @@ function checkedBackend(raw: string, context: DesktopContext): unknown {
     throw new Error('owned backend does not match the admitted desktop profile')
   }
 
-  return backend
+  return { backend, instance: active.instance_id as string }
 }
 
 function checkedDesktop(build: ElnoxDesktopBuild, stateFd?: number) {
@@ -187,7 +199,30 @@ export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
 
     // Keep this descriptor open until the native process exits. Electron may
     // still be closing its stores after its JS quit listeners have returned.
-    return { context: admitted.context, checkState }
+    const spawnBroker = () => {
+      checkState()
+      const python = openCheckedPython(build)
+
+      try {
+        // stdin is the lifetime channel. Only fd 5 carries the pinned code.
+        const command = bootstrapCommand.replace('sys.stdin.buffer.read()', 'open(5, "rb", closefd=True).read()')
+
+        const child = spawn('/proc/self/fd/3', [
+          '-I', '-S', '-B', '-c', command, admitted.bootstrap,
+          '--hold-desktop-window-backend', '4', '--profile', admitted.context.profile
+        ], {
+          cwd: admitted.code, env: {}, stdio: ['pipe', 'pipe', 'pipe', python, fd, 'pipe']
+        })
+
+        const streams: readonly unknown[] = child.stdio
+
+        return { child, sourcePipe: streams[5] as Writable, source: admitted.source }
+      } finally {
+        closeSync(python)
+      }
+    }
+
+    return { context: admitted.context, checkState, spawnBroker }
   } catch (error) {
     closeSync(fd)
     throw error
@@ -199,7 +234,7 @@ export function probeElnoxDesktop(build: ElnoxDesktopBuild, probeBackend = false
     const { admitted, context, checkReceipt, code, bootstrap, source } = checkedDesktop(build)
 
     if (probeBackend) {
-      const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, { profile: context.profile }), context)
+      const { backend } = checkedBackend(admitDesktop(build, code, bootstrap, source, { profile: context.profile }), context)
 
       checkReceipt()
       writeSync(1, `${JSON.stringify({ ...context, backend })}\n`)
