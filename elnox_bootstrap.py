@@ -791,6 +791,13 @@ def _agent_command(code, argv):
         os.close(fd)
 
 
+def _session_store_api(code, surface):
+    return SimpleNamespace(lease_profile=lambda checked: _leased_profile(code, checked, surface),
+                           admit=lambda profile: _admit(code, surface, profile), refusal=BootstrapRefusal,
+                           read_record=_read_record, unique_record=_unique_record, entry_stat=_entry_stat,
+                           file_id=_file_id, rename_exclusive=_rename_exclusive)
+
+
 def _status_session_store(code, context):
     uid = os.getuid()
     fd = _open_probe_directory(code, uid, dict(context["directory_ids"])["code_root"])
@@ -799,17 +806,23 @@ def _status_session_store(code, context):
         record, _ = _parse_installation(_read_record(fd, RECEIPT, uid, MAX_RECEIPT_BYTES),
                                         code, f"uid:{uid}", _file_id(os.fstat(fd)))
         worker = _load_session_module(code, fd, uid, record, "elnox_session_store", "session_store_sha256")
-        api = SimpleNamespace(lease_profile=lambda checked: _leased_profile(code, checked, "cli"),
-                              admit=lambda profile: _admit(code, "cli", profile), refusal=BootstrapRefusal,
-                              read_record=_read_record, unique_record=_unique_record, entry_stat=_entry_stat,
-                              file_id=_file_id, rename_exclusive=_rename_exclusive)
-        print(json.dumps(worker.inspect_store(context, api)))
+        print(json.dumps(worker.inspect_store(context, _session_store_api(code, "cli"))))
         return 0
     finally:
         os.close(fd)
 
 
-def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None):
+def _retained_options(code, fd, profile_fd, uid, record, context, surface):
+    store = _load_session_module(code, fd, uid, record, "elnox_session_store", "session_store_sha256")
+    storage = store.open_store(context, _session_store_api(code, surface), create=True)
+    try:
+        config = _read_record(profile_fd, "config.yaml", uid, MAX_RESOLVER_BYTES)
+    except FileNotFoundError:
+        config = None
+    return storage, config
+
+
+def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None, resume=None):
     uid = os.getuid()
     ids = dict(context["directory_ids"])
     fd = _open_probe_directory(code, uid, tuple(ids["code_root"]))
@@ -822,6 +835,11 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
         session = record.get("disposable_session")
         if not isinstance(session, dict) or "runtime_root" not in ids:
             raise BootstrapRefusal("this installation has no enrolled disposable session runtime")
+        retained = session.get("retained") is True
+        if retained and "source_install_version" not in record:
+            raise BootstrapRefusal("retained sessions require a checked source installation")
+        if not retained and (resume is not None or operation == "sessions"):
+            raise BootstrapRefusal("this installation has no enrolled retained session runtime")
         runtime = _open_probe_directory("session-runtime", uid, parent=fd)
         try:
             for directory in ("dependencies", "tui"):
@@ -857,11 +875,14 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
                     installation = _text(record, "installation_id")
                     if child is not None:
                         home_fd, listener_fd, lifetime_fd, generation = child
+                        storage, config = (_retained_options(code, fd, profile_fd, uid, record, context, surface)
+                                           if retained else (None, None))
                         return worker.run_gateway_child(code, worker_root, root_fd,
                                                         int(home_fd), int(listener_fd), int(lifetime_fd), generation,
-                                                        port, model, soul, installation)
+                                                        port, model, soul, installation, storage, config)
                     return worker.run(code, worker_root, root_fd, operation, prompt, str(context["profile_home"]),
-                                      surface=surface, profile_name=context["profile"], installation=installation)
+                                      surface=surface, profile_name=context["profile"], installation=installation,
+                                      retained=retained, resume=resume)
                 finally:
                     os.close(root_fd)
         finally:
@@ -888,25 +909,29 @@ def _product_command(code: Path, surface: str, argv: list[str]) -> int:
     commands.add_argument("-V", "--version", dest="command", action="store_const", const="version",
                           help="Show the development build's upstream baseline")
     common = ("help", "version", "status")
-    operations = (*common, "sessions-status", "tui", "chat") if surface == "cli" else (*common, "session")
+    operations = (*common, "sessions-status", "sessions", "tui", "chat") if surface == "cli" else (*common, "session")
     commands.add_argument("operation", nargs="?", choices=operations,
                           help="Select an admitted launcher operation")
     if surface == "cli":
         parser.add_argument("--prompt", help="Text to send with the disposable chat command")
+        parser.add_argument("--resume", help="Resume a retained session ID in chat or the TUI")
     args = parser.parse_args(argv)
     if sys.platform != "linux":
         raise BootstrapRefusal("packaged commands require verified native platform tests")
     context = _admit(code, surface, args.profile)
     operation = args.command or args.operation or "help"
     prompt = getattr(args, "prompt", None)
+    resume = getattr(args, "resume", None)
+    if resume is not None and (operation not in {"tui", "chat"} or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", resume)):
+        parser.error("--resume requires chat or tui and a session ID")
     if operation == "chat":
         if not prompt or not prompt.strip() or len(prompt) > 32768:
             parser.error("chat requires --prompt with 1 to 32768 characters")
     elif prompt is not None:
         parser.error("--prompt requires chat")
-    if operation in {"tui", "chat", "session"}:
+    if operation in {"tui", "chat", "session", "sessions"}:
         return _launch_disposable_session(code, context, "acp" if operation == "session" else operation, prompt,
-                                          surface=surface)
+                                          surface=surface, resume=resume)
     if operation == "sessions-status":
         return _status_session_store(code, context)
     if operation == "version":

@@ -143,14 +143,32 @@ def provision_commands(parent: Path, *, default_agents: bool = False) -> Path:
     return bundle
 
 
-def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_port: int, model: str) -> Path:
+def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_port: int, model: str,
+                      retained: bool = False) -> Path:
     """Stage an opted-in Linux session fixture from the committed engine and pinned local inputs."""
-    bundle = provision_commands(parent)
     source = Path(__file__).resolve().parents[3]
+    if retained:
+        peer = parent / "hermes-peer"
+        peer.mkdir(mode=0o700)
+        bundle = parent / "installed"
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(source / "scripts/install_elnox.py"),
+                                 "--prefix", str(bundle), "--foreign-root", str(peer)],
+                                cwd=source, env={"HOME": str(peer), "HERMES_HOME": str(peer)},
+                                capture_output=True, text=True, timeout=30, check=False)
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+    else:
+        bundle = provision_commands(parent)
     code = bundle / "code"
     export = runpy.run_path(str(Path(__file__).with_name("runtime_verification.py")))["_export_source"]
-    export(source, code)
-    shutil.copyfile(source / "elnox_bootstrap.py", code / "elnox_bootstrap.py")
+    with TemporaryDirectory(dir=parent) as staged:
+        export(source, staged)
+        for entry in Path(staged).iterdir():
+            if not (code / entry.name).exists():
+                entry.rename(code / entry.name)
+    # Exercise the working implementations while preserving installation receipts.
+    for name in ("persistence_assembly.py", "gateway/run_runtime.py"):
+        shutil.copyfile(source / name, code / name)
     worker = code / "elnox_session.py"
     shutil.copyfile(source / worker.name, worker)
     gateway = code / "elnox_gateway.py"
@@ -170,15 +188,16 @@ def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_
     shutil.copyfile(source / "ui-tui/dist/entry.js", entry)
 
     scratch = bundle / "runtime"
-    scratch.mkdir(mode=0o700)
+    if not retained:
+        scratch.mkdir(mode=0o700)
     receipt = code / ".elnox-install.json"
     record = json.loads(receipt.read_text(encoding="utf-8"))
     record["agent_management_sha256"] = hashlib.sha256(agents.read_bytes()).hexdigest()
-    record["disposable_session"] = {"provider_port": provider_port, "model": model}
+    record["disposable_session"] = {"provider_port": provider_port, "model": model, "retained": retained}
     for name, path in (("worker", worker), ("gateway", gateway), ("node", executable), ("tui", entry)):
         with path.open("rb") as stream:
             record["disposable_session"][f"{name}_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
-    for path in (scratch, bundle / ".elnox" / "profiles" / "worker"):
+    for path in (() if retained else (scratch, bundle / ".elnox" / "profiles" / "worker")):
         info = path.stat()
         record["directories"][str(path)] = [info.st_dev, info.st_ino]
     receipt.write_text(json.dumps(record), encoding="utf-8")

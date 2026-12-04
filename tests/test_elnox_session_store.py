@@ -64,7 +64,8 @@ def installation(tmp_path, monkeypatch):
     peer.mkdir(mode=0o700)
     package = Installation(tmp_path / "installed", peer)
     result = subprocess.run([str(SOURCE / "scripts" / "install-elnox"), "--prefix", str(package.prefix),
-                             "--foreign-root", str(peer)], cwd=SOURCE, check=False, capture_output=True,
+                             "--foreign-root", str(peer)], cwd=SOURCE, env={**os.environ, "HOME": str(peer)},
+                            check=False, capture_output=True,
                             text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     monkeypatch.setenv("HERMES_HOME", str(package.data))

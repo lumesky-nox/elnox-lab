@@ -1,0 +1,221 @@
+"""Run retained sessions through the installed Linux launcher and canonical gateway."""
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sysconfig
+from threading import Event
+
+import pytest
+
+from tests.acp_adapter.test_gateway_sessions import ACPPeer
+from tests.fakes.fake_llm_provider import FakeLLMServer, Text
+from tests.gateway.test_normal_runtime_boot import control
+from tests.test_elnox_linux_session import _hermes_turn, _live_hermes, _terminal, _user_text
+from tests.waiting import async_wait_until, wait_until
+
+
+pytestmark = pytest.mark.platforms("linux")
+_SOURCE = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def installed(tmp_path):
+    node = shutil.which("node")
+    if not node or not (_SOURCE / "ui-tui/dist/entry.js").is_file():
+        if os.environ.get("HERMES_E2E_REQUIRE_TUI") == "1":
+            pytest.fail("retained runtime tests require Node and a built TUI")
+        pytest.skip("retained runtime tests require Node and a built TUI")
+    provision = runpy.run_path(str(_SOURCE / "docs/internal/fixtures/packaged_bootstrap.py"))["provision_session"]
+    def respond(request):
+        users = [row["content"] for row in request["body"]["messages"] if row["role"] == "user"]
+        if _user_text(users[-1]) == "Cancel this retained turn":
+            return Text("Interrupted response " * 30, chunk_chars=1, delay_per_chunk=0.15)
+        return Text("Retained fixture answer.")
+
+    with FakeLLMServer(script=respond, aux=respond, api_key="elnox-disposable") as provider:
+        prefix = provision(tmp_path, node=Path(node).resolve(), dependencies=Path(sysconfig.get_path("purelib")),
+                           provider_port=provider.port, model="fixture-model", retained=True)
+        peer = tmp_path / "hermes-peer"
+        (peer / "untouched").write_text("synthetic Hermes")
+        env = {"HOME": str(peer), "HERMES_HOME": str(peer), "TERM": "xterm-256color"}
+        yield prefix, peer, env, provider
+        assert list(peer.iterdir()) == [peer / "untouched"]
+        assert (peer / "untouched").read_text() == "synthetic Hermes"
+        assert not list((prefix / "runtime").iterdir())
+
+
+def _cli(installed, *args, text=None, check=True):
+    prefix, peer, env, _ = installed
+    result = subprocess.run([prefix / "bin" / "elnox", *args], cwd=peer, env=env, text=True, input=text,
+                            capture_output=True, check=False, timeout=45)
+    if check:
+        assert result.returncode == 0, result.stderr
+    return result
+
+
+def _sessions(installed, name):
+    return json.loads(_cli(installed, "-p", name, "sessions").stdout)["sessions"]
+
+
+def test_installed_cli_restart_and_profile_lifecycle(installed):
+    prefix, _, _, provider = installed
+    assert _cli(installed, "chat", "--prompt", "MORPHY first turn").stdout.strip() == "Retained fixture answer."
+    row, = _sessions(installed, "morphy")
+    sid = row["id"]
+    _cli(installed, "chat", "--resume", sid, "--prompt", "MORPHY second turn")
+    assert [row["id"] for row in _sessions(installed, "morphy")] == [sid]
+    assert [
+        _user_text(message["content"]) for message in provider.requests[1]["body"]["messages"]
+        if message["role"] == "user"
+    ] == ["MORPHY first turn", "MORPHY second turn"]
+    assert row["cwd"] == str(prefix / "runtime")
+
+    assert _sessions(installed, "echo") == []
+    foreign = _cli(installed, "-p", "echo", "chat", "--resume", sid, "--prompt", "foreign", check=False)
+    assert foreign.returncode != 0 and len(provider.requests) == 2
+    _cli(installed, "-p", "echo", "chat", "--prompt", "ECHO private turn")
+    echo, = _sessions(installed, "echo")
+    assert echo["id"] != sid
+
+    settings = _cli(installed, "agent", "read", "scout", "config")
+    digest = settings.stderr.strip().split()[-1]
+    _cli(installed, "agent", "write", "scout", "config", "--if-sha256", digest,
+         text='{"model":{"default":"scout-fixture-model"}}')
+    _cli(installed, "-p", "scout", "chat", "--prompt", "SCOUT independent turn")
+    assert provider.requests[-1]["body"]["model"] == "scout-fixture-model"
+
+    _cli(installed, "-p", "forge", "chat", "--prompt", "FORGE first turn")
+    forge, = _sessions(installed, "forge")
+    _cli(installed, "agent", "rename", "forge", "coder")
+    _cli(installed, "-p", "coder", "chat", "--resume", forge["id"], "--prompt", "FORGE second turn")
+    assert [row["id"] for row in _sessions(installed, "coder")] == [forge["id"]]
+    assert [
+        _user_text(message["content"]) for message in provider.requests[-1]["body"]["messages"]
+        if message["role"] == "user"
+    ] == ["FORGE first turn", "FORGE second turn"]
+    _cli(installed, "agent", "disable", "coder")
+    assert _cli(installed, "-p", "coder", "sessions", check=False).returncode != 0
+    _cli(installed, "agent", "enable", "coder")
+    assert [row["id"] for row in _sessions(installed, "coder")] == [forge["id"]]
+    _cli(installed, "agent", "delete", "coder")
+    assert _cli(installed, "-p", "coder", "sessions", check=False).returncode != 0
+
+
+def test_installed_tui_restores_exact_session(installed):
+    prefix, peer, env, provider = installed
+    command = [str(prefix / "bin" / "elnox"), "tui"]
+    with _terminal(command, peer, env) as terminal:
+        terminal.wait_for("/help for commands")
+        terminal.wait_for("─ ready │")
+        terminal.submit("Ink retained first turn")
+        terminal.wait_for("Retained fixture answer.", "─ ready │")
+        terminal.exit()
+    row, = _sessions(installed, "morphy")
+    with _terminal([*command, "--resume", row["id"]], peer, env) as terminal:
+        terminal.wait_for("Ink retained first turn", "Retained fixture answer.", "─ ready │")
+        terminal.submit("Ink retained second turn")
+        terminal._read_until(lambda: terminal.visible().count("Retained fixture answer.") == 2,
+                             "the restored and current Ink replies")
+        terminal.wait_for("─ ready │")
+        terminal.submit("Cancel this retained turn")
+        terminal.wait_for("Interrupted response")
+        os.write(terminal.master, b"\x03")
+        terminal.wait_for("interrupted")
+        terminal.wait_for("─ ready │")
+        terminal.exit()
+    assert [result["id"] for result in _sessions(installed, "morphy")] == [row["id"]]
+    assert [
+        _user_text(message["content"]) for message in provider.requests[1]["body"]["messages"]
+        if message["role"] == "user"
+    ] == ["Ink retained first turn", "Ink retained second turn"]
+
+
+@asynccontextmanager
+async def _editor(installed, name):
+    prefix, peer, env, _ = installed
+    proc = await asyncio.create_subprocess_exec(str(prefix / "bin" / "elnox-acp"), "-p", name, "session",
+        cwd=peer, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE)
+    editor = ACPPeer(proc)
+    stderr = asyncio.create_task(proc.stderr.read())
+    try:
+        initialized = await editor.rpc("initialize", protocolVersion=1, clientCapabilities={})
+        assert initialized["result"]["agentCapabilities"]["loadSession"]
+        yield editor, str(prefix / ".elnox" / "profiles" / name)
+    finally:
+        proc.stdin.close()
+        try:
+            await asyncio.wait_for(proc.wait(), 15)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+        await editor.reader
+        assert proc.returncode == 0, (await stderr).decode(errors="replace")
+
+
+@pytest.mark.asyncio
+async def test_installed_acp_load_and_cancel_after_restart(installed):
+    provider = installed[-1]
+    async with _editor(installed, "echo") as (editor, home):
+        created = await editor.rpc("session/new", cwd=home, mcpServers=[])
+        sid = created["result"]["sessionId"]
+        prompt = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": "ACP first turn"}])
+        assert prompt["result"]["stopReason"] == "end_turn"
+    async with _editor(installed, "echo") as (editor, home):
+        loaded = await editor.rpc("session/load", sessionId=sid, cwd=home, mcpServers=[])
+        assert "result" in loaded, loaded
+        assert "ACP first turn" in json.dumps(editor.frames)
+        assert "Retained fixture answer." in json.dumps(editor.frames)
+        pending = asyncio.create_task(editor.rpc("session/prompt", sessionId=sid,
+            prompt=[{"type": "text", "text": "Cancel this retained turn"}]))
+        try:
+            await async_wait_until(lambda: len(provider.requests) == 2, timeout=20, what="ACP retained turn")
+            editor.process.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "session/cancel",
+                                       "params": {"sessionId": sid}}).encode() + b"\n")
+            await editor.process.stdin.drain()
+            assert (await asyncio.wait_for(pending, 10))["result"]["stopReason"] == "cancelled"
+        finally:
+            if not pending.done():
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
+        result = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": "ACP after cancel"}])
+        assert result["result"]["stopReason"] == "end_turn"
+    assert [row["id"] for row in _sessions(installed, "echo")] == [sid]
+
+
+def test_retained_elnox_and_hermes_complete_overlapping_turns(installed):
+    prefix, peer, env, provider = installed
+    foreign = peer.parent / "stock-hermes"
+    receipt = prefix / "code/.elnox-install.json"
+    record = json.loads(receipt.read_bytes())
+    record["foreign_roots"].append(str(foreign))
+    receipt.write_text(json.dumps(record))
+    peer_started = Event()
+    release = Event()
+
+    def respond(_request):
+        peer_started.set()
+        assert release.wait(timeout=45)
+        return Text("Independent Hermes answer")
+
+    with (FakeLLMServer(script=respond, aux=respond, api_key="hermes-peer-only") as stock,
+          _live_hermes(foreign, stock) as (home, identity), ThreadPoolExecutor(max_workers=1) as pool):
+        turn = pool.submit(asyncio.run, _hermes_turn(home, identity))
+        try:
+            wait_until(lambda: peer_started.is_set() or turn.done(), what="Hermes active turn", timeout=30)
+            assert peer_started.is_set()
+            selected = (prefix, home, {**env, "HERMES_HOME": str(home)}, provider)
+            _cli(selected, "chat", "--prompt", "Independent retained elnox turn")
+            assert len(_sessions(selected, "morphy")) == 1
+            assert control(home, "identify")["instance_id"] == identity["instance_id"]
+        finally:
+            release.set()
+        turn.result(timeout=45)
+    assert len(stock.requests) == len(provider.requests) == 1

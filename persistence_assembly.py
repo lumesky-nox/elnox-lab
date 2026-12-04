@@ -128,6 +128,8 @@ def profile_scope(profile: Optional[str] = None, *, home: Optional[Path] = None)
     else:
         target = get_hermes_home()
     canonical = target.expanduser().resolve(strict=False)
+    if _session_database is not None and canonical == _session_database[1].parent:
+        canonical = Path(_session_database[0])
     name = profile_name_for_home(canonical)
     if name is not None and name != "default" and (named_profile_home(canonical) or canonical) == canonical:
         return ProfileScope(profile_dir=canonical, name=name)
@@ -194,7 +196,34 @@ def _assemble(provider: str, stores: Mapping[str, Path], *, read_only: bool = Fa
 
 
 def _state_db(scope: ProfileScope) -> Path:
+    if _session_database is not None and scope.hermes_home_key == _session_database[0]:
+        return _session_database[1]
     return Path(scope.hermes_home_key) / "state.db"
+
+
+_session_database: tuple[str, Path] | None = None
+
+
+@contextmanager
+def bind_session_database(home: Path, database: Path) -> Iterator[None]:
+    """Bind a previously leased SQLite path for a single isolated gateway process.
+
+    The launcher establishes authority before entering this context. The binding
+    is process-local so blocking store operations on executor threads agree.
+    """
+    global _session_database
+    key = profile_scope(home=home).hermes_home_key
+    with _cache_lock:
+        if _session_database is not None or _shared:
+            raise RuntimeError("session database must be bound before opening persistence")
+        _session_database = key, database
+    try:
+        yield
+    finally:
+        try:
+            close_all_stores()
+        finally:
+            _session_database = None
 
 
 def _bind_shared(scope: ProfileScope, entry: list[Any]) -> Any:
@@ -256,7 +285,9 @@ def open_persistence_reader(target: str | Path, *, patience_s: Optional[float] =
         scope = profile_scope(home=path.parent if path is not None else target)
     else:
         scope = profile_scope(target)
-    store = path.expanduser().resolve(strict=False) if path is not None else _state_db(scope)
+    store = (path.expanduser().resolve(strict=False)
+             if path is not None and not (path.name == "state.db" and _session_database is not None
+                                          and scope.hermes_home_key == _session_database[0]) else _state_db(scope))
     backends: list[Any] = []
 
     def bind() -> Any:
@@ -312,6 +343,15 @@ def open_profile_repair(scope: ProfileScope, *, read_only: bool) -> ProfileRepai
 def store_location(scope: ProfileScope) -> Optional[Path]:
     """The file that holds ``scope``'s store under the configured provider, or ``None`` for a provider without one."""
     return _state_db(scope)
+
+
+def store_profile_home(scope: ProfileScope) -> Path:
+    """Logical owner of a leased session binding, or the actual parent of an ordinary store."""
+    binding = _session_database
+    if binding is not None and binding[0] == scope.hermes_home_key:
+        return scope.profile_dir
+    location = store_location(scope)
+    return scope.profile_dir if location is None else location.resolve().parent
 
 
 def storage_health(scope: ProfileScope) -> StorageHealth:

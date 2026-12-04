@@ -1,7 +1,7 @@
 """Receipt-bound supervision of the disposable canonical Linux gateway."""
 
 import asyncio
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -179,7 +179,11 @@ class OwnedGateway:
 
     def wait_ready(self, ready, timeout=35):
         readable, _, _ = select.select([ready], [], [], timeout)
-        if not readable or os.read(ready, 1) != b"1":
+        if not readable:
+            raise GatewayRefusal("owned gateway did not publish its rendezvous")
+        if os.read(ready, 1) != b"1":
+            with suppress(subprocess.TimeoutExpired):
+                self.process.wait(timeout=0.5)  # Let child bootstrap report its refusal after closing the socket.
             raise GatewayRefusal("owned gateway did not publish its rendezvous")
         self._identify()
 
@@ -198,8 +202,14 @@ class OwnedGateway:
                 "profile_id": str(self.home), "instance_id": instance}
 
 
+def _child_log(log):
+    log.seek(0, os.SEEK_END)
+    log.seek(max(0, log.tell() - 8192))
+    return log.read().decode("utf-8", errors="replace").strip()
+
+
 @contextmanager
-def launch(code, surface, profile, home, home_fd):
+def launch(code, surface, profile, home, home_fd, *, verify_exit=False):
     generation = secrets.token_hex(16)
     receive, publish = socket.socketpair()
     with (socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener,
@@ -216,14 +226,14 @@ def launch(code, surface, profile, home, home_fd):
         publish.close()
         with process:
             gateway = OwnedGateway(process, home, home_fd, origin, generation)
+            completed = False
             try:
                 gateway.wait_ready(receive.fileno())
                 yield gateway
+                completed = True
             except GatewayRefusal as exc:
                 if process.poll() is not None:
-                    log.seek(0, os.SEEK_END)
-                    log.seek(max(0, log.tell() - 8192))
-                    detail = log.read().decode("utf-8", errors="replace").strip()
+                    detail = _child_log(log)
                     if detail:
                         raise GatewayRefusal(f"{exc}\n{detail}") from exc
                 raise
@@ -235,6 +245,8 @@ def launch(code, surface, profile, home, home_fd):
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=5)
+                if completed and verify_exit and process.returncode != 0:
+                    raise GatewayRefusal(f"retained gateway did not exit cleanly ({process.returncode})\n{_child_log(log)}")
 
 
 def child_home(home_fd, root_fd, generation, installation):
