@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -128,6 +129,43 @@ def provision_commands(parent: Path) -> Path:
         launcher = bin_dir / name
         launcher.write_text(f'#!/bin/sh\nexec {shlex.join(command)} "$@"\n', encoding="utf-8")
         launcher.chmod(0o700)
+    return bundle
+
+
+def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_port: int, model: str) -> Path:
+    """Stage an opted-in Linux session fixture from the committed engine and pinned local inputs."""
+    bundle = provision_commands(parent)
+    source = Path(__file__).resolve().parents[3]
+    code = bundle / "code"
+    export = runpy.run_path(str(Path(__file__).with_name("runtime_verification.py")))["_export_source"]
+    export(source, code)
+    shutil.copyfile(source / "elnox_bootstrap.py", code / "elnox_bootstrap.py")
+    worker = code / "elnox_session.py"
+    shutil.copyfile(source / worker.name, worker)
+    runtime = code / "session-runtime"
+    tui = runtime / "tui"
+    tui.mkdir(parents=True, mode=0o700)
+    # Avoid editable import hooks and links back into the original tooling.
+    shutil.copytree(dependencies, runtime / "dependencies",
+                    ignore=shutil.ignore_patterns("*.pth", "__editable__*", "__pycache__"))
+    executable = runtime / "node"
+    shutil.copyfile(node, executable)
+    executable.chmod(0o700)
+    entry = tui / "entry.mjs"
+    shutil.copyfile(source / "ui-tui/dist/entry.js", entry)
+
+    scratch = bundle / "runtime"
+    scratch.mkdir(mode=0o700)
+    receipt = code / ".elnox-install.json"
+    record = json.loads(receipt.read_text(encoding="utf-8"))
+    record["disposable_session"] = {"provider_port": provider_port, "model": model}
+    for name, path in (("worker", worker), ("node", executable), ("tui", entry)):
+        with path.open("rb") as stream:
+            record["disposable_session"][f"{name}_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+    for path in (scratch, bundle / ".elnox" / "profiles" / "worker"):
+        info = path.stat()
+        record["directories"][str(path)] = [info.st_dev, info.st_ino]
+    receipt.write_text(json.dumps(record), encoding="utf-8")
     return bundle
 
 

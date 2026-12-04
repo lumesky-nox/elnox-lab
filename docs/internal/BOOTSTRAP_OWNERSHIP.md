@@ -83,4 +83,14 @@ python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --
 python3 -B docs/internal/fixtures/packaged_bootstrap.py acp --product-command -- --version
 ```
 
-Concurrent Linux fixture launches select separate elnox profiles from a synthetic Hermes working directory with contaminated Hermes selectors. Conflicting ownership or an interrupted update stops the command before output. Platform checks protect both commands. The Linux command path only dispatches the three bootstrap operations. Full CLI sessions and ACP protocol startup need a verified runtime handoff.
+Concurrent Linux fixture launches select separate elnox profiles from a synthetic Hermes working directory with contaminated Hermes selectors. Conflicting ownership or an interrupted update stops the command before output. Platform checks protect both commands. The ordinary fixture exposes the three inspection operations.
+
+### Disposable Linux text sessions
+
+`provision_session` in `fixtures/packaged_bootstrap.py` opts a disposable package into `elnox tui`, `elnox chat --prompt 'text'` and `elnox-acp session`. Use the built TUI, pinned Node, an isolated Python dependency directory and a test provider on numeric IPv4 loopback. The runtime reads the provider port and model from the protected receipt. The ACP client's workspace argument names the admitted profile directory. Editor MCP imports and profile switching are excluded from the ACP fixture.
+
+Build the TUI with `pnpm --dir ui-tui run build` before running the fixture. With Node on PATH and the pinned Python test environment selected, `HERMES_E2E_REQUIRE_TUI=1 scripts/run_tests.sh tests/test_elnox_linux_session.py` runs the positive and refusal cases.
+
+The launcher checks the receipt, code and admitted runtime/profile directory identities. It checks for pending recovery again before compiling the enrolled worker. The TUI bundle and Node binary are checked against receipt digests. The worker reads the admitted profile's protected SOUL and places runtime settings and session state in a fresh child of the enrolled scratch root. It runs the existing TUI renderer with a per-launch token and a private loopback WebSocket that reuses the legacy session and text-turn handlers. The CLI and ACP clients use that same scoped transport. Orderly exit removes the scratch directory after inherited session cleanup.
+
+This lane uses trusted staged inputs under the cooperative account model. A text RPC allowlist and Python audit fence limit access to the staged code, interpreter, scratch paths, OS metadata and two numeric loopback endpoints. The fence guards inherited Python behavior. Production confinement of native code, signed runtime distribution, live credentials, service lifecycle, update and uninstall retain separate acceptance gates. Windows and macOS packaged launch remain gated.

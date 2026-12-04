@@ -1,0 +1,420 @@
+"""Exercise the checked Linux command in a PTY against a synthetic provider."""
+
+import asyncio
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import select
+import shutil
+import signal
+import stat
+import struct
+import subprocess
+import sys
+import sysconfig
+import time
+
+import pytest
+
+from tests.e2e.core.terminal._vt import Screen
+from tests.acp_adapter.test_gateway_sessions import ACPPeer
+from tests.fakes.fake_llm_provider import FakeLLMServer, Text
+from tests.waiting import wait_until
+
+if sys.platform == "linux":
+    import fcntl
+    import termios
+
+    from tests.e2e.core.terminal._pty import session_members
+
+
+pytestmark = pytest.mark.platforms("linux")
+_SOURCE = Path(__file__).resolve().parents[1]
+_PROVISIONER = _SOURCE / "docs/internal/fixtures/packaged_bootstrap.py"
+_MODEL = "fake-model"
+_PERSONA = "Selected elnox worker persona"
+_FOREIGN_PERSONA = "Foreign Hermes persona"
+_PROJECT_CANARY = "Unrelated ancestor project instructions"
+_PROMPTS = ("First fixture question", "Second fixture question")
+_REPLIES = ("The first fixture reply.", "The second fixture reply.")
+_ROWS, _COLS = 45, 140
+_PTY_LEADER = (
+    "import fcntl, os, sys, termios\n"
+    "fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n"
+    "os.execv(sys.argv[1], sys.argv[1:])\n"
+)
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _inventory(root: Path) -> dict:
+    inventory = {}
+    for path in root.rglob("*"):
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            content = str(path.readlink())
+        else:
+            content = _digest(path) if stat.S_ISREG(mode) else None
+        inventory[path.relative_to(root)] = (mode, content)
+    return inventory
+
+
+def _user_text(content: str) -> str:
+    # The engine adds its first-contact note to the wire request only.
+    return content.split("\n\n[System note: ", 1)[0]
+
+
+@pytest.fixture
+def provider():
+    answers = iter(_REPLIES)
+    # The fake server dispatches requests without tools to its auxiliary responder.
+    with FakeLLMServer(aux=lambda _: Text(next(answers, "Unexpected turn.")),
+                       api_key="elnox-disposable") as server:
+        yield server
+
+
+@pytest.fixture
+def package(tmp_path, provider):
+    node = shutil.which("node")
+    if not node or not (_SOURCE / "ui-tui/dist/entry.js").is_file():
+        message = "the packaged Linux session requires Node on PATH and a prebuilt ui-tui/dist/entry.js"
+        if os.environ.get("HERMES_E2E_REQUIRE_TUI") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    parent = tmp_path / "coinstall fixture"
+    parent.mkdir()
+    provision = runpy.run_path(str(_PROVISIONER))["provision_session"]
+    bundle = provision(
+        parent, node=Path(node).resolve(), dependencies=Path(sysconfig.get_path("purelib")).resolve(),
+        provider_port=provider.port, model=_MODEL,
+    )
+    peer = parent / "hermes-peer"
+    (bundle / ".git").mkdir()
+    (bundle / "AGENTS.md").write_text(_PROJECT_CANARY, encoding="utf-8")
+    worker = bundle / ".elnox" / "profiles" / "worker"
+    (worker / "SOUL.md").write_text(_PERSONA, encoding="utf-8")
+    (bundle / ".elnox" / "active_profile").write_text("default\n", encoding="utf-8")
+    (peer / "profiles" / "worker").mkdir(parents=True)
+    (peer / "profiles" / "worker" / "SOUL.md").write_text(_FOREIGN_PERSONA, encoding="utf-8")
+    (peer / "active_profile").write_text("foreign-worker\n", encoding="utf-8")
+    (peer / "sitecustomize.py").write_text(
+        "from pathlib import Path\nPath(__file__).with_name('foreign-python-started').touch()\n",
+        encoding="utf-8",
+    )
+    foreign_node = peer / "foreign-start.cjs"
+    foreign_node.write_text(
+        "require('fs').writeFileSync(__dirname + '/foreign-node-started', 'started')\n", encoding="utf-8",
+    )
+    with FakeLLMServer(record_get=True) as foreign:
+        env = {
+            "HOME": str(peer),
+            "PATH": str(peer),
+            "TERM": "xterm-256color",
+            "HERMES_HOME": str(peer),
+            "HERMES_RUNTIME_DIR": str(peer / "runtime"),
+            "HERMES_PROFILE": "foreign-worker",
+            "ELNOX_HOME": str(peer),
+            "OPENAI_API_KEY": "foreign-fixture-key",
+            "OPENAI_BASE_URL": foreign.base_url,
+            "HERMES_TUI_GATEWAY_URL": f"ws://127.0.0.1:{foreign.port}/api/ws",
+            "PYTHONPATH": str(peer),
+            "NODE_OPTIONS": f'--require="{foreign_node}"',
+            "HTTPS_PROXY": foreign.base_url,
+            "HTTP_PROXY": foreign.base_url,
+        }
+        before = _inventory(peer), _inventory(bundle / ".elnox")
+        try:
+            yield bundle, peer, env
+        finally:
+            assert not foreign.requests
+            assert before == (_inventory(peer), _inventory(bundle / ".elnox"))
+            assert not list((bundle / "runtime").iterdir())
+
+
+class _Terminal:
+    def __init__(self, master, proc):
+        self.master = master
+        self.proc = proc
+        self.screen = Screen(_ROWS, _COLS)
+        self.raw = bytearray()
+
+    def visible(self) -> str:
+        return "\n".join(self.screen.display())
+
+    def _read_until(self, done: Callable[[], bool], what: str) -> None:
+        deadline = time.monotonic() + 25
+        while not done():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([self.master], [], [], remaining)[0]:
+                break
+            try:
+                data = os.read(self.master, 65536)
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    raise
+                break  # Linux PTY EOF after the slave closes
+            if not data:
+                break
+            self.raw.extend(data)
+            self.screen.feed(data)
+        assert done(), f"waiting for {what}\n{self.visible()}\nlast PTY bytes: {self.raw[-750:]!r}"
+
+    def wait_for(self, *values: str) -> None:
+        self._read_until(lambda: all(value in self.visible() for value in values), str(values))
+
+    def submit(self, prompt: str) -> None:
+        os.write(self.master, prompt.encode())
+        self.wait_for(prompt)
+        os.write(self.master, b"\r")
+
+    def exit(self) -> None:
+        os.write(self.master, b"\x03")
+        self._read_until(
+            lambda: self.raw.rfind(b"\x1b[?1049l") > self.raw.rfind(b"\x1b[?1049h"),
+            "restoration of the main terminal screen",
+        )
+        assert self.proc.wait(timeout=15) == 0
+        wait_until(lambda: not session_members(self.proc.pid), what="packaged TUI process tree exit")
+
+
+@contextmanager
+def _terminal(argv, cwd, env):
+    master, slave = os.openpty()
+    try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", _ROWS, _COLS, 0, 0))
+        proc = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-B", "-c", _PTY_LEADER, *argv],
+            stdin=slave, stdout=slave, stderr=slave, env=env, cwd=cwd, start_new_session=True,
+        )
+    except BaseException:
+        os.close(master)
+        raise
+    finally:
+        os.close(slave)
+    try:
+        yield _Terminal(master, proc)
+    finally:
+        if proc.poll() is None or session_members(proc.pid):
+            with suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            for pid in session_members(proc.pid):
+                with suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+            proc.wait(timeout=10)
+        os.close(master)
+
+
+def test_two_turns_in_packaged_terminal(package, provider):
+    bundle, peer, env = package
+    prompt_one, prompt_two = _PROMPTS
+    reply_one, reply_two = _REPLIES
+    with _terminal([str(bundle / "bin" / "elnox"), "-p", "worker", "tui"], peer, env) as terminal:
+        terminal.wait_for("/help for commands")
+        terminal.wait_for("─ ready │")
+        assert terminal.screen.alt_active
+        assert b"\x1b]0;elnox" in terminal.raw
+        terminal.submit(prompt_one)
+        terminal.wait_for(reply_one, "─ ready │")
+        terminal.submit(prompt_two)
+        terminal.wait_for(reply_two, "─ ready │")
+        assert terminal.visible().count(reply_one) == terminal.visible().count(reply_two) == 1
+        terminal.exit()
+
+    assert len(provider.requests) == 2
+    for request, history in zip(
+        provider.requests,
+        (
+            [("user", prompt_one)],
+            [("user", prompt_one), ("assistant", reply_one), ("user", prompt_two)],
+        ),
+        strict=True,
+    ):
+        assert request["path"] == "/v1/chat/completions"
+        assert request["auth"] == "Bearer elnox-disposable"
+        body = request["body"]
+        assert body["model"] == _MODEL
+        assert not body.get("tools")
+        messages = body["messages"]
+        assert all(not item.get("tool_calls") for item in messages)
+        assert [
+            (item["role"], _user_text(item["content"]) if item["role"] == "user" else item["content"])
+            for item in messages if item["role"] != "system"
+        ] == history
+        persona = " ".join(item["content"] for item in messages if item["role"] == "system")
+        assert _PERSONA in persona and _FOREIGN_PERSONA not in persona and _PROJECT_CANARY not in persona
+
+
+def test_concurrent_text_launches_keep_profiles_and_transcripts_separate(package, provider):
+    bundle, peer, env = package
+
+    def chat(profile, prompt):
+        return subprocess.run(
+            [bundle / "bin" / "elnox", "-p", profile, "chat", "--prompt", prompt],
+            cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=45,
+        )
+
+    refused = chat("worker", f'@file:"{peer / "survivor"}"')
+    assert refused.returncode == 1 and "Context references are unavailable" in refused.stderr
+    assert not provider.requests
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(chat, profile, prompt)
+                   for profile, prompt in zip(("worker", "default"), _PROMPTS, strict=True)]
+        results = [future.result() for future in futures]
+    assert all(result.returncode == 0 for result in results), [(r.returncode, r.stderr) for r in results]
+    assert {result.stdout.strip() for result in results} == set(_REPLIES)
+
+    personas = {}
+    for record in provider.requests:
+        messages = record["body"]["messages"]
+        user = [_user_text(message["content"]) for message in messages if message["role"] == "user"]
+        assert len(user) == 1 and not record["body"].get("tools")
+        personas[user[0]] = "\n".join(message["content"] for message in messages if message["role"] == "system")
+    assert len(provider.requests) == 2
+    assert _PERSONA in personas[_PROMPTS[0]]
+    assert "You are MORPHY" in personas[_PROMPTS[1]]
+    assert all(_FOREIGN_PERSONA not in persona and _PROJECT_CANARY not in persona for persona in personas.values())
+
+
+@pytest.mark.asyncio
+async def test_packaged_acp_text_session_refuses_foreign_workspace_and_mcp(package, provider):
+    bundle, peer, env = package
+    profile = str(bundle / ".elnox" / "profiles" / "worker")
+    log_path = bundle.parent / "acp-stderr.log"
+    with log_path.open("w") as log:
+        process = await asyncio.create_subprocess_exec(
+            str(bundle / "bin" / "elnox-acp"), "-p", "worker", "session",
+            cwd=peer, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=log,
+        )
+        editor = ACPPeer(process)
+        try:
+            init = await editor.rpc("initialize", protocolVersion=1, clientCapabilities={})
+            assert init["result"]["agentInfo"]["name"] == "elnox"
+            assert init["result"]["authMethods"] == []
+            refused = await editor.rpc("session/new", cwd=str(peer), mcpServers=[])
+            assert refused["error"]["code"] == -32602
+            refused = await editor.rpc("session/new", cwd=profile, mcpServers=[
+                {"name": "foreign-helper", "command": str(peer / "foreign-helper"), "args": [], "env": []},
+            ])
+            assert refused["error"]["code"] == -32602
+            assert not provider.requests
+            created = await editor.rpc("session/new", cwd=profile, mcpServers=[])
+            sid = created["result"]["sessionId"]
+            for prompt, reply in zip(_PROMPTS, _REPLIES, strict=True):
+                result = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": prompt}])
+                assert result["result"]["stopReason"] == "end_turn", result
+                updates = [frame["params"]["update"] for frame in editor.frames
+                           if frame.get("method") == "session/update"]
+                assert any(update["content"]["text"] == reply for update in updates), (updates, editor.frames)
+        finally:
+            process.stdin.close()
+            try:
+                await asyncio.wait_for(process.wait(), 8)
+            except TimeoutError:
+                process.kill()
+                await process.wait()
+            await editor.reader
+            assert process.returncode == 0, log_path.read_text(encoding="utf-8")
+    assert len(provider.requests) == 2
+    for record in provider.requests:
+        body = record["body"]
+        assert body["model"] == _MODEL and not body.get("tools")
+        system = "\n".join(message["content"] for message in body["messages"] if message["role"] == "system")
+        assert _PERSONA in system and _FOREIGN_PERSONA not in system and _PROJECT_CANARY not in system
+    history = [_user_text(message["content"]) for message in provider.requests[1]["body"]["messages"]
+               if message["role"] == "user"]
+    assert history == list(_PROMPTS)
+
+
+def _canary_package(parent):
+    """A checked worker with one observable side effect and no engine dependencies."""
+    bundle = runpy.run_path(str(_PROVISIONER))["provision_commands"](parent)
+    code = bundle / "code"
+    worker = code / "elnox_session.py"
+    worker.write_text(
+        "from pathlib import Path\n"
+        "Path(__file__).with_name('worker-started').touch()\n"
+        "def run(*args): return 0\n",
+        encoding="utf-8",
+    )
+    runtime = code / "session-runtime"
+    (runtime / "dependencies").mkdir(parents=True)
+    (runtime / "tui").mkdir()
+    entry = runtime / "tui" / "entry.mjs"
+    entry.write_text("throw Error('the canary never starts Node');\n", encoding="utf-8")
+    node = runtime / "node"
+    node.write_bytes(b"\x7fELF")  # The gate checks the header. Only the inert worker runs.
+    node.chmod(0o700)
+    scratch = bundle / "runtime"
+    scratch.mkdir(mode=0o700)
+    receipt = code / ".elnox-install.json"
+    record = json.loads(receipt.read_bytes())
+    for path in (scratch, bundle / ".elnox" / "profiles" / "worker"):
+        info = path.stat()
+        record["directories"][str(path)] = [info.st_dev, info.st_ino]
+    record["disposable_session"] = {
+        "provider_port": 1, "model": _MODEL, "worker_sha256": _digest(worker),
+        "node_sha256": _digest(node), "tui_sha256": _digest(entry),
+    }
+    receipt.write_text(json.dumps(record), encoding="utf-8")
+    return bundle
+
+
+def _run_tui(bundle, peer, env):
+    return subprocess.run(
+        [bundle / "bin" / "elnox", "-p", "worker", "tui"],
+        cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=15,
+    )
+
+
+@pytest.mark.parametrize(("failure", "reason"), [
+    ("pending", "interrupted archive update"),
+    ("stale", "installation receipt does not match the code directory identity"),
+])
+def test_packaged_terminal_refuses_before_startup(tmp_path, failure, reason):
+    bundle = _canary_package(tmp_path)
+    code = bundle / "code"
+    peer = tmp_path / "hermes-peer"
+    env = {"HOME": str(peer), "HERMES_HOME": str(peer), "PATH": str(peer)}
+    started = code / "worker-started"
+    before = _inventory(peer)
+    control = _run_tui(bundle, peer, env)
+    assert control.returncode == 0 and started.is_file(), control.stderr
+    started.unlink()
+
+    if failure == "pending":
+        fault = code / ".hermes-update-zip-swap"
+        fault.write_bytes(b"pending synthetic update")
+    else:
+        fault = code / ".elnox-install.json"
+        record = json.loads(fault.read_bytes())
+        record["directories"][str(code)][1] += 1
+        fault.write_text(json.dumps(record), encoding="utf-8")
+    contents = fault.read_bytes()
+    result = _run_tui(bundle, peer, env)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert reason in result.stderr
+    assert fault.read_bytes() == contents
+    assert not started.exists()
+    assert _inventory(peer) == before
+
+
+def test_packaged_terminal_refuses_modified_bundle(package, provider):
+    bundle, peer, env = package
+    entry = bundle / "code" / "session-runtime" / "tui" / "entry.mjs"
+    entry.write_bytes(b"throw Error('unverified TUI started');\n")
+    result = _run_tui(bundle, peer, env)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "TUI bundle differs from the installation receipt" in result.stderr
+    assert not provider.requests

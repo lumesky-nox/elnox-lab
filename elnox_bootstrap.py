@@ -1,4 +1,4 @@
-"""Read-only elnox startup admission for CLI, ACP, gateway and desktop.
+"""elnox startup admission for CLI, ACP, gateway and desktop.
 
 Run with the trusted interpreter and -I -S -B. The installer is responsible
 for provisioning the fixed receipt alongside this entry point.
@@ -651,12 +651,78 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     return result
 
 
+def _launch_disposable_session(code, context, operation, prompt):
+    uid = os.getuid()
+    ids = dict(context["directory_ids"])
+    fd = _open_probe_directory(code, uid, tuple(ids["code_root"]))
+    try:
+        _refuse_pending_recovery(fd, uid)
+        record, _ = _parse_installation(
+            _read_record(fd, RECEIPT, uid, MAX_RECEIPT_BYTES),
+            code, f"uid:{uid}", _file_id(os.fstat(fd)),
+        )
+        session = record.get("disposable_session")
+        if not isinstance(session, dict) or "runtime_root" not in ids:
+            raise BootstrapRefusal("this installation has no enrolled disposable session runtime")
+        source = _read_record(fd, "elnox_session.py", uid, MAX_RESOLVER_BYTES)
+        if hashlib.sha256(source).hexdigest() != session.get("worker_sha256"):
+            raise BootstrapRefusal("session worker differs from the installation receipt")
+        runtime = _open_probe_directory("session-runtime", uid, parent=fd)
+        try:
+            for directory in ("dependencies", "tui"):
+                os.close(_open_probe_directory(directory, uid, parent=runtime))
+            port, model = session.get("provider_port"), session.get("model")
+            if type(port) is not int or not 1 <= port <= 65535:
+                raise BootstrapRefusal("disposable session provider must use an enrolled loopback port")
+            if not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}", model):
+                raise BootstrapRefusal("disposable session requires an enrolled model name")
+            worker_root = code / "session-runtime"
+            if operation == "tui":
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                with os.fdopen(os.open("node", flags, dir_fd=runtime), "rb") as node:
+                    _verify_elf_probe_file(node, "Node runtime", uid, _text(session, "node_sha256"), executable=True)
+                tui = _open_probe_directory("tui", uid, parent=runtime)
+                try:
+                    entry = _read_record(tui, "entry.mjs", uid, 16 * 1024 * 1024)
+                finally:
+                    os.close(tui)
+                if hashlib.sha256(entry).hexdigest() != session.get("tui_sha256"):
+                    raise BootstrapRefusal("TUI bundle differs from the installation receipt")
+            profile = Path(context["profile_home"])
+            profile_id = ids.get("profile_home")
+            if profile_id is None and profile == Path(context["data_root"]):
+                profile_id = ids.get("data_root")
+            if profile_id is None:
+                raise BootstrapRefusal("disposable session profile must be enrolled")
+            profile_fd = _open_probe_directory(profile, uid, tuple(profile_id))
+            try:
+                try:
+                    soul = _read_record(profile_fd, "SOUL.md", uid, MAX_RECEIPT_BYTES)
+                except FileNotFoundError:
+                    soul = None
+            finally:
+                os.close(profile_fd)
+            root = Path(context["runtime_root"])
+            root_fd = _open_probe_directory(root, uid, tuple(ids["runtime_root"]))
+            try:
+                _refuse_pending_recovery(fd, uid)
+                namespace = {"__name__": "_elnox_session", "__file__": str(code / "elnox_session.py")}
+                exec(compile(source, namespace["__file__"], "exec"), namespace)
+                return namespace["run"](code, worker_root, root_fd, port, model, soul, operation, prompt, str(profile))
+            finally:
+                os.close(root_fd)
+        finally:
+            os.close(runtime)
+    finally:
+        os.close(fd)
+
+
 def _product_command(code: Path, surface: str, argv: list[str]) -> int:
     """Run launcher-owned commands without entering inherited startup."""
     prog = "elnox-acp" if surface == "acp" else "elnox"
     parser = argparse.ArgumentParser(
         prog=prog, description="Inspect a verified elnox installation.",
-        epilog="This launcher supports help, version and status on Linux.",
+        epilog="Interactive operations require an enrolled disposable Linux session.",
         add_help=False, allow_abbrev=False,
     )
     parser.add_argument("-p", "--profile", help="Select an installed profile")
@@ -665,13 +731,25 @@ def _product_command(code: Path, surface: str, argv: list[str]) -> int:
                           help="Show launcher help")
     commands.add_argument("-V", "--version", dest="command", action="store_const", const="version",
                           help="Show the development build's upstream baseline")
-    commands.add_argument("operation", nargs="?", choices=("help", "version", "status"),
-                          help="Show launcher help, version or verified installation status")
+    common = ("help", "version", "status")
+    operations = (*common, "tui", "chat") if surface == "cli" else (*common, "session")
+    commands.add_argument("operation", nargs="?", choices=operations,
+                          help="Select an admitted launcher operation")
+    if surface == "cli":
+        parser.add_argument("--prompt", help="Text to send with the disposable chat command")
     args = parser.parse_args(argv)
     if sys.platform != "linux":
         raise BootstrapRefusal("packaged commands require verified native platform tests")
     context = _admit(code, surface, args.profile)
     operation = args.command or args.operation or "help"
+    prompt = getattr(args, "prompt", None)
+    if operation == "chat":
+        if not prompt or not prompt.strip() or len(prompt) > 32768:
+            parser.error("chat requires --prompt with 1 to 32768 characters")
+    elif prompt is not None:
+        parser.error("--prompt requires chat")
+    if operation in {"tui", "chat", "session"}:
+        return _launch_disposable_session(code, context, "acp" if operation == "session" else operation, prompt)
     if operation == "version":
         print(f"{prog} development build (Hermes Agent v0.23.6 baseline)")
     elif operation == "status":
