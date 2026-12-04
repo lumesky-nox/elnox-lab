@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -95,6 +95,7 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
       env: {
         HOME: peer,
         HERMES_HOME: peer,
+        HERMES_PROFILE: 'echo',
         HERMES_DESKTOP_USER_DATA_DIR: peer,
         HERMES_DESKTOP_PYTHON: join(peer, 'python'),
         HERMES_RUNTIME_DIR: peer,
@@ -138,6 +139,74 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
       profile: 'fenko',
       profile_home: join(prefix, '.elnox/profiles/fenko')
     })
+  })
+
+  test('projects only the admitted profile display settings without enabling native startup', () => {
+    const data = join(prefix, '.elnox')
+    const config = join(data, 'profiles/fenko/config.yaml')
+    const peerConfig = join(peer, 'config.yaml')
+    const body = [
+      'desktop:',
+      '  electron_flags:',
+      '    - --ozone-platform',
+      '    - wayland',
+      '    - --ozone-platform-hint=x11',
+      '    - --disable-setuid-sandbox',
+      '    - --user-data-dir=unsafe-profile-setting',
+      '  ssh_path: unrelated-ssh-setting',
+      'model: unrelated-model-setting',
+      ''
+    ].join('\r\n')
+    writeFileSync(config, body)
+    writeFileSync(join(data, 'active_profile'), 'scout', { mode: 0o600 })
+    writeFileSync(join(data, 'profiles/scout/config.yaml'), 'desktop:\n  electron_flags: ["--ozone-platform=x11"]\n')
+    // Blocking files prove that early admission ignores dotenv and shared authentication.
+    execFileSync('mkfifo', [join(data, 'profiles/fenko/unread-dotenv'), join(data, 'profiles/fenko/auth.json')])
+    renameSync(join(data, 'profiles/fenko/unread-dotenv'), join(data, 'profiles/fenko/.env'))
+    const before = inventory()
+    const stock = readFileSync(peerConfig, 'utf8')
+
+    const projected = launch('--elnox-probe-launch-config', '--elnox-native-window-backend-probe', '--profile', 'echo')
+    expect(projected.status, projected.stderr).toBe(0)
+    expect(projected.stderr).toBe('')
+    expect(JSON.parse(projected.stdout)).toEqual({ profile: 'fenko', launch_config: { platform: 'wayland', hint: 'x11' } })
+    expect(inventory()).toEqual(before)
+    expect(readFileSync(config, 'utf8')).toBe(body)
+    expect(readFileSync(peerConfig, 'utf8')).toBe(stock)
+  })
+
+  test('uses built-in defaults when the admitted profile has no config file', () => {
+    rmSync(join(prefix, '.elnox/profiles/fenko/config.yaml'))
+    const result = launch('--elnox-probe-launch-config')
+
+    expect(result.status, result.stderr).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({ profile: 'fenko', launch_config: { platform: null, hint: null } })
+  })
+
+  test.each(['symlink', 'hard link', 'peer-writable', 'oversized'])('refuses a %s configuration', kind => {
+    const config = join(prefix, '.elnox/profiles/fenko/config.yaml')
+    const source = join(peer, 'config.yaml')
+
+    if (kind === 'symlink' || kind === 'hard link') {
+      rmSync(config)
+      if (kind === 'symlink') {
+        symlinkSync(source, config)
+      } else {
+        linkSync(source, config)
+      }
+    } else if (kind === 'peer-writable') {
+      chmodSync(config, 0o660)
+    } else {
+      writeFileSync(config, 'x'.repeat(128 * 1024 + 1))
+    }
+
+    const before = inventory()
+    const result = launch('--elnox-probe-launch-config')
+
+    expect(result.status, result.stderr).toBe(1)
+    expect(result.stderr).toContain('config.yaml')
+    expect(result.stdout).toBe('')
+    expect(inventory()).toEqual(before)
   })
 
   test('refuses to build against a redirected receipt', async () => {

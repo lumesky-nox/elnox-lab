@@ -58,7 +58,7 @@ function hasOzonePlatform(args: readonly string[]): boolean {
   return args.some(arg => arg === '--ozone-platform' || arg.startsWith('--ozone-platform='))
 }
 
-function explicitOzonePlatform(args: readonly string[]): string | null {
+export function explicitOzonePlatform(args: readonly string[]): string | null {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? ''
 
@@ -76,7 +76,7 @@ function explicitOzonePlatform(args: readonly string[]): string | null {
   return null
 }
 
-function findOzoneHint(args: readonly string[]): string | undefined {
+export function findOzoneHint(args: readonly string[]): string | undefined {
   const hintArg = args.findLast(arg => arg.startsWith('--ozone-platform-hint='))
 
   return hintArg?.slice('--ozone-platform-hint='.length)

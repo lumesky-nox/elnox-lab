@@ -70,6 +70,31 @@ def test_repeated_desktop_admission_uses_only_installation_paths(installed):
     assert (peer / "config.yaml").read_text() == "fixture: keep\n"
 
 
+def test_desktop_launch_config_returns_only_flags_from_the_explicit_admitted_profile(installed):
+    prefix, peer = installed
+    profile = prefix / ".elnox/profiles/scout"
+    config = """desktop:
+  ssh_path: unrelated-ssh-setting
+  electron_flags: [--ozone-platform=x11]
+  renderer_accessibility: yes
+model: unrelated-model-setting
+"""
+    (profile / "config.yaml").write_text(config, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", prefix / "code/elnox_bootstrap.py", "desktop",
+         "--read-desktop-launch-config", "--profile", "scout"],
+        cwd=peer, env={"HOME": str(peer), "HERMES_HOME": str(peer), "HERMES_PROFILE": "echo"},
+        text=True, capture_output=True, check=False, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    admitted = json.loads(result.stdout)
+    assert admitted["profile"] == "scout"
+    assert admitted["desktop_launch_yaml"] == "desktop:\n  electron_flags: [--ozone-platform=x11]"
+    assert not (prefix / "desktop-state").exists()
+    assert (profile / "config.yaml").read_text(encoding="utf-8") == config
+    assert (peer / "config.yaml").read_text(encoding="utf-8") == "fixture: keep\n"
+
+
 def test_published_state_is_enrolled_once_and_preserves_owned_and_peer_files(installed):
     prefix, peer = installed
     with ThreadPoolExecutor(max_workers=2) as pool:

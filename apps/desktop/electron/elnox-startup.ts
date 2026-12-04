@@ -5,6 +5,9 @@ import path from 'node:path'
 import process from 'node:process'
 import { type Writable } from 'node:stream'
 
+import { readDesktopLaunchConfig } from './renderer-heap-flags'
+import { explicitOzonePlatform, findOzoneHint } from './wslg-launch'
+
 export interface ElnoxDesktopBuild {
   prefix: string
   python: string
@@ -102,7 +105,7 @@ function openCheckedPython(build: ElnoxDesktopBuild): number {
 
 function admitDesktop(
   build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer,
-  { profile, stateFd }: { profile?: string; stateFd?: number } = {}
+  { profile, stateFd, readLaunchConfig }: { profile?: string; stateFd?: number; readLaunchConfig?: boolean } = {}
 ): string {
   const python = openCheckedPython(build)
 
@@ -111,13 +114,16 @@ function admitDesktop(
 
     if (stateFd !== undefined) { args.push('--lease-desktop-state', '4') }
 
+    if (readLaunchConfig) { args.push('--read-desktop-launch-config') }
+
     const result = spawnSync('/proc/self/fd/3', ['-I', '-S', '-B', '-c', bootstrapCommand, bootstrap, ...args], {
       cwd: code,
       env: {},
       stdio: ['pipe', 'pipe', 'pipe', python, ...(stateFd === undefined ? [] : [stateFd])],
       input: source,
       encoding: 'utf8',
-      maxBuffer: 64 * 1024,
+      // JSON escaping can expand the bounded 128 KiB configuration stanza.
+      maxBuffer: readLaunchConfig ? 1024 * 1024 : 64 * 1024,
       timeout: profile ? 50000 : 10000
     })
 
@@ -148,7 +154,7 @@ export function checkedBackend(raw: string, context: DesktopContext) {
   return { backend, instance: active.instance_id as string }
 }
 
-function checkedDesktop(build: ElnoxDesktopBuild, stateFd?: number) {
+function checkedDesktop(build: ElnoxDesktopBuild, options: { stateFd?: number; readLaunchConfig?: boolean } = {}) {
   const uid = process.getuid?.()
 
   if (process.platform !== 'linux' || !uid || uid !== process.geteuid?.() || process.getgid?.() !== process.getegid?.()) {
@@ -167,10 +173,10 @@ function checkedDesktop(build: ElnoxDesktopBuild, stateFd?: number) {
   const checkReceipt = () => checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
   checkReceipt()
   const source = checkedBytes(bootstrap, uid, build.bootstrapDigest, 128 * 1024)
-  const admitted = admitDesktop(build, code, bootstrap, source, { stateFd })
+  const admitted = admitDesktop(build, code, bootstrap, source, options)
 
   checkReceipt()
-  const context = JSON.parse(admitted) as DesktopContext
+  const context = JSON.parse(admitted) as DesktopContext & { desktop_launch_yaml?: unknown }
 
   validateContext(context, build, uid)
 
@@ -182,7 +188,7 @@ export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
   const fd = openSync(state, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
 
   try {
-    const admitted = checkedDesktop(build, fd)
+    const admitted = checkedDesktop(build, { stateFd: fd })
     const identity = fstatSync(fd, { bigint: true })
 
     const checkState = () => {
@@ -229,11 +235,32 @@ export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
   }
 }
 
-export function probeElnoxDesktop(build: ElnoxDesktopBuild, probeBackend = false): number {
-  try {
-    const { admitted, context, checkReceipt, code, bootstrap, source } = checkedDesktop(build)
+function readElnoxLaunchConfig(yaml: unknown) {
+  if (typeof yaml !== 'string') {
+    throw new Error('the admitted profile did not return its desktop launch configuration')
+  }
 
-    if (probeBackend) {
+  const { electronFlags } = readDesktopLaunchConfig(yaml)
+  const platform = explicitOzonePlatform(electronFlags)
+  const hint = findOzoneHint(electronFlags)
+
+  return {
+    platform: platform === 'x11' || platform === 'wayland' ? platform : null,
+    hint: hint === 'x11' || hint === 'wayland' ? hint : null
+  }
+}
+
+export function probeElnoxDesktop(build: ElnoxDesktopBuild, mode: 'admission' | 'backend' | 'launch-config'): number {
+  try {
+    const { admitted, context, checkReceipt, code, bootstrap, source } = checkedDesktop(build, {
+      readLaunchConfig: mode === 'launch-config'
+    })
+
+    if (mode === 'launch-config') {
+      const launchConfig = readElnoxLaunchConfig(context.desktop_launch_yaml)
+
+      writeSync(1, `${JSON.stringify({ profile: context.profile, launch_config: launchConfig })}\n`)
+    } else if (mode === 'backend') {
       const { backend } = checkedBackend(admitDesktop(build, code, bootstrap, source, { profile: context.profile }), context)
 
       checkReceipt()

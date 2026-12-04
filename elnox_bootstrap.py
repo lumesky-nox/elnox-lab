@@ -898,6 +898,28 @@ def _leased_profile(code, context, surface):
         os.close(fd)
 
 
+def _desktop_launch_config(code, context):
+    """Project the electron_flags stanza for the build-bound launch config reader."""
+    with _leased_profile(code, context, "desktop") as profile_fd:
+        try:
+            data = _read_record(profile_fd, "config.yaml", os.getuid(), MAX_RESOLVER_BYTES)
+        except FileNotFoundError:
+            return ""
+    lines = [line.removesuffix("\r") for line in data.decode("utf-8").split("\n")]
+    start = next((index for index, line in enumerate(lines) if re.fullmatch(r"desktop:\s*(?:#.*)?", line)), None)
+    if start is None:
+        return ""
+    flags = ["desktop:"]
+    in_flags = False
+    for line in lines[start + 1:]:
+        if line and not line[0].isspace():
+            break
+        in_flags = line.startswith("  electron_flags:") or (in_flags and line.startswith("    - "))
+        if in_flags:
+            flags.append(line)
+    return "\n".join(flags)
+
+
 def _agent_command(code, argv):
     if sys.platform != "linux":
         raise BootstrapRefusal("agent management requires the verified Linux installation")
@@ -1109,6 +1131,7 @@ def main() -> int:
     mode.add_argument("--product-command", action="store_true")
     mode.add_argument("--owned-gateway", nargs=4, help=argparse.SUPPRESS)
     mode.add_argument("--probe-session-backend", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--read-desktop-launch-config", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--lease-desktop-state", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-desktop-backend", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-desktop-window-backend", type=int, help=argparse.SUPPRESS)
@@ -1131,6 +1154,8 @@ def main() -> int:
                 raise BootstrapRefusal("the backend probe requires admitted Linux desktop startup")
             context = _admit(code, "desktop", args.profile)
             return _launch_disposable_session(code, context, "desktop-probe", None, surface="desktop")
+        if args.read_desktop_launch_config and (sys.platform != "linux" or args.surface != "desktop"):
+            raise BootstrapRefusal("launch configuration requires admitted Linux desktop startup")
         if args.owned_gateway:
             if sys.platform != "linux" or args.surface not in {"cli", "acp", "desktop"} or args.profile is None:
                 raise BootstrapRefusal("owned gateway requires an admitted Linux fixture profile")
@@ -1138,6 +1163,8 @@ def main() -> int:
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,
                                               child=args.owned_gateway)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
+        if args.read_desktop_launch_config:
+            result["desktop_launch_yaml"] = _desktop_launch_config(code, result)
         broker_fd = (args.hold_desktop_window_backend if args.hold_desktop_window_backend is not None
                      else args.hold_desktop_backend)
         state_fd = args.lease_desktop_state if broker_fd is None else broker_fd
