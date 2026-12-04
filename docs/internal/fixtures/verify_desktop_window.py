@@ -9,7 +9,7 @@ import runpy
 import signal
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 import time
 
 
@@ -74,9 +74,15 @@ def _await_marker(process, state, runtime, integrated):
 
 
 def _assert_collision_and_crash(launch, root, env, state, runtime, integrated):
-    with subprocess.Popen(launch, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as first:
+    with (TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as output,
+          subprocess.Popen(launch, cwd=root, env=env, stdout=output, stderr=subprocess.STDOUT) as first):
         try:
-            _await_marker(first, state, runtime, integrated)
+            try:
+                _await_marker(first, state, runtime, integrated)
+            except RuntimeError as exc:
+                output.seek(0)
+                diagnostic = output.read(8192).strip()
+                raise RuntimeError(f"{exc} (launcher exit status {first.poll()})\n{diagnostic}") from exc
             first.send_signal(signal.SIGSTOP)
             busy = subprocess.run(launch, cwd=root, env=env, text=True, capture_output=True, timeout=35, check=False)
             if busy.returncode != 1 or "already leased" not in busy.stderr:
