@@ -21,6 +21,8 @@ from uuid import uuid4
 
 
 SOURCE = Path(__file__).resolve().parents[3]
+_PROMPT = b"Fenko streaming fixture"
+_STREAM = (b"first", b" second", b" third")
 
 
 def _launcher(bundle, arguments):
@@ -378,6 +380,10 @@ def _verify_confinement(prefix, native_assets, foreign):
                 _verify_provider_substitution(launcher, worker, generation, windows, foreign)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
+            try:
+                _verify_provider_streams(launcher, worker, generation, windows, foreign)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign)
@@ -397,7 +403,7 @@ def _verify_provider_substitution(launcher, worker, generation, windows, foreign
         with connection:
             connection.settimeout(3)
             connection.sendall(uuid4().hex.encode("ascii"))
-            return connection.recv(4)
+            return connection.recv(2)
 
     with (windows.checked(scratch, directory=True, share_write=True),
           socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider,
@@ -413,11 +419,85 @@ def _verify_provider_substitution(launcher, worker, generation, windows, foreign
             cwd=launcher.parent, env=_environment(), capture_output=True, text=True, timeout=30, check=False,
         )
         if (result.returncode != 1
-                or "serve the authenticated one-shot provider probe failed (Win32 result 5)" not in result.stderr):
+                or "serve the authenticated streaming provider probe failed (Win32 result 5)" not in result.stderr):
             raise RuntimeError(f"substitution probe did not reach provider authentication\n{result.stderr}")
         if received.result():
             raise RuntimeError("broker sent a request to a substituted provider")
     print("The broker refused a substituted provider before sending its test request.")
+
+
+def _provider_request(connection, proof):
+    connection.settimeout(5)
+    connection.sendall(proof.encode("ascii"))
+    with connection.makefile("rb") as request:
+        size = int.from_bytes(request.read(2), "big")
+        if size != len(_PROMPT) or request.read(size) != _PROMPT:
+            raise RuntimeError("provider received an unexpected broker request")
+
+
+def _send_provider_stream(connection, chunks):
+    for chunk in chunks:
+        # Deliberately split the length header from its payload.
+        connection.sendall(len(chunk).to_bytes(2, "big"))
+        connection.sendall(chunk)
+
+
+def _exercise_stream(listener, proof, scenario):
+    connection, _ = listener.accept()
+    with connection:
+        _provider_request(connection, proof)
+        if scenario == "disconnect":
+            return
+        if scenario == "stream":
+            _send_provider_stream(connection, (*_STREAM, b""))
+            return
+        if scenario == "duplicate-end":
+            _send_provider_stream(connection, (b"", b""))
+        elif scenario == "oversized":
+            connection.sendall((129).to_bytes(2, "big"))
+        elif scenario == "cancel":
+            _send_provider_stream(connection, _STREAM[:1])
+        # For the hung provider, send no bytes and observe bounded withdrawal.
+        if connection.recv(1):
+            raise RuntimeError(f"provider socket for {scenario} carried data after the request")
+
+
+def _verify_provider_streams(launcher, worker, generation, windows, foreign):
+    scenarios = {"stream": 1, "cancel": 2, "stale": 3, "malformed": 4, "disconnect": 5,
+                 "hung": 5, "oversized": 5, "duplicate-end": 5}
+    for scenario, mode in scenarios.items():
+        scratch = generation / ("provider-" + scenario)
+        scratch.mkdir(mode=0o700)
+        proof = uuid4().hex
+        with (windows.checked(scratch, directory=True, share_write=True),
+              socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider, ThreadPoolExecutor(max_workers=1) as pool):
+            provider.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            provider.bind(("127.0.0.1", 0))
+            provider.listen(1)
+            provider.settimeout(8)
+            port = str(provider.getsockname()[1])
+            unexpected = scenario in {"stale", "malformed"}
+            serving = None if unexpected else pool.submit(_exercise_stream, provider, proof, scenario)
+            result = subprocess.run([launcher, worker, scratch, foreign, port, f"elnox.fixture.{uuid4().hex}",
+                                     port, proof, str(mode)], cwd=launcher.parent, env=_environment(),
+                                    capture_output=True, text=True, timeout=25, check=False)
+            if unexpected:
+                if result.returncode != 1 or "streaming provider probe failed (Win32 result 13)" not in result.stderr:
+                    raise RuntimeError(f"broker did not refuse {scenario}: {result.stderr}")
+                provider.setblocking(False)
+                try:
+                    accepted, _ = provider.accept()
+                except BlockingIOError:
+                    pass
+                else:
+                    accepted.close()
+                    raise RuntimeError(f"{scenario} channel reached the provider")
+            else:
+                serving.result()
+                if result.returncode or "bounded broker stream reached its expected terminal frame" not in (
+                        scratch / "worker-trace").read_text(encoding="ascii"):
+                    raise RuntimeError(f"{scenario} stream did not settle: {result.stderr}")
+        print(f"Confined provider stream verified: {scenario}.", flush=True)
 
 
 def _run_confinement(launcher, worker, scratch, foreign):
@@ -433,17 +513,7 @@ def _run_confinement(launcher, worker, scratch, foreign):
         return result.returncode
 
     def provider_exchange(listener, proof):
-        connection, _ = listener.accept()
-        with connection:
-            connection.settimeout(2)
-            connection.sendall(proof.encode("ascii"))
-            with connection.makefile("rb") as request:
-                payload = request.read(4)
-                if payload != b"PING":
-                    raise RuntimeError("mock provider did not receive its fixed approved operation")
-                connection.sendall(b"part")
-                connection.sendall(b"done")
-        return payload
+        _exercise_stream(listener, proof, "stream")
 
     with (socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized,
           socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unavailable,
@@ -471,8 +541,8 @@ def _run_confinement(launcher, worker, scratch, foreign):
             cwd=launcher.parent, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
         )
         print(result.stdout.strip(), flush=True)
-        if approved_exchange.done() and approved_exchange.exception() is None and approved_exchange.result() == b"PING":
-            print("Owned provider authenticated and served the fixed broker request.")
+        if approved_exchange.done() and approved_exchange.exception() is None:
+            print("Owned provider authenticated and served the framed broker request.")
         unauthorized.setblocking(False)
         try:
             accepted, _ = unauthorized.accept()
@@ -493,7 +563,7 @@ def _run_confinement(launcher, worker, scratch, foreign):
         )
     if ({path.name for path in scratch.iterdir()} != {"worker-ok", "worker-trace"}
             or (scratch / "worker-ok").read_bytes() != b"confined"
-            or "approved provider returned both chunks through the one-shot broker\n" not in evidence
+            or "bounded broker stream reached its expected terminal frame\n" not in evidence
             or not evidence.endswith("loopback connection denied\n")):
         raise RuntimeError("confined worker did not demonstrate its expected scratch write")
     if foreign.read_bytes() != expected:

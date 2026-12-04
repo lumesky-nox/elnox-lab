@@ -15,8 +15,67 @@
 #define LENGTH(array) (sizeof(array) / sizeof((array)[0]))
 #define FIXTURE_WAIT_MS 15000
 #define PROVIDER_PROOF_SIZE 32
-#define PROVIDER_CHUNK_SIZE 4
-#define PROVIDER_PROBE 1
+#define BROKER_VERSION 1
+#define GENERATION_SIZE 32
+#define FRAME_HEADER (4 + GENERATION_SIZE)
+#define MAX_FRAME_BODY 128
+#define MAX_STREAM_BODY 512
+#define MAX_STREAM_CHUNKS 16
+#define BROKER_WAIT_MS 2500
+
+enum frame_type { BEGIN_REQUEST = 1, CANCEL_REQUEST, STREAM_CHUNK, STREAM_END, STREAM_ERROR, STREAM_CANCELLED };
+enum fixture_mode { DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE, ERROR_PROBE };
+
+typedef struct {
+    BYTE type;
+    WORD length;
+    BYTE body[MAX_FRAME_BODY];
+} BrokerFrame;
+
+static BOOL load_identifier(const wchar_t *wide, char *id)
+{
+    if (wcslen(wide) != GENERATION_SIZE)
+        return FALSE;
+    for (size_t index = 0; index < GENERATION_SIZE; index++) {
+        if (!wcschr(L"0123456789abcdef", wide[index]))
+            return FALSE;
+        id[index] = (char)wide[index];
+    }
+    return TRUE;
+}
+
+static void encode_header(BYTE *buffer, BYTE version, BYTE type, WORD length, const char *generation)
+{
+    buffer[0] = version;
+    buffer[1] = type;
+    buffer[2] = (BYTE)(length >> 8);
+    buffer[3] = (BYTE)length;
+    memcpy(buffer + 4, generation, GENERATION_SIZE);
+}
+
+static DWORD decode_header(const BYTE *header, const char *generation, BrokerFrame *frame)
+{
+    if (header[0] != BROKER_VERSION || memcmp(header + 4, generation, GENERATION_SIZE))
+        return ERROR_INVALID_DATA;
+    frame->type = header[1];
+    frame->length = (WORD)(((WORD)header[2] << 8) | header[3]);
+    return frame->length <= MAX_FRAME_BODY ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+}
+
+static DWORD read_exact(HANDLE pipe, void *data, DWORD size)
+{
+    BYTE *cursor = data;
+    while (size) {
+        DWORD count;
+        if (!ReadFile(pipe, cursor, size, &count, NULL))
+            return GetLastError();
+        if (!count)
+            return ERROR_HANDLE_EOF;
+        cursor += count;
+        size -= count;
+    }
+    return ERROR_SUCCESS;
+}
 
 static int finish_connect(SOCKET client, int *ready, int *pending_error)
 {
@@ -132,33 +191,70 @@ static int unlisted_handle_denial(HANDLE unlisted, const wchar_t *foreign)
     }
 }
 
-static int broker_exchange(HANDLE request, HANDLE reply, BYTE operation)
+static DWORD send_request(HANDLE pipe, BYTE version, BYTE type, const char *generation,
+                          const char *body, WORD size)
 {
+    BYTE buffer[FRAME_HEADER + MAX_FRAME_BODY];
+    encode_header(buffer, version, type, size, generation);
+    if (size)
+        memcpy(buffer + FRAME_HEADER, body, size);
     DWORD written;
-    if (!WriteFile(request, &operation, sizeof(operation), &written, NULL))
-        return denial(BROKER_EXCHANGE, GetLastError());
-    CloseHandle(request);
-    if (written != sizeof(operation))
-        return denial(BROKER_EXCHANGE, ERROR_WRITE_FAULT);
-    char response[2 * PROVIDER_CHUNK_SIZE];
-    DWORD received = 0, count;
-    while (received < sizeof(response)) {
-        if (!ReadFile(reply, response + received, (DWORD)sizeof(response) - received, &count, NULL))
-            return denial(BROKER_EXCHANGE, GetLastError());
-        if (!count)
-            return denial(BROKER_EXCHANGE, ERROR_HANDLE_EOF);
-        received += count;
+    if (!WriteFile(pipe, buffer, FRAME_HEADER + size, &written, NULL))
+        return GetLastError();
+    return written == (DWORD)FRAME_HEADER + size ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
+}
+
+static DWORD receive_reply(HANDLE pipe, const char *generation, BrokerFrame *frame)
+{
+    BYTE header[FRAME_HEADER];
+    DWORD error = read_exact(pipe, header, sizeof(header));
+    if (!error)
+        error = decode_header(header, generation, frame);
+    return error ? error : read_exact(pipe, frame->body, frame->length);
+}
+
+static DWORD broker_exchange(HANDLE request, HANDLE reply, const char *generation, enum fixture_mode mode)
+{
+    static const char prompt[] = "Fenko streaming fixture";
+    static const char *chunks[] = {"first", " second", " third"};
+    char requested[GENERATION_SIZE];
+    memcpy(requested, generation, sizeof(requested));
+    if (mode == STALE_PROBE)
+        requested[0] = requested[0] == '0' ? '1' : '0';
+    DWORD error = send_request(request, mode == MALFORMED_PROBE ? 0 : BROKER_VERSION,
+                               BEGIN_REQUEST, requested, prompt, sizeof(prompt) - 1);
+    if (error)
+        return error;
+
+    BrokerFrame frame;
+    unsigned chunk = 0;
+    BYTE terminal = mode == CANCEL_PROBE ? STREAM_CANCELLED : mode == ERROR_PROBE ? STREAM_ERROR : STREAM_END;
+    while ((error = receive_reply(reply, generation, &frame)) == ERROR_SUCCESS && frame.type == STREAM_CHUNK) {
+        if (chunk >= LENGTH(chunks) || frame.length != strlen(chunks[chunk])
+            || memcmp(frame.body, chunks[chunk], frame.length))
+            return ERROR_INVALID_DATA;
+        if (++chunk == 1 && mode == CANCEL_PROBE) {
+            error = send_request(request, BROKER_VERSION, CANCEL_REQUEST, generation, NULL, 0);
+            if (error)
+                return error;
+        }
     }
-    if (memcmp(response, "partdone", sizeof(response)))
-        return denial(BROKER_EXCHANGE, ERROR_INVALID_DATA);
-    if (ReadFile(reply, response, 1, &count, NULL) || GetLastError() != ERROR_BROKEN_PIPE)
-        return denial(BROKER_EXCHANGE, ERROR_INVALID_DATA);
+    if (error)
+        return error;
+    unsigned required = mode == CANCEL_PROBE ? 1 : mode == ERROR_PROBE ? 0 : (unsigned)LENGTH(chunks);
+    if (frame.type != terminal || frame.length || (mode != ERROR_PROBE && chunk != required))
+        return ERROR_INVALID_DATA;
+    CloseHandle(request);
+    DWORD count;
+    if (ReadFile(reply, frame.body, 1, &count, NULL) || GetLastError() != ERROR_BROKEN_PIPE)
+        return ERROR_INVALID_DATA;
     CloseHandle(reply);
-    return 0;
+    return ERROR_SUCCESS;
 }
 
 static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short port,
-                  DWORD supervisor_pid, HANDLE unlisted, HANDLE request, HANDLE reply, BYTE operation)
+                  DWORD supervisor_pid, HANDLE unlisted, HANDLE request, HANDLE reply,
+                  const char *generation, enum fixture_mode mode)
 {
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32))
         return denial(DLL_SEARCH, GetLastError());
@@ -213,10 +309,12 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     if (error != ERROR_ACCESS_DENIED && error != ERROR_CHILD_PROCESS_BLOCKED)
         return denial(CHILD_PROCESS, error);
     trace_step("child process creation denied\n");
-    result = broker_exchange(request, reply, operation);
+    result = (int)broker_exchange(request, reply, generation, mode);
     if (result)
-        return result;
-    trace_step("approved provider returned both chunks through the one-shot broker\n");
+        return denial(BROKER_EXCHANGE, (DWORD)result);
+    trace_step("bounded broker stream reached its expected terminal frame\n");
+    if (mode != DIRECT_PROBE)
+        return 0;
     BOOL endpoint_attempted = FALSE;
     result = loopback_result(port, &endpoint_attempted);
     if (endpoint_attempted && result == WSAEACCES) {
@@ -238,11 +336,12 @@ int wmain(int argc, wchar_t **argv)
         BOOL endpoint_attempted = FALSE;
         return loopback_result((unsigned short)wcstoul(argv[2], NULL, 10), &endpoint_attempted);
     }
-    if (argc == 9 && !wcscmp(argv[1], L"--worker"))
+    char generation[GENERATION_SIZE];
+    if (argc == 10 && !wcscmp(argv[1], L"--worker") && load_identifier(argv[8], generation))
         return worker(image, argv[2], (unsigned short)wcstoul(argv[3], NULL, 10),
                       wcstoul(argv[4], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[5], NULL, 10),
                       (HANDLE)(uintptr_t)wcstoull(argv[6], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[7], NULL, 10),
-                      (BYTE)wcstoul(argv[8], NULL, 10));
+                      generation, (enum fixture_mode)wcstoul(argv[9], NULL, 10));
     return 1;
 }
 #else
@@ -293,64 +392,169 @@ static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
     return verified;
 }
 
-static DWORD read_provider_request(HANDLE request, HANDLE process)
+typedef struct {
+    HANDLE request;
+    HANDLE reply;
+    HANDLE worker;
+    const char *generation;
+    ULONGLONG deadline;
+} ProviderChannel;
+
+static DWORD live_channel(const ProviderChannel *channel)
 {
-    BYTE operation = 0;
-    BOOL received = FALSE;
-    ULONGLONG deadline = GetTickCount64() + 5000;
-    while (GetTickCount64() < deadline && WaitForSingleObject(process, 0) == WAIT_TIMEOUT) {
-        DWORD pending, count;
-        if (!PeekNamedPipe(request, NULL, 0, NULL, &pending, NULL)) {
-            DWORD error = GetLastError();
-            if (error == ERROR_BROKEN_PIPE && received)
-                return operation == PROVIDER_PROBE ? ERROR_SUCCESS : ERROR_INVALID_DATA;
-            return error;
-        }
-        if (pending) {
-            if (received || pending != sizeof(operation))
-                return ERROR_INVALID_DATA;
-            if (!ReadFile(request, &operation, sizeof(operation), &count, NULL))
-                return GetLastError();
-            if (count != sizeof(operation))
-                return ERROR_INVALID_DATA;
-            received = TRUE;
-        }
-        Sleep(5);
-    }
-    return WAIT_TIMEOUT;
+    if (WaitForSingleObject(channel->worker, 0) != WAIT_TIMEOUT)
+        return ERROR_BROKEN_PIPE;
+    return GetTickCount64() < channel->deadline ? ERROR_SUCCESS : WAIT_TIMEOUT;
 }
 
-static DWORD receive_provider_bytes(SOCKET peer, char *data, int remaining, ULONGLONG deadline)
+/* Peek first so that a split or stalled pipe frame never blocks the broker. */
+static DWORD poll_request(const ProviderChannel *channel, BrokerFrame *frame)
 {
-    while (remaining > 0) {
-        ULONGLONG now = GetTickCount64();
-        if (now >= deadline)
-            return WSAETIMEDOUT;
-        ULONGLONG budget = deadline - now;
-        struct timeval timeout = {(long)(budget / 1000), (long)(budget % 1000) * 1000};
-        fd_set readable;
-        FD_ZERO(&readable);
-        FD_SET(peer, &readable);
-        int ready = select(0, &readable, NULL, NULL, &timeout);
-        if (ready == SOCKET_ERROR)
-            return (DWORD)WSAGetLastError();
-        if (!ready)
-            return WSAETIMEDOUT;
-        int count = recv(peer, data, remaining, 0);
-        if (count == SOCKET_ERROR)
-            return (DWORD)WSAGetLastError();
-        if (!count)
-            return ERROR_HANDLE_EOF;
-        data += count;
-        remaining -= count;
+    BYTE header[FRAME_HEADER];
+    DWORD count, pending;
+    if (!PeekNamedPipe(channel->request, header, sizeof(header), &count, &pending, NULL))
+        return GetLastError();
+    if (count != sizeof(header))
+        return ERROR_NO_DATA;
+    DWORD error = decode_header(header, channel->generation, frame);
+    if (error)
+        return error;
+    if (pending < (DWORD)sizeof(header) + frame->length)
+        return ERROR_NO_DATA;
+    error = read_exact(channel->request, header, sizeof(header));
+    return error ? error : read_exact(channel->request, frame->body, frame->length);
+}
+
+static DWORD check_cancel(const ProviderChannel *channel)
+{
+    DWORD error = live_channel(channel);
+    if (error)
+        return error;
+    BrokerFrame frame;
+    error = poll_request(channel, &frame);
+    if (error == ERROR_NO_DATA)
+        return ERROR_SUCCESS;
+    if (error)
+        return error;
+    return frame.type == CANCEL_REQUEST && frame.length == 0 ? ERROR_CANCELLED : ERROR_INVALID_DATA;
+}
+
+static DWORD send_reply(const ProviderChannel *channel, BYTE type, const void *body, WORD size)
+{
+    BYTE buffer[FRAME_HEADER + MAX_FRAME_BODY];
+    encode_header(buffer, BROKER_VERSION, type, size, channel->generation);
+    if (size)
+        memcpy(buffer + FRAME_HEADER, body, size);
+    DWORD total = FRAME_HEADER + size;
+    for (DWORD offset = 0; offset < total;) {
+        DWORD error = live_channel(channel);
+        if (error)
+            return error;
+        DWORD written;
+        if (!WriteFile(channel->reply, buffer + offset, total - offset, &written, NULL))
+            return GetLastError();
+        offset += written;
+        if (!written)
+            Sleep(5);
     }
     return ERROR_SUCCESS;
 }
 
-static DWORD serve_provider_probe(HANDLE request, HANDLE reply, HANDLE process,
-                                  unsigned short port, const char *proof)
+static DWORD await_begin(const ProviderChannel *channel, BrokerFrame *frame)
 {
-    DWORD error = read_provider_request(request, process);
+    DWORD error;
+    do {
+        error = live_channel(channel);
+        if (error)
+            return error;
+        error = poll_request(channel, frame);
+        if (error == ERROR_NO_DATA)
+            Sleep(5);
+    } while (error == ERROR_NO_DATA);
+    if (!error && (frame->type != BEGIN_REQUEST || !frame->length))
+        return ERROR_INVALID_DATA;
+    return error;
+}
+
+static DWORD provider_io(const ProviderChannel *channel, SOCKET peer, void *buffer, int size, BOOL sending)
+{
+    char *cursor = buffer;
+    while (size) {
+        DWORD error = check_cancel(channel);
+        if (error)
+            return error;
+        fd_set ready;
+        FD_ZERO(&ready);
+        FD_SET(peer, &ready);
+        struct timeval interval = {0, 20000};
+        int selected = select(0, sending ? NULL : &ready, sending ? &ready : NULL, NULL, &interval);
+        if (selected == SOCKET_ERROR)
+            return (DWORD)WSAGetLastError();
+        if (!selected)
+            continue;
+        int count = sending ? send(peer, cursor, size, 0) : recv(peer, cursor, size, 0);
+        if (count == SOCKET_ERROR) {
+            error = (DWORD)WSAGetLastError();
+            if (error == WSAEWOULDBLOCK)
+                continue;
+            return error;
+        }
+        if (!count)
+            return ERROR_HANDLE_EOF;
+        cursor += count;
+        size -= count;
+    }
+    return ERROR_SUCCESS;
+}
+
+static DWORD connect_provider(SOCKET peer, unsigned short port)
+{
+    u_long nonblocking = 1;
+    if (ioctlsocket(peer, FIONBIO, &nonblocking) == SOCKET_ERROR)
+        return (DWORD)WSAGetLastError();
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(peer, (struct sockaddr *)&address, sizeof(address)) != SOCKET_ERROR)
+        return ERROR_SUCCESS;
+    int ready, pending_error;
+    DWORD error = (DWORD)WSAGetLastError();
+    return error == WSAEWOULDBLOCK ? (DWORD)finish_connect(peer, &ready, &pending_error) : error;
+}
+
+static DWORD relay_provider_stream(const ProviderChannel *channel, SOCKET peer)
+{
+    unsigned total = 0;
+    for (unsigned index = 0; index <= MAX_STREAM_CHUNKS; index++) {
+        BYTE size[2];
+        DWORD error = provider_io(channel, peer, size, sizeof(size), FALSE);
+        if (error)
+            return error;
+        WORD length = (WORD)(((WORD)size[0] << 8) | size[1]);
+        if (!length) {
+            /* EOF authenticates the terminal boundary and rejects a second completion. */
+            error = provider_io(channel, peer, size, 1, FALSE);
+            return error == ERROR_HANDLE_EOF ? ERROR_SUCCESS : error ? error : ERROR_INVALID_DATA;
+        }
+        if (index == MAX_STREAM_CHUNKS || length > MAX_FRAME_BODY || length > MAX_STREAM_BODY - total)
+            return ERROR_BUFFER_OVERFLOW;
+        BYTE body[MAX_FRAME_BODY];
+        error = provider_io(channel, peer, body, length, FALSE);
+        if (!error)
+            error = send_reply(channel, STREAM_CHUNK, body, length);
+        if (error)
+            return error;
+        total += length;
+    }
+    return ERROR_INVALID_DATA;
+}
+
+static DWORD serve_provider(const ProviderChannel *channel, unsigned short port, const char *proof,
+                            enum fixture_mode mode)
+{
+    BrokerFrame request;
+    DWORD error = await_begin(channel, &request);
     if (error)
         return error;
     WSADATA data;
@@ -358,67 +562,46 @@ static DWORD serve_provider_probe(HANDLE request, HANDLE reply, HANDLE process,
     if (error)
         return error;
     SOCKET peer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (peer == INVALID_SOCKET) {
-        error = (DWORD)WSAGetLastError();
-        goto done;
-    }
-    u_long nonblocking = 1;
-    if (ioctlsocket(peer, FIONBIO, &nonblocking) == SOCKET_ERROR) {
-        error = (DWORD)WSAGetLastError();
-        goto done;
-    }
-    struct sockaddr_in address = {0};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(port);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (connect(peer, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR) {
-        int ready, pending_error;
-        error = (DWORD)WSAGetLastError();
-        if (error == WSAEWOULDBLOCK)
-            error = (DWORD)finish_connect(peer, &ready, &pending_error);
-        if (error)
-            goto done;
-    }
-    ULONGLONG deadline = GetTickCount64() + 2000;
-    char observed[PROVIDER_PROOF_SIZE], chunk[PROVIDER_CHUNK_SIZE];
-    error = receive_provider_bytes(peer, observed, sizeof(observed), deadline);
-    if (error)
-        goto done;
-    if (memcmp(proof, observed, sizeof(observed))) {
+    error = peer == INVALID_SOCKET ? (DWORD)WSAGetLastError() : connect_provider(peer, port);
+    char observed[PROVIDER_PROOF_SIZE];
+    if (!error)
+        error = provider_io(channel, peer, observed, sizeof(observed), FALSE);
+    if (!error && memcmp(proof, observed, sizeof(observed)))
         error = ERROR_ACCESS_DENIED;
-        goto done;
-    }
-    int sent = send(peer, "PING", 4, 0);
-    if (sent != 4) {
-        error = sent == SOCKET_ERROR ? (DWORD)WSAGetLastError() : ERROR_WRITE_FAULT;
-        goto done;
-    }
-    for (int index = 0; index < 2; index++) {
-        DWORD written;
-        error = receive_provider_bytes(peer, chunk, sizeof(chunk), deadline);
-        if (error)
-            goto done;
-        if (!WriteFile(reply, chunk, sizeof(chunk), &written, NULL)) {
-            error = GetLastError();
-            goto done;
-        }
-        if (written != sizeof(chunk)) {
-            error = ERROR_WRITE_FAULT;
-            goto done;
-        }
-    }
-done:
+    /* The socket receives no conversation bytes until its launch proof matches. */
+    BYTE size[] = {(BYTE)(request.length >> 8), (BYTE)request.length};
+    if (!error)
+        error = provider_io(channel, peer, size, sizeof(size), TRUE);
+    if (!error)
+        error = provider_io(channel, peer, request.body, request.length, TRUE);
+    if (!error)
+        error = relay_provider_stream(channel, peer);
     if (peer != INVALID_SOCKET)
         closesocket(peer);
     WSACleanup();
-    return error;
+
+    ProviderChannel terminal = *channel;
+    terminal.deadline = GetTickCount64() + 500;
+    BYTE state = error == ERROR_CANCELLED ? STREAM_CANCELLED : error ? STREAM_ERROR : STREAM_END;
+    DWORD report = send_reply(&terminal, state, NULL, 0);
+    if (report)
+        return report;
+    if ((!error && mode != ERROR_PROBE && mode != CANCEL_PROBE)
+        || (error == ERROR_CANCELLED && mode == CANCEL_PROBE)
+        || (error && error != ERROR_ACCESS_DENIED && mode == ERROR_PROBE))
+        return ERROR_SUCCESS;
+    return error ? error : ERROR_INVALID_DATA;
 }
 
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
-                  wchar_t *python_root)
+                  wchar_t *python_root, enum fixture_mode mode)
 {
     BOOL broker = python_root == NULL;
+    char generation[GENERATION_SIZE];
+    const wchar_t *generation_text = wcsrchr(profile, L'.');
+    if (broker && (!generation_text || !load_identifier(++generation_text, generation)))
+        return 1;
     wchar_t user_local[MAX_PATH];
     HRESULT status = SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, user_local);
     if (FAILED(status) || !SetEnvironmentVariableW(L"LOCALAPPDATA", user_local)) {
@@ -477,11 +660,13 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (unlisted == INVALID_HANDLE_VALUE)
         goto failed;
     if (broker) {
-        phase = L"create the one-shot provider control pipes";
-        if (!CreatePipe(&request_read, &request_write, &inheritable, 0)
-            || !CreatePipe(&reply_read, &reply_write, &inheritable, 0)
+        phase = L"create the bounded provider control pipes";
+        DWORD reply_mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+        if (!CreatePipe(&request_read, &request_write, &inheritable, 4096)
+            || !CreatePipe(&reply_read, &reply_write, &inheritable, 4096)
             || !SetHandleInformation(request_read, HANDLE_FLAG_INHERIT, 0)
-            || !SetHandleInformation(reply_write, HANDLE_FLAG_INHERIT, 0))
+            || !SetHandleInformation(reply_write, HANDLE_FLAG_INHERIT, 0)
+            || !SetNamedPipeHandleState(reply_write, &reply_mode, NULL, NULL))
             goto failed;
         allowed[0] = request_write;
         allowed[1] = reply_read;
@@ -520,10 +705,10 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     phase = L"construct isolated startup configuration";
     UINT root_length = GetSystemWindowsDirectoryW(system_root, (UINT)LENGTH(system_root));
     int command_length = broker
-        ? swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %u",
+        ? swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %ls %u",
                      image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
                      (unsigned long long)(uintptr_t)request_write, (unsigned long long)(uintptr_t)reply_read,
-                     (unsigned)PROVIDER_PROBE)
+                     generation_text, (unsigned)mode)
         : swprintf_s(command, LENGTH(command), L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\"",
                      image, python_root, foreign);
     if (!root_length || root_length >= LENGTH(system_root)
@@ -562,14 +747,16 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (ResumeThread(child.hThread) != 1)
         goto failed;
     if (broker) {
-        phase = L"serve the authenticated one-shot provider probe";
-        error = serve_provider_probe(request_read, reply_write, child.hProcess, provider_port, proof);
+        phase = L"serve the authenticated streaming provider probe";
+        ProviderChannel channel = {request_read, reply_write, child.hProcess, generation, GetTickCount64() + BROKER_WAIT_MS};
+        error = serve_provider(&channel, provider_port, proof, mode);
         CloseHandle(reply_write);
         reply_write = NULL;
         if (error)
             goto finish;
-        wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
-                child.dwProcessId, sid_text, port, image);
+        if (mode == DIRECT_PROBE)
+            wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
+                    child.dwProcessId, sid_text, port, image);
         fflush(stdout);
     }
     phase = L"wait for confined worker";
@@ -636,16 +823,21 @@ finish:
 int wmain(int argc, wchar_t **argv)
 {
     if (argc == 7 && !wcscmp(argv[1], L"--python"))
-        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3]);
-    if (argc != 8 || wcslen(argv[7]) != PROVIDER_PROOF_SIZE)
+        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE);
+    if (argc != 8 && argc != 9)
         return 1;
     char proof[PROVIDER_PROOF_SIZE];
-    for (size_t index = 0; index < sizeof(proof); index++) {
-        if (!wcschr(L"0123456789abcdef", argv[7][index]))
+    if (!load_identifier(argv[7], proof))
+        return 1;
+    enum fixture_mode mode = DIRECT_PROBE;
+    if (argc == 9) {
+        wchar_t *end;
+        unsigned long selected = wcstoul(argv[8], &end, 10);
+        if (!selected || *end || selected > ERROR_PROBE)
             return 1;
-        proof[index] = (char)argv[7][index];
+        mode = (enum fixture_mode)selected;
     }
     return launch(argv[1], argv[2], argv[3], (unsigned short)wcstoul(argv[4], NULL, 10), argv[5],
-                  (unsigned short)wcstoul(argv[6], NULL, 10), proof, NULL);
+                  (unsigned short)wcstoul(argv[6], NULL, 10), proof, NULL, mode);
 }
 #endif
