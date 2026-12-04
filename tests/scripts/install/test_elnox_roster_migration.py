@@ -13,7 +13,7 @@ import pytest
 
 import elnox_bootstrap as bootstrap
 from elnox_roster_migration import GATE
-from hermes_state import SessionDB
+from tests.waiting import wait_until
 
 
 pytestmark = pytest.mark.platforms("linux")
@@ -46,8 +46,7 @@ def _snapshot(root):
             for item in root.rglob("*")}
 
 
-@pytest.fixture
-def legacy(tmp_path):
+def legacy_installer(tmp_path):
     predecessor = tmp_path / "legacy-checkout"
     (predecessor / "scripts").mkdir(parents=True)
     for name in ("elnox_bootstrap.py", "elnox_agents.py", "elnox_provision.py", "product_ownership.py",
@@ -56,10 +55,15 @@ def legacy(tmp_path):
         if previous.returncode:
             pytest.skip("the pinned legacy installer commit is required for migration integration tests")
         (predecessor / name).write_bytes(previous.stdout)
+    return predecessor / "scripts/install_elnox.py"
+
+
+@pytest.fixture
+def legacy(tmp_path):
     prefix, peer = tmp_path / "elnox", tmp_path / "hermes"
     (peer / "profiles/null").mkdir(parents=True)
     (peer / "profiles/null/SOUL.md").write_text("Peer persona\n")
-    old_install = _run(sys.executable, "-I", "-S", "-B", predecessor / "scripts/install_elnox.py",
+    old_install = _run(sys.executable, "-I", "-S", "-B", legacy_installer(tmp_path),
                        "--prefix", prefix, "--foreign-root", peer)
     assert old_install.returncode == 0, old_install.stderr
     return prefix, peer, prefix / ".elnox/profiles"
@@ -74,6 +78,8 @@ def _open_store(prefix, profile, *, create=False):
 
 
 def test_legacy_upgrade_preserves_roles_persona_sqlite_and_peer(legacy):
+    from hermes_state import SessionDB
+
     prefix, peer, profiles = legacy
     before_peer = _snapshot(peer)
     config = profiles / "forge/config.yaml"
@@ -173,7 +179,9 @@ runpy.run_path(entry, run_name="__main__")
     assert _snapshot(peer) == before_peer
 
 
-@pytest.mark.parametrize("problem", ["fenko", "null", "custom-echo", "missing-home", "leases", "gateway", "unrelated-gate"])
+@pytest.mark.parametrize("problem", [
+    "fenko", "null", "custom-echo", "missing-home", "leases", "gateway", "unrelated-gate", "copied-root", "gateway-pin",
+])
 def test_refuses_ambiguous_or_active_installation_without_writes(legacy, problem):
     prefix, peer, profiles = legacy
     lease = None
@@ -189,6 +197,13 @@ def test_refuses_ambiguous_or_active_installation_without_writes(legacy, problem
             fcntl.flock(lease, fcntl.LOCK_SH)
         case "gateway":
             (profiles / "forge/gateway.pid").write_text("fixture\n")
+        case "gateway-pin":
+            receipt = prefix / "code/.elnox-install.json"
+            record = json.loads(receipt.read_bytes())
+            receipt.write_text(json.dumps({**record, "gateway_profile": "echo"}))
+        case "copied-root":
+            original = profiles.parent.rename(prefix / "copied-from")
+            shutil.copytree(original, profiles.parent)
         case "unrelated-gate":
             gate = prefix / "code" / GATE
             gate.touch(mode=0o600)
@@ -212,3 +227,22 @@ def test_respects_preexisting_specialist_removals_and_renames(legacy):
     assert done.returncode == 0, done.stderr
     assert [row["name"] for row in json.loads(_cli(prefix, "agent", "list").stdout)] == ["fenko", "null", "my-scout"]
     assert json.loads((profiles.parent / _SEED).read_bytes())["defaults"] == ["fenko", "scout", "echo", "null"]
+
+
+def test_migration_refuses_a_legacy_editor_waiting_for_input(legacy):
+    prefix, _, _ = legacy
+    before = _cli(prefix, "agent", "read", "forge", "soul")
+    args = [prefix / "bin/elnox", "agent", "write", "forge", "soul", "--if-sha256", before.stderr.strip()]
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as edit:
+        try:
+            command = Path(f"/proc/{edit.pid}/cmdline")
+            entry = os.fsencode(prefix / "code/elnox_bootstrap.py")
+            wait_until(lambda: entry in command.read_bytes().split(b"\0"),
+                       timeout=5, what="the legacy editor entry process")
+            refused = _migrate(prefix)
+            assert refused.returncode == 1 and "launcher is still active" in refused.stderr
+            assert not (prefix / "code" / GATE).exists()
+        finally:
+            edit.terminate()
+            edit.wait(timeout=10)
+    assert _migrate(prefix).returncode == 0

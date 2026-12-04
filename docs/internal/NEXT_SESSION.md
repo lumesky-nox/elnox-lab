@@ -8,7 +8,7 @@ Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXIST
 
 ## Current checkpoint — default agent identity
 
-The owner fixed the roster at **Fenko → scout → echo → null**. Fenko is the protected permanent home and orchestrator. scout is research and retains Quick and Deep config slots. echo is coding and debugging. null is reasoning, architecture and planning, with `"null"` always a literal profile ID. Start from the pushed `elnox-development` tip. Read [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration) and the newest [TEST_RESULTS.md](TEST_RESULTS.md) entry before changing the roster.
+The owner fixed the roster at **Fenko → scout → echo → null**. Fenko is the protected permanent home and orchestrator. scout is research and retains Quick and Deep config slots. echo is coding and debugging. null is reasoning, architecture and planning, with `"null"` always a literal profile ID. The main implementation is `e45a395abdb42d1d635819a4fad1f6b6e68c5265`. Start from the pushed `elnox-development` tip. Read [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration) and the newest [TEST_RESULTS.md](TEST_RESULTS.md) entry before changing the roster.
 
 Version 2 aliases the compatibility selector `default` to Fenko for interactive product launches, preserves the inherited data root internally, ignores the v1 sticky file and requires the verified Fenko inode. Supported mutations are in the installed `elnox agent` commands. Existing source installations use the explicit, resumable offline transaction. The retired names remain only in legacy adapters, optional compatibility distributions, and historical evidence. The prior optional audit distribution is now `review`.
 
@@ -63,7 +63,7 @@ Two-turn Ink and ACP fixtures exercised provider history. The overlapping-turn t
 
 The lifecycle checkpoint `a3534174c3`, with a portable test-collection follow-up at `533739b95a`, adds an eight-second shutdown watchdog, canonical ACP admission cancellation and locked scratch ownership records. Eleven packaged cases passed, including launcher death during streaming and a stalled provider response, next-launch cleanup, a new prompt after ACP cancellation, simultaneous Hermes and elnox turns and refusal to recover a crashed gateway. Cleanup preserves unmarked and foreign generations. See TEST_RESULTS.md for scoped runs and skips.
 
-Optional SCOUT, VECTOR, FORGE, AXIOM and ECHO distributions landed at `9168c5c42a` under `starter-profiles/`. At `2d26626400` the sources define quick research, deep research, coding, complex reasoning and audit/review roles. Use the local source installer explicitly for each role. Their manifests and configs leave model choice to the user, expose no tools by default in the verified surfaces and preserve the independent MORPHY home. The protected Linux session fixture copies a selected persona only.
+Optional SCOUT, VECTOR, FORGE, AXIOM and ECHO distributions landed at `9168c5c42a` under `starter-profiles/`. At `2d26626400` the sources define quick research, deep research, coding, complex reasoning and audit/review roles. Use the local source installer explicitly for each role. Those historical manifests and configs left model choice to the user, supplied empty tool selections and preserved the then-current MORPHY home. The protected Linux session fixture copies a selected persona only.
 
 ## Historical v1 four-agent provisioning
 

@@ -144,14 +144,14 @@ def provision_commands(parent: Path, *, default_agents: bool = False) -> Path:
 
 
 def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_port: int, model: str,
-                      retained: bool = False) -> Path:
+                      retained: bool = False, installer: Path | None = None) -> Path:
     """Stage an opted-in Linux session fixture from the committed engine and pinned local inputs."""
     source = Path(__file__).resolve().parents[3]
     if retained:
         peer = parent / "hermes-peer"
         peer.mkdir(mode=0o700)
         bundle = parent / "installed"
-        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(source / "scripts/install_elnox.py"),
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(installer or source / "scripts/install_elnox.py"),
                                  "--prefix", str(bundle), "--foreign-root", str(peer)],
                                 cwd=source, env={"HOME": str(peer), "HERMES_HOME": str(peer)},
                                 capture_output=True, text=True, timeout=30, check=False)
@@ -174,7 +174,8 @@ def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_
     gateway = code / "elnox_gateway.py"
     shutil.copyfile(source / gateway.name, gateway)
     agents = code / "elnox_agents.py"
-    shutil.copyfile(source / agents.name, agents)
+    if not retained:
+        shutil.copyfile(source / agents.name, agents)
     runtime = code / "session-runtime"
     tui = runtime / "tui"
     tui.mkdir(parents=True, mode=0o700)

@@ -144,7 +144,7 @@ class Agents:
 
     def list(self, _):
         home = self.context.get("home_agent")
-        selected = self.api.current_profile()
+        selected = home or self.api.current_profile()
         roster = {name: (display, role) for name, display, role in self.api.roster} if home else {}
         agents = [] if home else [{"name": "default", "enabled": True, "main": selected == "default", "reserved": True}]
         names = set(os.listdir(self.profiles))
@@ -152,7 +152,7 @@ class Agents:
             if name == "default" or not PROFILE_NAME.fullmatch(name):
                 continue
             with self._profile(name) as fd:
-                entry = {"name": name, "enabled": not self._disabled(fd), "main": (home or selected) == name,
+                entry = {"name": name, "enabled": not self._disabled(fd), "main": selected == name,
                          "reserved": home == name}
                 if name in roster:
                     entry["display_name"], entry["description"] = roster[name]

@@ -225,24 +225,28 @@ def _update_profile(fd, old, new, gate, payload, uid):
         os.fsync(fd)
 
 
+def _check_profile(profiles, name, fd):
+    info = _entry_stat(profiles, name)
+    if info is None or list(_file_id(info)) != _identity(fd):
+        raise BootstrapRefusal(f"profile {name!r} changed during roster migration")
+
+
 def _move_profiles(gate, profiles, found, payload, uid):
     token = gate["token"]
-    for old, (located, _) in found.items():
+    for old, (located, fd) in found.items():
         new = _LEGACY_METADATA[old][0]
         if old != new and located == old:
+            _check_profile(profiles, old, fd)
             _rename_exclusive(profiles, old, _stage(token, old))
             os.fsync(profiles)
     for old, (_, fd) in found.items():
         new = _LEGACY_METADATA[old][0]
         staged = _stage(token, old)
         if old != new and _entry_stat(profiles, staged) is not None:
-            if list(_file_id(_entry_stat(profiles, staged))) != _identity(fd):
-                raise BootstrapRefusal(f"staged profile changed during migration of {old!r}")
+            _check_profile(profiles, staged, fd)
             _rename_exclusive(profiles, staged, new)
             os.fsync(profiles)
-        info = _entry_stat(profiles, new)
-        if info is None or list(_file_id(info)) != _identity(fd):
-            raise BootstrapRefusal(f"published profile changed during migration of {old!r}")
+        _check_profile(profiles, new, fd)
         _update_profile(fd, old, new, gate, payload, uid)
 
 

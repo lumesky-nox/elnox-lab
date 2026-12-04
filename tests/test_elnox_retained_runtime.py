@@ -2,7 +2,7 @@
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager, closing
+from contextlib import asynccontextmanager, closing, contextmanager
 from http.client import HTTPConnection
 import json
 import os
@@ -21,6 +21,7 @@ from elnox_gateway import launch, scratch_generation
 from tests.acp_adapter.test_gateway_sessions import ACPPeer
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text
 from tests.gateway.test_normal_runtime_boot import control
+from tests.scripts.install.test_elnox_roster_migration import legacy_installer
 from tests.test_elnox_linux_session import _hermes_turn, _live_hermes, _terminal, _user_text
 from tests.waiting import async_wait_until, wait_until
 
@@ -29,8 +30,8 @@ pytestmark = pytest.mark.platforms("linux")
 _SOURCE = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture
-def installed(tmp_path):
+@contextmanager
+def _installed(tmp_path, installer=None):
     node = shutil.which("node")
     if not node or not (_SOURCE / "ui-tui/dist/entry.js").is_file():
         if os.environ.get("HERMES_E2E_REQUIRE_TUI") == "1":
@@ -45,7 +46,7 @@ def installed(tmp_path):
 
     with FakeLLMServer(script=respond, aux=respond, api_key="elnox-disposable") as provider:
         prefix = provision(tmp_path, node=Path(node).resolve(), dependencies=Path(sysconfig.get_path("purelib")),
-                           provider_port=provider.port, model="fixture-model", retained=True)
+                           provider_port=provider.port, model="fixture-model", retained=True, installer=installer)
         peer = tmp_path / "hermes-peer"
         (peer / "untouched").write_text("synthetic Hermes")
         env = {"HOME": str(peer), "HERMES_HOME": str(peer), "TERM": "xterm-256color"}
@@ -53,6 +54,12 @@ def installed(tmp_path):
         assert list(peer.iterdir()) == [peer / "untouched"]
         assert (peer / "untouched").read_text() == "synthetic Hermes"
         assert not list((prefix / "runtime").iterdir())
+
+
+@pytest.fixture
+def installed(tmp_path):
+    with _installed(tmp_path) as package:
+        yield package
 
 
 def _cli(installed, *args, text=None, check=True):
@@ -112,6 +119,26 @@ def test_installed_cli_restart_and_profile_lifecycle(installed):
     assert [row["id"] for row in _sessions(installed, "coder")] == [echo["id"]]
     _cli(installed, "agent", "delete", "coder")
     assert _cli(installed, "-p", "coder", "sessions", check=False).returncode != 0
+
+
+def test_legacy_gateway_sessions_resume_after_owned_roster_migration(tmp_path):
+    with _installed(tmp_path, legacy_installer(tmp_path)) as package:
+        prefix, peer, env, provider = package
+        _cli(package, "-p", "echo", "chat", "--prompt", "Legacy reasoning turn")
+        before, = _sessions(package, "echo")
+        result = subprocess.run(
+            [_SOURCE / "scripts/install-elnox", "--prefix", prefix, "--migrate-roster"],
+            cwd=peer, env={**env, "PATH": os.environ["PATH"]}, text=True, capture_output=True, check=False, timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        assert _sessions(package, "echo") == []
+        assert [row["id"] for row in _sessions(package, "null")] == [before["id"]]
+        assert _cli(package, "-p", "null", "chat", "--resume", before["id"],
+                    "--prompt", "Retained reasoning turn").stdout.strip() == "Retained fixture answer."
+        assert [
+            _user_text(message["content"]) for message in provider.requests[-1]["body"]["messages"]
+            if message["role"] == "user"
+        ] == ["Legacy reasoning turn", "Retained reasoning turn"]
 
 
 def test_installed_tui_restores_exact_session(installed):
