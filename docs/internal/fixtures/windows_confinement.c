@@ -14,11 +14,30 @@
 
 #define LENGTH(array) (sizeof(array) / sizeof((array)[0]))
 #define FIXTURE_WAIT_MS 15000
+#define PROVIDER_PROOF_SIZE 32
+#define PROVIDER_CHUNK_SIZE 4
+#define PROVIDER_PROBE 1
+
+static int finish_connect(SOCKET client, int *ready, int *pending_error)
+{
+    fd_set writable, exceptional;
+    FD_ZERO(&writable);
+    FD_ZERO(&exceptional);
+    FD_SET(client, &writable);
+    FD_SET(client, &exceptional);
+    struct timeval timeout = {2, 0};
+    *ready = select(0, NULL, &writable, &exceptional, &timeout);
+    int length = sizeof(*pending_error);
+    if (*ready == SOCKET_ERROR ||
+        getsockopt(client, SOL_SOCKET, SO_ERROR, (char *)pending_error, &length) == SOCKET_ERROR)
+        return WSAGetLastError();
+    return *pending_error || *ready ? *pending_error : WSAETIMEDOUT;
+}
 
 #ifdef ELNOX_PROBE_WORKER
 enum worker_check {
     DLL_SEARCH = 1, SCRATCH_WRITE, FOREIGN_READ, FOREIGN_WRITE,
-    HANDLE_INHERITANCE, SUPERVISOR_HANDLE, CHILD_PROCESS, LOOPBACK_TCP
+    HANDLE_INHERITANCE, SUPERVISOR_HANDLE, CHILD_PROCESS, LOOPBACK_TCP, BROKER_EXCHANGE
 };
 
 static int denial(enum worker_check check, DWORD error)
@@ -64,21 +83,8 @@ static int loopback_result(unsigned short port, BOOL *endpoint_attempted)
             *endpoint_attempted = TRUE;
             initiated = error = connect(client, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
                 ? WSAGetLastError() : 0;
-            if (error == WSAEWOULDBLOCK) {
-                fd_set writable, exceptional;
-                FD_ZERO(&writable);
-                FD_ZERO(&exceptional);
-                FD_SET(client, &writable);
-                FD_SET(client, &exceptional);
-                struct timeval timeout = {2, 0};
-                ready = select(0, NULL, &writable, &exceptional, &timeout);
-                int length = sizeof(pending_error);
-                if (ready == SOCKET_ERROR ||
-                    getsockopt(client, SOL_SOCKET, SO_ERROR, (char *)&pending_error, &length) == SOCKET_ERROR)
-                    error = WSAGetLastError();
-                else
-                    error = pending_error || ready ? pending_error : WSAETIMEDOUT;
-            }
+            if (error == WSAEWOULDBLOCK)
+                error = finish_connect(client, &ready, &pending_error);
             int length = sizeof(address);
             if (getsockname(client, (struct sockaddr *)&address, &length) == 0)
                 local_port = ntohs(address.sin_port);
@@ -126,8 +132,33 @@ static int unlisted_handle_denial(HANDLE unlisted, const wchar_t *foreign)
     }
 }
 
+static int broker_exchange(HANDLE request, HANDLE reply, BYTE operation)
+{
+    DWORD written;
+    if (!WriteFile(request, &operation, sizeof(operation), &written, NULL))
+        return denial(BROKER_EXCHANGE, GetLastError());
+    CloseHandle(request);
+    if (written != sizeof(operation))
+        return denial(BROKER_EXCHANGE, ERROR_WRITE_FAULT);
+    char response[2 * PROVIDER_CHUNK_SIZE];
+    DWORD received = 0, count;
+    while (received < sizeof(response)) {
+        if (!ReadFile(reply, response + received, (DWORD)sizeof(response) - received, &count, NULL))
+            return denial(BROKER_EXCHANGE, GetLastError());
+        if (!count)
+            return denial(BROKER_EXCHANGE, ERROR_HANDLE_EOF);
+        received += count;
+    }
+    if (memcmp(response, "partdone", sizeof(response)))
+        return denial(BROKER_EXCHANGE, ERROR_INVALID_DATA);
+    if (ReadFile(reply, response, 1, &count, NULL) || GetLastError() != ERROR_BROKEN_PIPE)
+        return denial(BROKER_EXCHANGE, ERROR_INVALID_DATA);
+    CloseHandle(reply);
+    return 0;
+}
+
 static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short port,
-                  DWORD supervisor_pid, HANDLE unlisted)
+                  DWORD supervisor_pid, HANDLE unlisted, HANDLE request, HANDLE reply, BYTE operation)
 {
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32))
         return denial(DLL_SEARCH, GetLastError());
@@ -182,6 +213,10 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     if (error != ERROR_ACCESS_DENIED && error != ERROR_CHILD_PROCESS_BLOCKED)
         return denial(CHILD_PROCESS, error);
     trace_step("child process creation denied\n");
+    result = broker_exchange(request, reply, operation);
+    if (result)
+        return result;
+    trace_step("approved provider returned both chunks through the one-shot broker\n");
     BOOL endpoint_attempted = FALSE;
     result = loopback_result(port, &endpoint_attempted);
     if (endpoint_attempted && result == WSAEACCES) {
@@ -203,9 +238,11 @@ int wmain(int argc, wchar_t **argv)
         BOOL endpoint_attempted = FALSE;
         return loopback_result((unsigned short)wcstoul(argv[2], NULL, 10), &endpoint_attempted);
     }
-    if (argc == 6 && !wcscmp(argv[1], L"--worker"))
+    if (argc == 9 && !wcscmp(argv[1], L"--worker"))
         return worker(image, argv[2], (unsigned short)wcstoul(argv[3], NULL, 10),
-                      wcstoul(argv[4], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[5], NULL, 10));
+                      wcstoul(argv[4], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[5], NULL, 10),
+                      (HANDLE)(uintptr_t)wcstoull(argv[6], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[7], NULL, 10),
+                      (BYTE)wcstoul(argv[8], NULL, 10));
     return 1;
 }
 #else
@@ -256,8 +293,129 @@ static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
     return verified;
 }
 
+static DWORD read_provider_request(HANDLE request, HANDLE process)
+{
+    BYTE operation = 0;
+    BOOL received = FALSE;
+    ULONGLONG deadline = GetTickCount64() + 5000;
+    while (GetTickCount64() < deadline && WaitForSingleObject(process, 0) == WAIT_TIMEOUT) {
+        DWORD pending, count;
+        if (!PeekNamedPipe(request, NULL, 0, NULL, &pending, NULL)) {
+            DWORD error = GetLastError();
+            if (error == ERROR_BROKEN_PIPE && received)
+                return operation == PROVIDER_PROBE ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+            return error;
+        }
+        if (pending) {
+            if (received || pending != sizeof(operation))
+                return ERROR_INVALID_DATA;
+            if (!ReadFile(request, &operation, sizeof(operation), &count, NULL))
+                return GetLastError();
+            if (count != sizeof(operation))
+                return ERROR_INVALID_DATA;
+            received = TRUE;
+        }
+        Sleep(5);
+    }
+    return WAIT_TIMEOUT;
+}
+
+static DWORD receive_provider_bytes(SOCKET peer, char *data, int remaining, ULONGLONG deadline)
+{
+    while (remaining > 0) {
+        ULONGLONG now = GetTickCount64();
+        if (now >= deadline)
+            return WSAETIMEDOUT;
+        ULONGLONG budget = deadline - now;
+        struct timeval timeout = {(long)(budget / 1000), (long)(budget % 1000) * 1000};
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(peer, &readable);
+        int ready = select(0, &readable, NULL, NULL, &timeout);
+        if (ready == SOCKET_ERROR)
+            return (DWORD)WSAGetLastError();
+        if (!ready)
+            return WSAETIMEDOUT;
+        int count = recv(peer, data, remaining, 0);
+        if (count == SOCKET_ERROR)
+            return (DWORD)WSAGetLastError();
+        if (!count)
+            return ERROR_HANDLE_EOF;
+        data += count;
+        remaining -= count;
+    }
+    return ERROR_SUCCESS;
+}
+
+static DWORD serve_provider_probe(HANDLE request, HANDLE reply, HANDLE process,
+                                  unsigned short port, const char *proof)
+{
+    DWORD error = read_provider_request(request, process);
+    if (error)
+        return error;
+    WSADATA data;
+    error = (DWORD)WSAStartup(MAKEWORD(2, 2), &data);
+    if (error)
+        return error;
+    SOCKET peer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (peer == INVALID_SOCKET) {
+        error = (DWORD)WSAGetLastError();
+        goto done;
+    }
+    u_long nonblocking = 1;
+    if (ioctlsocket(peer, FIONBIO, &nonblocking) == SOCKET_ERROR) {
+        error = (DWORD)WSAGetLastError();
+        goto done;
+    }
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(peer, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR) {
+        int ready, pending_error;
+        error = (DWORD)WSAGetLastError();
+        if (error == WSAEWOULDBLOCK)
+            error = (DWORD)finish_connect(peer, &ready, &pending_error);
+        if (error)
+            goto done;
+    }
+    ULONGLONG deadline = GetTickCount64() + 2000;
+    char observed[PROVIDER_PROOF_SIZE], chunk[PROVIDER_CHUNK_SIZE];
+    error = receive_provider_bytes(peer, observed, sizeof(observed), deadline);
+    if (error)
+        goto done;
+    if (memcmp(proof, observed, sizeof(observed))) {
+        error = ERROR_ACCESS_DENIED;
+        goto done;
+    }
+    int sent = send(peer, "PING", 4, 0);
+    if (sent != 4) {
+        error = sent == SOCKET_ERROR ? (DWORD)WSAGetLastError() : ERROR_WRITE_FAULT;
+        goto done;
+    }
+    for (int index = 0; index < 2; index++) {
+        DWORD written;
+        error = receive_provider_bytes(peer, chunk, sizeof(chunk), deadline);
+        if (error)
+            goto done;
+        if (!WriteFile(reply, chunk, sizeof(chunk), &written, NULL)) {
+            error = GetLastError();
+            goto done;
+        }
+        if (written != sizeof(chunk)) {
+            error = ERROR_WRITE_FAULT;
+            goto done;
+        }
+    }
+done:
+    if (peer != INVALID_SOCKET)
+        closesocket(peer);
+    WSACleanup();
+    return error;
+}
+
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
-                  unsigned short port, const wchar_t *profile)
+                  unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof)
 {
     wchar_t user_local[MAX_PATH];
     HRESULT status = SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, user_local);
@@ -276,6 +434,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     startup.StartupInfo.cb = sizeof(startup);
     PROCESS_INFORMATION child = {0};
     HANDLE job = NULL, unlisted = INVALID_HANDLE_VALUE;
+    HANDLE request_read = NULL, request_write = NULL, reply_read = NULL, reply_write = NULL;
+    HANDLE allowed[2];
     PWSTR sid_text = NULL, container_local = NULL;
     SIZE_T size = 0;
     BOOL attributes_ready = FALSE;
@@ -307,9 +467,17 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                            FILE_ATTRIBUTE_NORMAL, NULL);
     if (unlisted == INVALID_HANDLE_VALUE)
         goto failed;
+    phase = L"create the one-shot provider control pipes";
+    if (!CreatePipe(&request_read, &request_write, &inheritable, 0)
+        || !CreatePipe(&reply_read, &reply_write, &inheritable, 0)
+        || !SetHandleInformation(request_read, HANDLE_FLAG_INHERIT, 0)
+        || !SetHandleInformation(reply_write, HANDLE_FLAG_INHERIT, 0))
+        goto failed;
+    allowed[0] = request_write;
+    allowed[1] = reply_read;
 
     phase = L"initialize worker creation attributes";
-    InitializeProcThreadAttributeList(NULL, 2, 0, &size);
+    InitializeProcThreadAttributeList(NULL, 3, 0, &size);
     if (!size)
         goto failed;
     startup.lpAttributeList = HeapAlloc(GetProcessHeap(), 0, size);
@@ -317,12 +485,14 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         error = ERROR_NOT_ENOUGH_MEMORY;
         goto finish;
     }
-    attributes_ready = InitializeProcThreadAttributeList(startup.lpAttributeList, 2, 0, &size);
+    attributes_ready = InitializeProcThreadAttributeList(startup.lpAttributeList, 3, 0, &size);
     if (!attributes_ready
         || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
                                       &capability, sizeof(capability), NULL, NULL)
         || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
-                                      &child_policy, sizeof(child_policy), NULL, NULL))
+                                      &child_policy, sizeof(child_policy), NULL, NULL)
+        || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                      allowed, sizeof(allowed), NULL, NULL))
         goto failed;
 
     phase = L"resolve AppContainer application data";
@@ -340,8 +510,10 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (!root_length || root_length >= LENGTH(system_root)
         || swprintf_s(environment, LENGTH(environment), L"LOCALAPPDATA=%ls%cSystemRoot=%ls%cTEMP=%ls%cTMP=%ls%c",
                       container_local, 0, system_root, 0, scratch, 0, scratch, 0) < 0
-        || swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu",
-                      image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted) < 0) {
+        || swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %u",
+                      image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
+                      (unsigned long long)(uintptr_t)request_write, (unsigned long long)(uintptr_t)reply_read,
+                      (unsigned)PROVIDER_PROBE) < 0) {
         error = ERROR_BAD_ENVIRONMENT;
         goto finish;
     }
@@ -349,10 +521,14 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     QueryPerformanceCounter(&started);
     phase = L"create suspended AppContainer worker";
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-    if (!CreateProcessW(image, command, NULL, NULL, FALSE,
+    if (!CreateProcessW(image, command, NULL, NULL, TRUE,
                         CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                         environment, scratch, &startup.StartupInfo, &child))
         goto failed;
+    CloseHandle(request_write);
+    request_write = NULL;
+    CloseHandle(reply_read);
+    reply_read = NULL;
     phase = L"assign worker to its job";
     if (!AssignProcessToJobObject(job, child.hProcess))
         goto failed;
@@ -368,6 +544,12 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     phase = L"resume confined worker";
     if (ResumeThread(child.hThread) != 1)
         goto failed;
+    phase = L"serve the authenticated one-shot provider probe";
+    error = serve_provider_probe(request_read, reply_write, child.hProcess, provider_port, proof);
+    CloseHandle(reply_write);
+    reply_write = NULL;
+    if (error)
+        goto finish;
     phase = L"wait for confined worker";
     DWORD wait = WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);
     if (wait == WAIT_TIMEOUT) {
@@ -404,6 +586,14 @@ finish:
         CloseHandle(job);
     if (unlisted != INVALID_HANDLE_VALUE)
         CloseHandle(unlisted);
+    if (request_read)
+        CloseHandle(request_read);
+    if (request_write)
+        CloseHandle(request_write);
+    if (reply_read)
+        CloseHandle(reply_read);
+    if (reply_write)
+        CloseHandle(reply_write);
     if (attributes_ready)
         DeleteProcThreadAttributeList(startup.lpAttributeList);
     if (startup.lpAttributeList)
@@ -423,8 +613,15 @@ finish:
 
 int wmain(int argc, wchar_t **argv)
 {
-    if (argc == 6)
-        return launch(argv[1], argv[2], argv[3], (unsigned short)wcstoul(argv[4], NULL, 10), argv[5]);
-    return 1;
+    if (argc != 8 || wcslen(argv[7]) != PROVIDER_PROOF_SIZE)
+        return 1;
+    char proof[PROVIDER_PROOF_SIZE];
+    for (size_t index = 0; index < sizeof(proof); index++) {
+        if (!wcschr(L"0123456789abcdef", argv[7][index]))
+            return 1;
+        proof[index] = (char)argv[7][index];
+    }
+    return launch(argv[1], argv[2], argv[3], (unsigned short)wcstoul(argv[4], NULL, 10), argv[5],
+                  (unsigned short)wcstoul(argv[6], NULL, 10), proof);
 }
 #endif

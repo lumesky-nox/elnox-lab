@@ -362,8 +362,23 @@ def _run_confinement(launcher, worker, scratch, foreign):
         if result.returncode != expected_code:
             raise RuntimeError(f"ordinary Windows reference returned {result.returncode}, expected {expected_code}")
 
+    def provider_exchange(listener, proof):
+        connection, _ = listener.accept()
+        with connection:
+            connection.settimeout(2)
+            connection.sendall(proof.encode("ascii"))
+            with connection.makefile("rb") as request:
+                payload = request.read(4)
+                if payload != b"PING":
+                    raise RuntimeError("mock provider did not receive its fixed approved operation")
+                connection.sendall(b"part")
+                connection.sendall(b"done")
+        return payload
+
     with (socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized,
-          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unavailable):
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unavailable,
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider,
+          ThreadPoolExecutor(max_workers=1) as pool):
         unavailable.bind(("127.0.0.1", 0))
         reference_connect(unavailable.getsockname()[1], 10061)
         unauthorized.bind(("127.0.0.1", 0))
@@ -373,11 +388,20 @@ def _run_confinement(launcher, worker, scratch, foreign):
         print(f"Loopback listener ready pid={os.getpid()} endpoint={host}:{port} Windows build={sys.getwindowsversion().build}")
         reference_connect(port, 0)
         unauthorized.accept()[0].close()
+        provider.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        provider.bind(("127.0.0.1", 0))
+        provider.listen(1)
+        provider.settimeout(10)
+        proof = uuid4().hex
+        approved_exchange = pool.submit(provider_exchange, provider, proof)
         result = subprocess.run(
-            [launcher, worker, scratch, foreign, str(port), f"elnox.fixture.{uuid4().hex}"],
+            [launcher, worker, scratch, foreign, str(port), f"elnox.fixture.{uuid4().hex}",
+             str(provider.getsockname()[1]), proof],
             cwd=launcher.parent, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
         )
         print(result.stdout.strip(), flush=True)
+        if approved_exchange.done() and approved_exchange.exception() is None and approved_exchange.result() == b"PING":
+            print("Owned provider authenticated and served the fixed broker request.")
         unauthorized.setblocking(False)
         try:
             accepted, _ = unauthorized.accept()
@@ -398,6 +422,7 @@ def _run_confinement(launcher, worker, scratch, foreign):
         )
     if ({path.name for path in scratch.iterdir()} != {"worker-ok", "worker-trace"}
             or (scratch / "worker-ok").read_bytes() != b"confined"
+            or "approved provider returned both chunks through the one-shot broker\n" not in evidence
             or not evidence.endswith("loopback connection denied\n")):
         raise RuntimeError("confined worker did not demonstrate its expected scratch write")
     if foreign.read_bytes() != expected:
