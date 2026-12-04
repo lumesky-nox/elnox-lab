@@ -413,7 +413,7 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign,
-                                                canonical, _python_provider)
+                                                canonical, _python_provider, _verify_python_listener)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
             if storage_source:
@@ -575,8 +575,13 @@ def _verify_confined_listener(launcher, worker, generation, windows, foreign):
     scratch = generation / "confined-listener"
     scratch.mkdir(mode=0o700)
     command = [launcher, worker, scratch, foreign, "0", f"elnox.fixture.{uuid4().hex}", "0", uuid4().hex, "13"]
+    pid = _exchange_confined_listener(command, scratch, windows)
+    print(f"Confined worker {pid} imported, served and withdrew the original Windows loopback listener.")
+
+
+def _exchange_confined_listener(command, scratch, windows):
     with (windows.checked(scratch, directory=True, share_write=True),
-          subprocess.Popen(command, cwd=launcher.parent, env=_environment(), text=True,
+          subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process,
           ThreadPoolExecutor(max_workers=1) as pool):
         try:
@@ -599,10 +604,50 @@ def _verify_confined_listener(launcher, worker, generation, windows, foreign):
             if process.poll() is None:
                 process.kill()
                 process.wait(timeout=5)
-            trace = scratch / "worker-trace"
-            native = trace.read_text(encoding="ascii") if trace.is_file() else ""
+            native = _listener_worker_report(scratch)
             raise RuntimeError(f"confined listener transfer failed: {exc}\n{process.stderr.read()}{native}") from exc
-    print(f"Confined worker {pid} imported, served and withdrew the original Windows loopback listener.")
+    return pid
+
+
+def _listener_worker_report(scratch):
+    return "\n".join(path.read_text(encoding="utf-8") for name in ("worker-trace", "runtime-report")
+                     if (path := scratch / name).is_file())
+
+
+def _verify_python_listener(launcher, runtime, generation, windows, foreign):
+    def command(scratch, scenario):
+        return [launcher, "--python-listener", runtime / "pythonw.exe", runtime, scratch, foreign,
+                f"elnox.listener.{uuid4().hex}", str(scenario)]
+
+    scratch = generation / "python-listener"
+    scratch.mkdir(mode=0o700)
+    pid = _exchange_confined_listener(command(scratch, 0), scratch, windows)
+    report = _listener_worker_report(scratch)
+    if "CPython accepted and replied on the imported listener" not in report:
+        raise RuntimeError(f"missing Python listener proof: {report}")
+    print(f"Confined Python worker {pid} imported, served and withdrew the original Windows listener.", flush=True)
+
+    cases = {
+        1: ("stale", "listener offer version, generation, port or size differs"),
+        2: ("short", "truncated listener offer"),
+        3: ("replay", "unexpected data after the single listener offer"),
+        4: ("wrong-port", "imported socket differs"),
+        5: ("not-listening", "imported socket differs"),
+        6: ("wrong-process", "OSError:"),
+        7: ("invalid-share", "OSError:"),
+        8: ("wrong-address", "imported socket differs"),
+    }
+    for scenario, (name, expected) in cases.items():
+        scratch = generation / ("python-listener-" + name)
+        scratch.mkdir(mode=0o700)
+        with windows.checked(scratch, directory=True, share_write=True):
+            result = subprocess.run(command(scratch, scenario), cwd=launcher.parent, env=_environment(),
+                                    capture_output=True, text=True, timeout=15, check=False)
+        report = _listener_worker_report(scratch)
+        if (result.returncode != 1 or "ELNOX_CONFINED_LISTENER" in result.stdout
+                or expected not in report or "CPython imported" in report):
+            raise RuntimeError(f"Python listener did not refuse {name}\n{result.stdout}{result.stderr}{report}")
+        print(f"Confined CPython refused a {name} listener offer before custody acknowledgement.", flush=True)
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):

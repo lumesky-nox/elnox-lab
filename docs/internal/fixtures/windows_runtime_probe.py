@@ -52,6 +52,18 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         # Restrict default DLL resolution to the admitted application directory and System32.
         if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
             raise ctypes.WinError(ctypes.get_last_error())
+        if len(sys.argv) == 6 and sys.argv[5] == "listener":
+            import msvcrt
+            import windows_listener_probe
+
+            expected_listener = os.path.join(root, "windows_listener_probe.py")
+            if os.path.normcase(windows_listener_probe.__spec__.origin) != os.path.normcase(expected_listener):
+                raise RuntimeError("listener code loaded outside the pinned runtime")
+            writer = msvcrt.open_osfhandle(int(sys.argv[2]), os.O_WRONLY | os.O_BINARY)
+            reader = msvcrt.open_osfhandle(int(sys.argv[3]), os.O_RDONLY | os.O_BINARY)
+            with os.fdopen(writer, "wb", buffering=0) as request, os.fdopen(reader, "rb", buffering=0) as reply:
+                windows_listener_probe.verify(request, reply, sys.argv[4], record)
+            raise SystemExit(0)
         if len(sys.argv) != 5:
             raise RuntimeError("confined Python did not receive the two inherited provider handles")
         import msvcrt
@@ -149,7 +161,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         finally:
             connection.close()
         record(f"runtime accepts CPython {sys.version.split()[0]} and SQLite {sqlite3.sqlite_version}")
-    except BaseException as exc:
+    except Exception as exc:
         record(f"{type(exc).__name__}: {exc} {getattr(exc, 'sqlite_errorname', '')}")
         raise
 """
@@ -235,6 +247,7 @@ def _stage_runtime(runtime, resolver, canonical):
     search = [f"{python_tag}.zip", ".", _CANONICAL_ARCHIVE, *sorted(wheels.values())]
     (runtime / f"{python_tag}._pth").write_text("\n".join(search) + "\n", encoding="ascii")
     (runtime / "bootstrap.py").write_text(f"APPROVED_HTTP_WHEELS = {wheels!r}\n" + _ENTRY, encoding="utf-8")
+    shutil.copyfile(Path(__file__).resolve().with_name("windows_listener_probe.py"), runtime / "windows_listener_probe.py")
     shutil.copyfile(resolver, runtime / "product_ownership.py")
 
 
@@ -281,7 +294,7 @@ def _reject_changed_file(windows, runtime, manifest, digest, receipt, generation
         checked.write_bytes(approved)
 
 
-def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical, provider_fixture):
+def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical, provider_fixture, listener_fixture):
     runtime = generation / "python"
     scratch = generation / "python-scratch"
     runtime.mkdir(mode=0o700)
@@ -349,6 +362,8 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
             or (scratch / "ambient-loaded").exists() or (foreign.parent / "unapproved-runtime.db").exists()):
         raise RuntimeError(f"Confined Python runtime fixture exited {result.returncode}\n{result.stderr}")
     served.result()
+    with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
+        listener_fixture(launcher, runtime, generation, windows, foreign)
 
 
 if __name__ == "__main__":

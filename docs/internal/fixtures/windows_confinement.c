@@ -27,8 +27,10 @@ enum frame_type { BEGIN_REQUEST = 1, CANCEL_REQUEST, STREAM_CHUNK, STREAM_END, S
 enum fixture_mode {
     DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
     DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE,
-    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE
+    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE, PYTHON_LISTENER_PROBE
 };
+enum listener_offer { OWNED_OFFER, STALE_OFFER, SHORT_OFFER, REPLAY_OFFER, WRONG_PORT_OFFER,
+                      NO_LISTEN_OFFER, WRONG_PROCESS_OFFER, INVALID_SHARE_OFFER, WRONG_ADDRESS_OFFER };
 enum stream_failure { PEER_CLOSED = 1, PEER_TIMEOUT, RESPONSE_LIMIT, BAD_FRAME, BAD_PROVIDER_PROOF, PROVIDER_UNAVAILABLE };
 
 typedef struct {
@@ -747,7 +749,7 @@ static DWORD serve_provider(const ProviderChannel *channel, unsigned short port,
     return error ? error : ERROR_INVALID_DATA;
 }
 
-static DWORD wait_listener_ack(const ProviderChannel *channel)
+static DWORD wait_listener_ack(const ProviderChannel *channel, const BYTE *expected, DWORD size)
 {
     for (;;) {
         DWORD error = live_channel(channel);
@@ -756,16 +758,55 @@ static DWORD wait_listener_ack(const ProviderChannel *channel)
         DWORD pending;
         if (!PeekNamedPipe(channel->request, NULL, 0, NULL, &pending, NULL))
             return GetLastError();
-        if (pending) {
-            char ack;
-            error = read_exact(channel->request, &ack, 1);
-            return error ? error : pending == 1 && ack == 'R' ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+        if (pending >= size) {
+            BYTE ack[4 + GENERATION_SIZE + 2];
+            if (pending != size || size > sizeof(ack))
+                return ERROR_INVALID_DATA;
+            error = read_exact(channel->request, ack, size);
+            return error ? error : memcmp(ack, expected, size) ? ERROR_INVALID_DATA : ERROR_SUCCESS;
         }
         Sleep(5);
     }
 }
 
-static DWORD publish_confined_listener(const ProviderChannel *channel, DWORD worker)
+static DWORD write_listener_offer(HANDLE pipe, const void *message, DWORD size)
+{
+    DWORD written;
+    if (!WriteFile(pipe, message, size, &written, NULL))
+        return GetLastError();
+    return written == size ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
+}
+
+static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_INFOW *info,
+                                   unsigned short port, enum listener_offer scenario)
+{
+    BYTE message[4 + GENERATION_SIZE + 4 + sizeof(*info)] = "ELW1";
+    const DWORD header = 4 + GENERATION_SIZE;
+    memcpy(message + 4, channel->generation, GENERATION_SIZE);
+    if (scenario == STALE_OFFER)
+        message[4] = message[4] == '0' ? '1' : '0';
+    unsigned short offered = scenario == WRONG_PORT_OFFER ? (unsigned short)(port ^ 1) : port;
+    message[header] = (BYTE)(offered >> 8);
+    message[header + 1] = (BYTE)offered;
+    message[header + 2] = (BYTE)(sizeof(*info) >> 8);
+    message[header + 3] = (BYTE)sizeof(*info);
+    if (scenario != INVALID_SHARE_OFFER)
+        memcpy(message + header + 4, info, sizeof(*info));
+    DWORD length = (DWORD)sizeof(message) - (scenario == SHORT_OFFER ? 1u : 0u);
+    DWORD error = write_listener_offer(channel->reply, message, length);
+    if (!error && scenario == REPLAY_OFFER)
+        error = write_listener_offer(channel->reply, message, length);
+    /* EOF is part of admission: the worker consumes exactly one descriptor. */
+    CloseHandle(channel->reply);
+    channel->reply = NULL;
+    BYTE ack[4 + GENERATION_SIZE + 2] = "ELR1";
+    memcpy(ack + 4, channel->generation, GENERATION_SIZE);
+    ack[header] = (BYTE)(port >> 8);
+    ack[header + 1] = (BYTE)port;
+    return error ? error : wait_listener_ack(channel, ack, sizeof(ack));
+}
+
+static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, BOOL python, enum listener_offer scenario)
 {
     WSADATA data;
     DWORD error = (DWORD)WSAStartup(MAKEWORD(2, 2), &data);
@@ -775,23 +816,23 @@ static DWORD publish_confined_listener(const ProviderChannel *channel, DWORD wor
                                  WSA_FLAG_NO_HANDLE_INHERIT | WSA_FLAG_OVERLAPPED);
     struct sockaddr_in address = {0};
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(scenario == WRONG_ADDRESS_OFFER ? INADDR_LOOPBACK + 1 : INADDR_LOOPBACK);
     int address_size = sizeof(address), exclusive = 1;
     WSAPROTOCOL_INFOW info;
-    DWORD written;
     if (listener == INVALID_SOCKET
         || setsockopt(listener, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof(exclusive)) == SOCKET_ERROR
         || bind(listener, (const struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
-        || listen(listener, 1) == SOCKET_ERROR
+        || (scenario != NO_LISTEN_OFFER && listen(listener, 1) == SOCKET_ERROR)
         || getsockname(listener, (struct sockaddr *)&address, &address_size) == SOCKET_ERROR
-        || WSADuplicateSocketW(listener, worker, &info) == SOCKET_ERROR) {
+        || WSADuplicateSocketW(listener, scenario == WRONG_PROCESS_OFFER ? GetCurrentProcessId() : worker,
+                               &info) == SOCKET_ERROR) {
         error = (DWORD)WSAGetLastError();
-    } else if (!WriteFile(channel->reply, &info, sizeof(info), &written, NULL)) {
-        error = GetLastError();
-    } else if (written != sizeof(info)) {
-        error = ERROR_WRITE_FAULT;
+    } else if (python) {
+        error = offer_python_listener(channel, &info, ntohs(address.sin_port), scenario);
     } else {
-        error = wait_listener_ack(channel);
+        error = write_listener_offer(channel->reply, &info, sizeof(info));
+        if (!error)
+            error = wait_listener_ack(channel, (const BYTE *)"R", 1);
     }
     if (listener != INVALID_SOCKET)
         closesocket(listener);
@@ -807,7 +848,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
                   wchar_t *python_root, enum fixture_mode mode)
 {
-    BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE;
+    BOOL python_listener = mode == PYTHON_LISTENER_PROBE;
+    BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE || python_listener;
     char generation[GENERATION_SIZE];
     const wchar_t *generation_text = wcsrchr(profile, L'.');
     if (broker && (!generation_text || !load_identifier(++generation_text, generation)))
@@ -851,7 +893,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (!error) {
         DWORD scratch_rights = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE;
         /* SQLite must delete its own journals and sidecars within the disposable scratch tree. */
-        if (python_root)
+        if (python_root && !python_listener)
             scratch_rights |= FILE_DELETE_CHILD;
         error = grant_path(scratch, sid, scratch_rights, SUB_CONTAINERS_AND_OBJECTS_INHERIT);
     }
@@ -915,11 +957,12 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     phase = L"construct isolated startup configuration";
     UINT root_length = GetSystemWindowsDirectoryW(system_root, (UINT)LENGTH(system_root));
     int command_length;
-    if (mode == PYTHON_STREAM_PROBE) {
+    if (mode == PYTHON_STREAM_PROBE || python_listener) {
         command_length = swprintf_s(command, LENGTH(command),
-                                    L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls",
+                                    L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls%ls",
                                     image, python_root, foreign, (unsigned long long)(uintptr_t)request_write,
-                                    (unsigned long long)(uintptr_t)reply_read, generation_text);
+                                    (unsigned long long)(uintptr_t)reply_read, generation_text,
+                                    python_listener ? L" listener" : L"");
     } else if (broker) {
         command_length = swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %ls %u",
                                     image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
@@ -968,14 +1011,16 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         goto failed;
     if (broker) {
         ProviderChannel channel = {request_read, reply_write, child.hProcess, generation, GetTickCount64() + BROKER_WAIT_MS};
-        if (mode == LISTENER_TRANSFER_PROBE) {
+        if (mode == LISTENER_TRANSFER_PROBE || python_listener) {
             phase = L"transfer the confined worker listener";
-            error = publish_confined_listener(&channel, child.dwProcessId);
+            error = publish_confined_listener(&channel, child.dwProcessId, python_listener,
+                                              python_listener ? (enum listener_offer)port : OWNED_OFFER);
         } else {
             phase = L"serve the authenticated streaming provider probe";
             error = serve_provider(&channel, provider_port, proof, mode);
         }
-        CloseHandle(reply_write);
+        if (channel.reply)
+            CloseHandle(channel.reply);
         reply_write = NULL;
         if (error)
             goto finish;
@@ -1049,6 +1094,14 @@ int wmain(int argc, wchar_t **argv)
 {
     if (argc == 7 && !wcscmp(argv[1], L"--python"))
         return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE);
+    if (argc == 8 && !wcscmp(argv[1], L"--python-listener")) {
+        wchar_t *end;
+        unsigned long scenario = wcstoul(argv[7], &end, 10);
+        if (!*argv[7] || *end || scenario > WRONG_ADDRESS_OFFER)
+            return 1;
+        return launch(argv[2], argv[4], argv[5], (unsigned short)scenario, argv[6], 0, NULL,
+                      argv[3], PYTHON_LISTENER_PROBE);
+    }
     if (argc == 9 && !wcscmp(argv[1], L"--python-stream")) {
         char proof[PROVIDER_PROOF_SIZE];
         if (!load_identifier(argv[8], proof))
