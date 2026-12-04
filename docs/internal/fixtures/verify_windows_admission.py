@@ -271,7 +271,7 @@ def _kill_window_supervisor(prefix, args, validate):
     with (subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as supervisor,
           ThreadPoolExecutor(max_workers=1) as reader):
-        output = reader.submit(supervisor.stdout.readline)
+        output = reader.submit(lambda: next((line for line in supervisor.stdout if line.strip()), ""))
         try:
             line = output.result(timeout=50)
             if not line:
