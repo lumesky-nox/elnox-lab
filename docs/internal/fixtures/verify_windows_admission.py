@@ -322,8 +322,9 @@ def _verify_session_store(prefix):
     _verify_wal_crash(prefix, database, arguments)
 
 
-def _verify_confinement(prefix, context, native_image, digest, foreign):
+def _verify_confinement(prefix, native_image, digest, foreign):
     api = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
+    context = api["_admit"](prefix / "code", "desktop", "fenko")
     runtime = Path(context["runtime_root"])
     image = runtime / "elnox-confinement.exe"
     scratch = runtime / f"confinement-{uuid4().hex}"
@@ -398,7 +399,7 @@ def verify_source_install(root, *, native_image=None, native_digest=None):
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)
     if native_image is not None:
-        _verify_confinement(prefix, context, native_image, native_digest, survivor)
+        _verify_confinement(prefix, native_image, native_digest, survivor)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')
