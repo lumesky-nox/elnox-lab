@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 from uuid import uuid4
 
 
@@ -196,7 +197,7 @@ def _verify_gateway_transport(prefix, context):
     print("Windows PID-checked duplex pipe, Winsock listener transfer and job withdrawal passed")
 
 
-def _verify_session_store(prefix):
+def _session_store_fixture(prefix):
     api = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
     store = runpy.run_path(str(prefix / "code/elnox_windows_store.py"))
     windows = api["WindowsReceipt"]()
@@ -204,6 +205,72 @@ def _verify_session_store(prefix):
     def admit():
         return api["_admit"](prefix / "code", "gateway", "fenko")
 
+    return api, store, windows, admit
+
+
+def _crash_session_writer(prefix):
+    api, store, windows, admit = _session_store_fixture(prefix)
+    with store["open_store"](windows, admit(), api["_unique_record"], admit) as database:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+            if connection.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
+                raise RuntimeError("crash fixture requires Windows WAL mode")
+            connection.execute("CREATE TABLE crash_fixture (payload BLOB)")
+            connection.execute("INSERT INTO crash_fixture VALUES (?)", (b"committed",))
+            connection.commit()
+            wal = database.with_name(database.name + "-wal")
+            committed_size = wal.stat().st_size
+            connection.execute("PRAGMA cache_size=2")
+            connection.execute("BEGIN IMMEDIATE")
+            connection.executemany("INSERT INTO crash_fixture VALUES (zeroblob(32768))", [()] * 12)
+            if wal.stat().st_size <= committed_size:
+                raise RuntimeError("Windows SQLite did not spill interrupted pages to its WAL")
+            (prefix / "runtime/sqlite-crash-ready").touch(exist_ok=False)
+            sys.stdin.buffer.read(1)
+
+
+def _verify_wal_crash(prefix, database, arguments):
+    marker = prefix / "runtime/sqlite-crash-ready"
+    command = [sys.executable, "-I", "-S", "-B", Path(__file__).resolve(), "--crash-session-prefix", prefix]
+    with subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True) as writer:
+        try:
+            deadline = time.monotonic() + 15
+            while not marker.exists() and writer.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if writer.poll() is not None:
+                raise RuntimeError(f"Windows SQLite crash writer exited early: {writer.stderr.read()}")
+            if not marker.exists():
+                raise RuntimeError("Windows SQLite crash writer did not reach its open transaction")
+            _refused(prefix, "already leased", *arguments)
+            writer.kill()
+            writer.wait(timeout=15)
+        finally:
+            if writer.poll() is None:
+                writer.kill()
+                writer.wait(timeout=15)
+
+    sidecars = [database.with_name(database.name + extension) for extension in ("-wal", "-shm")]
+    if not all(path.is_file() for path in sidecars):
+        raise RuntimeError("abrupt SQLite exit did not retain WAL and SHM evidence")
+    unexpected = database.with_name("state.db-unclassified")
+    unexpected.write_bytes(b"preserve unfamiliar crash evidence")
+    before = [path.stat().st_size for path in sidecars]
+    _refused(prefix, "unrecognized Windows retained session sidecar", *arguments)
+    if unexpected.read_bytes() != b"preserve unfamiliar crash evidence" or [p.stat().st_size for p in sidecars] != before:
+        raise RuntimeError("Windows SQLite admission modified ambiguous crash evidence")
+    unexpected.unlink()
+
+    api, store, windows, admit = _session_store_fixture(prefix)
+    with store["open_store"](windows, admit(), api["_unique_record"], admit) as owned:
+        with closing(sqlite3.connect(owned.as_uri() + "?mode=rw", uri=True)) as connection:
+            if (connection.execute("PRAGMA integrity_check").fetchone() != ("ok",)
+                    or connection.execute("SELECT payload FROM crash_fixture").fetchall() != [(b"committed",)]):
+                raise RuntimeError("Windows SQLite did not recover exactly its committed row after termination")
+    print("Windows retained WAL and SHM, refused ambiguous crash evidence and recovered the committed row")
+
+
+def _verify_session_store(prefix):
+    api, store, windows, admit = _session_store_fixture(prefix)
     context = admit()
     home = Path(context["profile_home"])
     database, lock = home / "state.db", home / ".elnox-session-store.lock"
@@ -252,6 +319,7 @@ def _verify_session_store(prefix):
     database.unlink()
     displaced.rename(database)
     print("Windows retained SQLite identity, lock contention, replacement refusal and reopen passed")
+    _verify_wal_crash(prefix, database, arguments)
 
 
 def _verify_confinement(prefix, context, native_image, digest, foreign):
@@ -452,9 +520,13 @@ def main():
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--confined-worker", type=Path)
     parser.add_argument("--worker-digest")
+    parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("a native unelevated Windows test account is required")
+    if args.crash_session_prefix:
+        _crash_session_writer(args.crash_session_prefix)
+        return
     if bool(args.electron_dir) != bool(args.bundle):
         parser.error("the native window fixture requires both prepared asset directories")
     if bool(args.confined_worker) != bool(args.worker_digest):

@@ -1,6 +1,7 @@
 name: elnox native acceptance
 
 on:
+  workflow_dispatch:
   push:
     branches: [elnox-development, engineering/windows-canonical-worker]
     paths:
