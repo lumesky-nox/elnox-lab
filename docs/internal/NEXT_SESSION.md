@@ -6,9 +6,11 @@ Verify the remote with `git fetch origin elnox-development`, `git log -3 origin/
 
 Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and [OWNER_ACTIONS.md](OWNER_ACTIONS.md). Follow the model and delegation policy in [CONTINUATION.md](CONTINUATION.md). The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
-## Current checkpoint — native Linux and Windows verification
+## Current checkpoint — cross-platform desktop alpha
 
-GitHub-hosted Linux passed the integrated sandboxed repeat, contention and crash fixture. The build-bound entry now offers `--elnox-native-chat-window` for the owned Fenko renderer with an enrolled mock runtime. Main retains the broker and signals readiness after checking the exact frame and gateway. The native Windows receipt fixture passed as a standard user, including foreign-writer refusal. Read the [native launcher and fixture instructions](BOOTSTRAP_OWNERSHIP.md#visible-native-fenko-chat), [current verification](TEST_RESULTS.md#hosted-native-desktop-acceptance) and [owner actions](OWNER_ACTIONS.md).
+Windows source setup publishes the receipt, private state and protected roster together. The standard-user lane verifies interrupted publication, repeat setup, replacement refusal and the installed Windows lock's contention, shutdown and termination behavior. Next bind the identified Electron main process to that lease and port the owned gateway control and retained SQLite store's native file leases. Then use the same restricted preload and existing Fenko renderer for a real mock-provider conversation and repeat it beside stock Hermes. [Windows preparation](DISTRIBUTION.md#private-windows-alpha-preparation)
+
+Linux uses a build-bound launcher to supply admitted Ozone preferences before Electron starts. The mock provider is explicitly enrolled by source setup in the existing installation receipt. Keep production credential intake and authenticated network transport independent of the fixture. Darwin has a native receipt acceptance matrix and an audit of the source installer, application registration, Keychain and launchd boundaries. The first macOS implementation should publish a private Darwin prefix and verify its native lease before allowing renderer or gateway startup. [Native launcher and fixture instructions](BOOTSTRAP_OWNERSHIP.md#visible-native-fenko-chat) · [Current verification](TEST_RESULTS.md#cross-platform-desktop-alpha) · [Owner actions](OWNER_ACTIONS.md)
 
 ## Prior checkpoint — native Linux window and owned gateway
 
@@ -107,8 +109,8 @@ Admitted interactive launches on the v1 fixture selected MORPHY initially. On th
 ## Next milestone and remaining risks
 
 1. Use the hosted Linux job for native regressions and the separate source-installed mock-provider chat fixture for visible flow and retained context. Keep Electron's sandbox and the original admission and broker deadlines enabled.
-2. Verify admitted display choices through a product-owned relaunch and implement installation-bound provider enrollment before a user-operated alpha. Keep inherited main gated while its persistent writers, credential migration and saved-route selection can run. Keep `audit/chat-response-verification` independent.
-3. Implement an ownership-checked Windows installer transaction and startup handoff. Keep packaging, signing and release decisions in [OWNER_ACTIONS.md](OWNER_ACTIONS.md).
+2. Implement installation-bound real-provider credential intake before a user-operated alpha. Keep inherited main gated while its persistent writers, credential migration and saved-route selection can run. Keep `audit/chat-response-verification` independent.
+3. Bind the Windows Electron launcher to the verified lease and port the receipt-bound canonical gateway and SQLite storage checks. Start the Darwin prefix from the receipt matrix. Keep packaging, signing and release decisions in [OWNER_ACTIONS.md](OWNER_ACTIONS.md).
 
 The integrated Linux run passed 328 tests in 13 files with eight skips. Five focused live checks passed for TUI, ACP and simultaneous Hermes/elnox scratch sessions after correcting the optional ACP fixture dependency. See [TEST_RESULTS.md](TEST_RESULTS.md) for the command, live runtime results and limitations. Work on `elnox-development` with the owner's chosen model and at most two subagents. Checkpoint conservatively when usage is unavailable. When visible, start handoff around 5% and finish before 2%.
 

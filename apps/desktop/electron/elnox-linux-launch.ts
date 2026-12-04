@@ -27,6 +27,7 @@ try {
 
   const platform = admittedElnoxDisplay(__ELNOX_DESKTOP_BUILD__)
   const flags = platform ? [`--ozone-platform=${platform}`] : []
+
   const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
     value !== undefined && (DISPLAY_ENV.has(key) || key.startsWith('LC_'))))
 

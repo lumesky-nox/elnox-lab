@@ -1,11 +1,12 @@
 # elnox owner actions
 
-**Required now for the audit and baseline tests: nothing. No additional GitHub repository needs to be created, forked or duplicated.** The owner already controls the development tree. The owner authorized the High review. The selected design is in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md). The other confirmed actions come due when the owner chooses a release channel.
+**Required now for development verification: nothing. No additional GitHub repository needs to be created, forked or duplicated.** The owner already controls the development tree. Windows, Linux and macOS are first-public-release targets. The selected ownership design is in [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md). Signing, artifact approval and channel setup come due before delivery. [Platform gates](DISTRIBUTION.md)
 
 | When you need to act | What you need to provide |
 |---|---|
 | When ready to define the default agents' voices | Optional custom persona text can be supplied for Fenko, scout, echo and null. Encountered legacy-name collisions require an owner to identify the intended source and a free name before any move. |
 | Before a private Windows artifact | Choose x64 or ARM64, the delivery format and destination, and the signing or publisher identity it requires. See the private Windows checklist below. |
+| Before a privately distributed macOS artifact | Confirm the elnox bundle ID, the receiving machines and approved signing or notarization scope. Initial native receipt checks use GitHub runners and require no Apple credentials. [macOS preparation](DISTRIBUTION.md#private-macos-alpha-preparation) |
 | Before the first public release | Publishing repository and channels, product IDs and approval of the actual artifact notices. |
 | Before binary updates | Public artifact/feed URL, release environment and native runners. Arrange Apple, Windows or Termux signing only for the selected targets. |
 | If you offer a hosted feature | Approve only its destination and access: container registry, branded site/catalog, dashboard OAuth registration or managed relay. Existing provider integrations and opt-in upstream catalogs can continue on their current contracts. |
