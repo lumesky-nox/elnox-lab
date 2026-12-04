@@ -2,7 +2,6 @@
 
 import asyncio
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -20,12 +19,17 @@ import tempfile
 from types import SimpleNamespace
 
 
+if sys.platform == "linux":
+    import fcntl
+
+    _DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
 PROTOCOL = "hermes-gateway-v1"
 _SOCKET = "gateway.sock"
 _SCRATCH_PREFIX = "elnox-session-"
 _SCRATCH_NAME = re.compile(_SCRATCH_PREFIX + r"[0-9a-f]{32}")
 _SCRATCH_OWNER = ".elnox-disposable-owner"
-_DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _SHUTDOWN_SECONDS = 8
 _READINESS = frozenset({"session-authority-v1", "durable-admission-v1", "event-replay-v1"})
 
