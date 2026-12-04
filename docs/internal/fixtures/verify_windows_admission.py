@@ -337,6 +337,7 @@ def _verify_confinement(prefix, native_assets, foreign):
             raise RuntimeError("receipt changed before the confinement generation was admitted")
         generation.mkdir(mode=0o700)
         scratch.mkdir(mode=0o700)
+        (generation / "reference").mkdir(mode=0o700)
         with ExitStack() as pins:
             pins.enter_context(windows.checked(generation, directory=True))
             pins.enter_context(windows.checked(scratch, directory=True, share_write=True))
@@ -352,21 +353,48 @@ def _verify_confinement(prefix, native_assets, foreign):
 
 def _run_confinement(launcher, worker, scratch, foreign):
     expected = foreign.read_bytes()
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized:
+    reference = scratch.parent / "reference"
+
+    def reference_connect(port, expected_code):
+        result = subprocess.run(
+            [worker, "--network-reference", str(port)], cwd=reference, env=_environment(), timeout=5, check=False,
+        )
+        if result.returncode != expected_code:
+            raise RuntimeError(f"ordinary Windows reference returned {result.returncode}, expected {expected_code}")
+
+    with (socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized,
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unavailable):
+        unavailable.bind(("127.0.0.1", 0))
+        reference_connect(unavailable.getsockname()[1], 10061)
         unauthorized.bind(("127.0.0.1", 0))
         unauthorized.listen(1)
-        with socket.create_connection(unauthorized.getsockname(), timeout=2):
-            accepted, _ = unauthorized.accept()
-            accepted.close()
+        unauthorized.settimeout(3)
+        host, port = unauthorized.getsockname()
+        print(f"Loopback listener ready pid={os.getpid()} endpoint={host}:{port} Windows build={sys.getwindowsversion().build}")
+        reference_connect(port, 0)
+        unauthorized.accept()[0].close()
         result = subprocess.run(
-            [launcher, worker, scratch, foreign, str(unauthorized.getsockname()[1]), f"elnox.fixture.{uuid4().hex}"],
+            [launcher, worker, scratch, foreign, str(port), f"elnox.fixture.{uuid4().hex}"],
             cwd=launcher.parent, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
         )
+        print(result.stdout.strip(), flush=True)
+        unauthorized.setblocking(False)
+        try:
+            accepted, _ = unauthorized.accept()
+        except BlockingIOError:
+            print("Loopback listener received no confined connection.")
+        else:
+            accepted.close()
+            raise RuntimeError("loopback listener accepted an unapproved connection from the confined probe")
+        unauthorized.settimeout(3)
+        reference_connect(port, 0)
+        unauthorized.accept()[0].close()
+    print((reference / "worker-trace").read_text(encoding="ascii").strip())
     trace = scratch / "worker-trace"
     evidence = trace.read_text(encoding="ascii") if trace.is_file() else ""
     if result.returncode:
         raise RuntimeError(
-            f"AppContainer confinement fixture exited {result.returncode}\n{result.stdout}{result.stderr}{evidence}"
+            f"AppContainer confinement fixture exited {result.returncode}\n{result.stderr}{evidence}"
         )
     if ({path.name for path in scratch.iterdir()} != {"worker-ok", "worker-trace"}
             or (scratch / "worker-ok").read_bytes() != b"confined"
@@ -374,7 +402,6 @@ def _run_confinement(launcher, worker, scratch, foreign):
         raise RuntimeError("confined worker did not demonstrate its expected scratch write")
     if foreign.read_bytes() != expected:
         raise RuntimeError("confined worker changed the unrelated canary")
-    print(result.stdout.strip())
     print(evidence.strip())
 
 

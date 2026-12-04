@@ -8,6 +8,7 @@ on:
       - apps/desktop/electron/elnox-windows-window*.ts
       - docs/internal/fixtures/verify_windows_admission.py
       - docs/internal/fixtures/windows_confinement.c
+      - docs/internal/fixtures/windows_network_evidence.py
       - elnox_bootstrap.py
       - elnox_provision.py
       - elnox_windows_desktop.py
@@ -101,6 +102,7 @@ jobs:
               throw 'The Windows receipt fixture exceeded its job timeout.'
             }
             Get-Content -LiteralPath $stdout, $stderr
+            & $python -I -B docs/internal/fixtures/windows_network_evidence.py $stdout
             if ($process.ExitCode -ne 0) { throw "Windows receipt fixture exited $($process.ExitCode)." }
           } finally {
             Remove-LocalUser -SID $user.SID

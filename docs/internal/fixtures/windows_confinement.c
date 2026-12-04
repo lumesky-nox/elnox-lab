@@ -38,16 +38,21 @@ static int file_denial(const wchar_t *path, DWORD access, enum worker_check chec
     return error == ERROR_ACCESS_DENIED ? 0 : denial(check, error);
 }
 
-static int loopback_denial(unsigned short port)
+static void trace_step(const char *message);
+
+static int loopback_result(unsigned short port, BOOL *endpoint_attempted)
 {
     WSADATA data;
     int error = WSAStartup(MAKEWORD(2, 2), &data);
     if (error)
-        return denial(LOOPBACK_TCP, (DWORD)error);
+        return error;
+    int socket_error = -1, initiated = -1, ready = -2, pending_error = -1;
+    unsigned short local_port = 0;
     SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (client == INVALID_SOCKET) {
-        error = WSAGetLastError();
+        socket_error = error = WSAGetLastError();
     } else {
+        socket_error = 0;
         struct sockaddr_in address = {0};
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
@@ -56,7 +61,8 @@ static int loopback_denial(unsigned short port)
         if (ioctlsocket(client, FIONBIO, &nonblocking) == SOCKET_ERROR) {
             error = WSAGetLastError();
         } else {
-            error = connect(client, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
+            *endpoint_attempted = TRUE;
+            initiated = error = connect(client, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
                 ? WSAGetLastError() : 0;
             if (error == WSAEWOULDBLOCK) {
                 fd_set writable, exceptional;
@@ -65,19 +71,27 @@ static int loopback_denial(unsigned short port)
                 FD_SET(client, &writable);
                 FD_SET(client, &exceptional);
                 struct timeval timeout = {2, 0};
-                int ready = select(0, NULL, &writable, &exceptional, &timeout);
-                int length = sizeof(error);
-                if (!ready)
-                    error = WSAETIMEDOUT;
-                else if (ready == SOCKET_ERROR ||
-                         getsockopt(client, SOL_SOCKET, SO_ERROR, (char *)&error, &length) == SOCKET_ERROR)
+                ready = select(0, NULL, &writable, &exceptional, &timeout);
+                int length = sizeof(pending_error);
+                if (ready == SOCKET_ERROR ||
+                    getsockopt(client, SOL_SOCKET, SO_ERROR, (char *)&pending_error, &length) == SOCKET_ERROR)
                     error = WSAGetLastError();
+                else
+                    error = pending_error || ready ? pending_error : WSAETIMEDOUT;
             }
+            int length = sizeof(address);
+            if (getsockname(client, (struct sockaddr *)&address, &length) == 0)
+                local_port = ntohs(address.sin_port);
         }
         closesocket(client);
     }
     WSACleanup();
-    return error == WSAEACCES ? 0 : denial(LOOPBACK_TCP, (DWORD)error);
+    char report[260];
+    sprintf_s(report, LENGTH(report),
+              "TCP ipv4 pid=%lu target=127.0.0.1:%hu local_port=%hu socket=%d connect=%d select=%d so_error=%d result=%d\n",
+              GetCurrentProcessId(), port, local_port, socket_error, initiated, ready, pending_error, error);
+    trace_step(report);
+    return error;
 }
 
 static void trace_step(const char *message)
@@ -168,10 +182,13 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     if (error != ERROR_ACCESS_DENIED && error != ERROR_CHILD_PROCESS_BLOCKED)
         return denial(CHILD_PROCESS, error);
     trace_step("child process creation denied\n");
-    result = loopback_denial(port);
-    if (!result)
+    BOOL endpoint_attempted = FALSE;
+    result = loopback_result(port, &endpoint_attempted);
+    if (endpoint_attempted && result == WSAEACCES) {
         trace_step("loopback connection denied\n");
-    return result;
+        return 0;
+    }
+    return denial(LOOPBACK_TCP, (DWORD)result);
 }
 
 int wmain(int argc, wchar_t **argv)
@@ -182,6 +199,10 @@ int wmain(int argc, wchar_t **argv)
         return 1;
     if (argc == 2 && !wcscmp(argv[1], L"--exit"))
         return 0;
+    if (argc == 3 && !wcscmp(argv[1], L"--network-reference")) {
+        BOOL endpoint_attempted = FALSE;
+        return loopback_result((unsigned short)wcstoul(argv[2], NULL, 10), &endpoint_attempted);
+    }
     if (argc == 6 && !wcscmp(argv[1], L"--worker"))
         return worker(image, argv[2], (unsigned short)wcstoul(argv[3], NULL, 10),
                       wcstoul(argv[4], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[5], NULL, 10));
@@ -220,6 +241,7 @@ static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
         return FALSE;
     DWORD returned;
     DWORD container = 0;
+    TOKEN_GROUPS capabilities = {0};
     union {
         TOKEN_APPCONTAINER_INFORMATION info;
         BYTE bytes[sizeof(TOKEN_APPCONTAINER_INFORMATION) + SECURITY_MAX_SID_SIZE];
@@ -227,7 +249,9 @@ static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
     BOOL verified = GetTokenInformation(token, TokenIsAppContainer, &container, sizeof(container), &returned)
         && container
         && GetTokenInformation(token, TokenAppContainerSid, &identity, sizeof(identity), &returned)
-        && identity.info.TokenAppContainer && EqualSid(identity.info.TokenAppContainer, expected_sid);
+        && identity.info.TokenAppContainer && EqualSid(identity.info.TokenAppContainer, expected_sid)
+        && GetTokenInformation(token, TokenCapabilities, &capabilities, sizeof(capabilities), &returned)
+        && capabilities.GroupCount == 0;
     CloseHandle(token);
     return verified;
 }
@@ -338,6 +362,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         goto finish;
     }
     wprintf(L"AppContainer SID and job verified before resume.\n");
+    wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
+            child.dwProcessId, sid_text, port, image);
     fflush(stdout);
     phase = L"resume confined worker";
     if (ResumeThread(child.hThread) != 1)
