@@ -95,7 +95,7 @@ async function connectChat(broker: WindowBroker, signal: AbortSignal, onEvent: (
   }
 
   return {
-    request: (method: SessionMethod, params: Record<string, unknown>) => channel.request(method, params),
+    request: (method: SessionMethod, params: Record<string, unknown>, timeout?: number) => channel.request(method, params, timeout),
     status: (): ElnoxChatStatus => ({ profile: grant.enrolledProfile, authorityEpoch: grant.epoch }),
     close
   }
@@ -119,6 +119,8 @@ export async function bindElnoxOwnedChat(
 
   let chat: Awaited<ReturnType<typeof connectChat>> | undefined
   let registered = false
+  let gracefulClose: Promise<void> | undefined
+  const subscriptions = new Map<string, string>()
 
   function finish(notify: boolean) {
     if (lifetime.signal.aborted) { return }
@@ -136,6 +138,45 @@ export async function bindElnoxOwnedChat(
   }
 
   function dispose() { finish(false) }
+
+  function rememberSubscription(method: SessionMethod, value: unknown) {
+    if (method !== 'session.create' && method !== 'session.resume' && method !== 'session.detach') { return }
+
+    const result = value as { session_id?: unknown; subscription_id?: unknown; detached?: unknown } | undefined
+
+    if (typeof result?.session_id !== 'string' || typeof result.subscription_id !== 'string') { return }
+
+    if (method !== 'session.detach') { subscriptions.set(result.session_id, result.subscription_id) }
+    else if (result.detached === true && subscriptions.get(result.session_id) === result.subscription_id) {
+      subscriptions.delete(result.session_id)
+    }
+  }
+
+  function closeGracefully() {
+    gracefulClose ??= (async () => {
+      try {
+        if (!chat || lifetime.signal.aborted) { return }
+
+        const connection = chat
+
+        const completed = await Promise.allSettled([...subscriptions].map(async ([session_id, subscription_id]) => {
+          const result = await connection.request('session.detach', { session_id, subscription_id, end_reason: 'desktop_close' }, 3000)
+
+          if ((result as { detached?: unknown } | undefined)?.detached !== true) {
+            throw new Error('the gateway did not acknowledge desktop session closure')
+          }
+        }))
+
+        if (completed.some(result => result.status === 'rejected')) {
+          throw new Error('the gateway did not finish closing desktop sessions')
+        }
+      } finally {
+        dispose()
+      }
+    })()
+
+    return gracefulClose
+  }
 
   function onNavigation(details: WebContentsDidStartNavigationEventParams) {
     if (details.isMainFrame && (!details.isSameDocument || details.url !== rendererUrl)) { dispose() }
@@ -155,7 +196,7 @@ export async function bindElnoxOwnedChat(
     const connection = chat
 
     ipc.handle(chatChannels.request, async (event: IpcMainInvokeEvent, method: unknown, value: Record<string, unknown> = {}) => {
-      if (!ownsFrame() || event.sender !== owner || event.senderFrame !== frame) {
+      if (gracefulClose || !ownsFrame() || event.sender !== owner || event.senderFrame !== frame) {
         throw new Error('the renderer does not own this desktop chat connection')
       }
 
@@ -169,6 +210,8 @@ export async function bindElnoxOwnedChat(
         const result = await connection.request(method, params)
 
         if (!ownsFrame()) { throw new Error('the renderer changed while the request was pending') }
+
+        rememberSubscription(method, result)
 
         return result
       } catch (error) {
@@ -189,5 +232,5 @@ export async function bindElnoxOwnedChat(
     throw error
   }
 
-  return dispose
+  return Object.assign(dispose, { closeGracefully })
 }

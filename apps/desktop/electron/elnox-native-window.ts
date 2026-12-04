@@ -35,6 +35,8 @@ async function prepareWindow(browserSession: Session, mode?: NativeChatMode) {
 
   if (chat && assets) { chat.restrictChatWindow(window, browserSession, assets.root) }
 
+  let closeChat: (() => Promise<void>) | undefined
+
   async function load() {
     await window.loadURL(assets?.url ?? 'data:text/html,<title>elnox desktop</title>')
     verifySandboxedRenderer(window, browserSession, assets ? 'elnox' : 'elnox desktop')
@@ -45,23 +47,20 @@ async function prepareWindow(browserSession: Session, mode?: NativeChatMode) {
 
     const { ipcMain } = await import('electron')
     const { bindElnoxOwnedChat } = await import('./elnox-owned-chat')
-    const dispose = await bindElnoxOwnedChat(ipcMain, window.webContents, assets.url, broker)
+    const binding = await bindElnoxOwnedChat(ipcMain, window.webContents, assets.url, broker)
 
-    try {
-      window.show()
+    closeChat = binding.closeGracefully
+    window.show()
 
-      if (mode === 'open') {
-        clearTimeout(watchdog)
-        await once(window, 'closed')
-      } else {
-        await chat.captureChatProbe(window, import.meta.dirname, mode)
-      }
-    } finally {
-      dispose()
+    if (mode === 'open') {
+      clearTimeout(watchdog)
+      await once(window, 'closed')
+    } else {
+      await chat.captureChatProbe(window, import.meta.dirname, mode)
     }
   }
 
-  return { window, load, showChat }
+  return { window, load, showChat, closeChat: () => closeChat?.() }
 }
 
 /** Admit the owned Electron window without executing the inherited main process. */
@@ -75,10 +74,15 @@ export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBacke
   }, withBackend ? 85000 : 30000)
 
   let window: BrowserWindow | undefined
+  let closeChat: (() => Promise<void> | undefined) | undefined
 
   async function stopBroker() {
     try {
-      await broker?.stop()
+      try {
+        await closeChat?.()
+      } finally {
+        await broker?.stop()
+      }
     } finally {
       broker = undefined
     }
@@ -139,6 +143,17 @@ export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBacke
     const prepared = await prepareWindow(browserSession, chatMode)
 
     window = prepared.window
+    closeChat = prepared.closeChat
+
+    if (chatMode === 'open') {
+      window.on('close', event => {
+        if (quitRequested || !broker) { return }
+
+        event.preventDefault()
+        app.quit()
+      })
+    }
+
     await prepared.load()
 
     checkState()

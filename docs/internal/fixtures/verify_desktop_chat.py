@@ -78,7 +78,7 @@ def verify(args, root):
 
         first = launch("first")
         first_ids = sessions()
-        assert len(first_ids - seed_ids) == 1
+        assert len(first_ids - seed_ids) == 1, (seed_ids, first_ids)
         resumed = launch("resume")
         assert first["installation_id"] == resumed["installation_id"]
         assert first["partition_storage"] == resumed["partition_storage"]
