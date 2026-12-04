@@ -107,3 +107,7 @@ The roster implementation landed at `e45a395abdb42d1d635819a4fad1f6b6e68c5265` a
 ## 2026-12-04 — Owned Desktop startup status
 
 Resumed from `049038788e2204dc439a5a775536b6e6f225fc61`. Traced the inherited pre-ready and ready hooks, the primary connection and native grant flow, and the renderer's status and sidebar readers. Added the minimal authenticated `GET /api/status` projection to the owned gateway and extended the build-bound pre-main probe. Verified the real installed gateway, retained reader, stale and replayed tickets, readiness/identity refusals and concurrent stock Hermes operation. The bundle ran with an Electron app shim. Full Electron startup stays gated on owned storage and lifecycle initialization. See [the handoff](NEXT_SESSION.md#current-checkpoint--owned-desktop-status) and [test evidence](TEST_RESULTS.md#owned-desktop-startup-status).
+
+## 2026-12-04 — Receipt-enrolled Electron state
+
+Resumed from `859398926c7396b2bb2951ddc68a8ca7b399574e`. Staged the explicit source installer transaction for private Desktop state and added the pre-ready inode lease, state inspection and controlled sandboxed window route. Verified installer/recovery and the Electron admission shim. The host refused the native sandbox capability check. The next independent work is a tested gateway lifetime preparation layer. See [evidence](TEST_RESULTS.md#native-desktop-state-and-pre-ready-initialization).

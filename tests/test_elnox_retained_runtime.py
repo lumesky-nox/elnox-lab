@@ -340,7 +340,7 @@ registerHooks({
   resolve: (name, context, next) => name === 'electron'
     ? { url: 'elnox-test:electron', shortCircuit: true } : next(name, context),
   load: (url, context, next) => url === 'elnox-test:electron'
-    ? { format: 'module', source: 'export const app = { exit: code => process.exit(code) }', shortCircuit: true }
+    ? { format: 'module', source: 'export const app = { exit: code => process.exit(code) }; export const BrowserWindow = null; export const session = null', shortCircuit: true }
     : next(url, context)
 });
 ''')

@@ -28,13 +28,52 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
     bundle = join(out, electronOutputs.main)
     mkdirSync(peer)
     writeFileSync(join(peer, 'config.yaml'), 'desktop:\n  electron_flags: ["--ozone-platform=x11"]\n')
+    const electronShim = `
+      const paths = new Map()
+      let ready = false
+      let name
+      export const app = {
+        exit: code => process.exit(code),
+        isReady: () => ready,
+        commandLine: { hasSwitch: name => process.argv.includes('--' + name) },
+        setName: value => { name = value },
+        setPath: (key, value) => { paths.set(key, value) },
+        getPath: key => paths.get(key),
+        requestSingleInstanceLock() {
+          if (ready || name !== 'elnox desktop' || paths.get('sessionData') !== paths.get('userData')) {
+            throw new Error('shim observed unsafe singleton ordering')
+          }
+          return !process.argv.includes('--fixture-busy-native-singleton')
+        },
+        whenReady: async () => { ready = true }
+      }
+      let ownedSession
+      export const session = {
+        fromPartition(key) {
+          if (!ready || !/^persist:elnox-[a-f0-9]{32}$/.test(key)) {
+            throw new Error('shim observed unsafe partition ordering')
+          }
+          ownedSession = { getStoragePath: () => paths.get('sessionData') + '/Partitions/' + key.slice(8) }
+          return ownedSession
+        }
+      }
+      export class BrowserWindow {
+        constructor({ show, webPreferences: options }) {
+          if (show || options.session !== ownedSession || !options.sandbox
+              || !options.contextIsolation || options.nodeIntegration) {
+            throw new Error('shim observed unsafe window settings')
+          }
+          throw new Error('shim reached owned window constructor')
+        }
+      }
+    `
     writeFileSync(shim, `
       import { registerHooks } from 'node:module'
       registerHooks({
         resolve: (name, context, next) => name === 'electron'
           ? { url: 'elnox-test:electron', shortCircuit: true } : next(name, context),
         load: (url, context, next) => url === 'elnox-test:electron'
-          ? { format: 'module', source: 'export const app = { exit: code => process.exit(code) }', shortCircuit: true }
+          ? { format: 'module', source: ${JSON.stringify(electronShim)}, shortCircuit: true }
           : next(url, context)
       })
     `)
@@ -112,6 +151,28 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
       source: repo, out: join(root, 'rebuild'), elnoxInstall: prefix, elnoxPython: python
     })).rejects.toThrow()
     expect(inventory()).toEqual(before)
+  })
+
+  test('sets owned paths and partition before reaching the controlled window constructor', async () => {
+    const blocked = launch('--elnox-native-window-probe')
+    expect(blocked.status).toBe(1)
+    expect(blocked.stderr).not.toContain('shim reached owned window constructor')
+    execFileSync(python, [
+      '-I', '-S', '-B', join(repo, 'scripts/install_elnox.py'),
+      '--prefix', prefix, '--foreign-root', peer, '--enroll-desktop-state'
+    ], { env: { HOME: peer }, cwd: root, timeout: 20000 })
+    await bundleElectronMain({ source: repo, out: join(root, 'output'), elnoxInstall: prefix, elnoxPython: python })
+    const before = inventory()
+    const conflict = launch('--elnox-native-window-probe', '--fixture-busy-native-singleton')
+    expect(conflict.status).toBe(1)
+    expect(conflict.stderr).toContain('Electron refused the verified desktop singleton scope')
+    for (const _ of [1, 2]) {
+      const initialized = launch('--elnox-native-window-probe')
+      expect(initialized.status).toBe(1)
+      expect(initialized.stderr).toContain('shim reached owned window constructor')
+    }
+    expect(inventory()).toEqual(before)
+    expect(readFileSync(join(peer, 'config.yaml'), 'utf8')).toContain('--ozone-platform=x11')
   })
 
   // Model checked worker output for Electron's own response validation. The

@@ -6,11 +6,17 @@ Verify the remote with `git fetch origin elnox-development`, `git log -3 origin/
 
 Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The latest directive used GPT-6.2 Sol High with a limit of two concurrent subagents. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
+## Current checkpoint — receipt-enrolled native Desktop state
+
+The Linux installer now explicitly enrolls `desktop-state`. The build-bound initializer verifies and leases the inode, sets userData and sessionData, requests Electron's singleton, then selects an installation-specific persistent partition. A controlled window route requires a sandboxed renderer. Verified through the installer, real kernel lease and Electron shim on this host. The [native fixture](BOOTSTRAP_OWNERSHIP.md#native-reproduction) requires a writable UID-map environment.
+
+Continue with a private window-lifetime gateway broker preparation that reuses the verified child and scoped readiness. Wiring it to the actual window still requires native singleton and teardown acceptance. Keep inherited main, service discovery and credential migrations gated.
+
 ## Current checkpoint — owned Desktop status
 
 The build-bound Linux pre-main probe now reads `/api/health`, `GET /api/profiles/active` and `GET /api/status` against the same receipt-admitted gateway. The two private reads redeem independent one-use native HTTP tickets. Electron checks the resulting installation, selected profile, instance, version and readiness before returning diagnostics. The gateway closes before the probe exits. The inherited Electron main and renderer are outside this path. Read the [startup trace and next dependency](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary), [verification](TEST_RESULTS.md#owned-desktop-startup-status) and [blocker](BLOCKERS.md#native-desktop-startup-boundary).
 
-Alt 1 should extract and verify a native pre-ready initializer for receipt-enrolled `desktop-state`, its singleton and isolated storage partitions on a namespace-capable Linux fixture. The next backend dependency is a window-lifetime broker for the already verified child and its native grants. Keep backend discovery, reconnect and shutdown within that generation. The production startup path must use the admitted profile for the flag reader and scope or defer legacy credential migration before importing inherited main. Any future renderer work must preserve the separate Alt 2 response contracts.
+The next native acceptance step is running the implemented pre-ready initializer on a namespace-capable Linux fixture. The next backend dependency is a window-lifetime broker for the already verified child and its native grants. Keep backend discovery, reconnect and shutdown within that generation. The production startup path must use the admitted profile for the flag reader and scope or defer legacy credential migration before importing inherited main. Any future renderer work must preserve the separate Alt 2 response contracts.
 
 ## Current checkpoint — default agent identity
 

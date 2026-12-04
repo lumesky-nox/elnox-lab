@@ -82,7 +82,10 @@ function validateContext(context: DesktopContext, build: ElnoxDesktopBuild, uid:
   }
 }
 
-function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer, profile?: string): string {
+function admitDesktop(
+  build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer,
+  { profile, stateFd }: { profile?: string; stateFd?: number } = {}
+): string {
   const python = openSync(build.python, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
 
   try {
@@ -92,12 +95,12 @@ function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string,
       throw new Error('Python interpreter differs from the desktop build')
     }
 
-    const result = spawnSync('/proc/self/fd/3', [
-      '-I', '-S', '-B', '-c', bootstrapCommand, bootstrap, ...(profile ? ['--probe-session-backend', '--profile', profile] : [])
-    ], {
+    const args = profile ? ['--probe-session-backend', '--profile', profile] : []
+    if (stateFd !== undefined) { args.push('--lease-desktop-state', '4') }
+    const result = spawnSync('/proc/self/fd/3', ['-I', '-S', '-B', '-c', bootstrapCommand, bootstrap, ...args], {
       cwd: code,
       env: {},
-      stdio: ['pipe', 'pipe', 'pipe', python],
+      stdio: ['pipe', 'pipe', 'pipe', python, ...(stateFd === undefined ? [] : [stateFd])],
       input: source,
       encoding: 'utf8',
       maxBuffer: 64 * 1024,
@@ -131,36 +134,68 @@ function checkedBackend(raw: string, context: DesktopContext): unknown {
   return backend
 }
 
+function checkedDesktop(build: ElnoxDesktopBuild, stateFd?: number) {
+  const uid = process.getuid?.()
+
+  if (process.platform !== 'linux' || !uid || uid !== process.geteuid?.() || process.getgid?.() !== process.getegid?.()) {
+    throw new Error('desktop admission requires an unprivileged Linux principal')
+  }
+
+  const code = path.join(build.prefix, 'code')
+  const codeStat = statSync(code)
+
+  if (realpathSync(code) !== code || !codeStat.isDirectory() || codeStat.uid !== uid || (codeStat.mode & 0o022) !== 0) {
+    throw new Error('desktop code directory is redirected or unprotected')
+  }
+
+  const receipt = path.join(code, '.elnox-install.json')
+  const bootstrap = path.join(code, 'elnox_bootstrap.py')
+  const checkReceipt = () => checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
+  checkReceipt()
+  const source = checkedBytes(bootstrap, uid, build.bootstrapDigest, 128 * 1024)
+  const admitted = admitDesktop(build, code, bootstrap, source, { stateFd })
+
+  checkReceipt()
+  const context = JSON.parse(admitted) as DesktopContext
+
+  validateContext(context, build, uid)
+
+  return { admitted, context, checkReceipt, code, bootstrap, source }
+}
+
+export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
+  const state = path.join(build.prefix, 'desktop-state')
+  const fd = openSync(state, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+
+  try {
+    const admitted = checkedDesktop(build, fd)
+    const identity = fstatSync(fd, { bigint: true })
+    const checkState = () => {
+      admitted.checkReceipt()
+      const current = statSync(state, { bigint: true })
+      if (realpathSync(state) !== state || current.dev !== identity.dev || current.ino !== identity.ino
+          || current.uid !== identity.uid || (current.mode & 0o077n) !== 0n) {
+        throw new Error('enrolled desktop state changed during initialization')
+      }
+    }
+    checkState()
+
+    // Keep this descriptor open until the native process exits. Electron may
+    // still be closing its stores after its JS quit listeners have returned.
+    return { context: admitted.context, checkState }
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+}
+
 export function probeElnoxDesktop(build: ElnoxDesktopBuild, probeBackend = false): number {
   try {
-    const uid = process.getuid?.()
-
-    if (process.platform !== 'linux' || !uid || uid !== process.geteuid?.() || process.getgid?.() !== process.getegid?.()) {
-      throw new Error('desktop admission requires an unprivileged Linux principal')
-    }
-
-    const code = path.join(build.prefix, 'code')
-    const codeStat = statSync(code)
-
-    if (realpathSync(code) !== code || !codeStat.isDirectory() || codeStat.uid !== uid || (codeStat.mode & 0o022) !== 0) {
-      throw new Error('desktop code directory is redirected or unprotected')
-    }
-
-    const receipt = path.join(code, '.elnox-install.json')
-    const bootstrap = path.join(code, 'elnox_bootstrap.py')
-    checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
-    const source = checkedBytes(bootstrap, uid, build.bootstrapDigest, 128 * 1024)
-    const admitted = admitDesktop(build, code, bootstrap, source)
-
-    checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
-    const context = JSON.parse(admitted) as DesktopContext
-
-    validateContext(context, build, uid)
-
+    const { admitted, context, checkReceipt, code, bootstrap, source } = checkedDesktop(build)
     if (probeBackend) {
-      const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, context.profile), context)
+      const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, { profile: context.profile }), context)
 
-      checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
+      checkReceipt()
       writeSync(1, `${JSON.stringify({ ...context, backend })}\n`)
     } else {
       writeSync(1, admitted)

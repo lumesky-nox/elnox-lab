@@ -32,11 +32,12 @@ from elnox_bootstrap import (
     _refuse_pending_recovery,
     _text,
 )
-from elnox_provision import _json, _publish, _write_new, provision_default_agents
+from elnox_provision import _check_layout, _enroll, _json, _publish, _write_new, provision_default_agents
 from product_ownership import observe_directory
 
 
 _STAGED_BIN = ".elnox-bin"
+_DESKTOP_ENROLLMENT = ".elnox-desktop-enrollment.json"
 _PAYLOADS = {"elnox_bootstrap.py": "bootstrap_sha256", "product_ownership.py": "resolver_sha256",
              "SOUL.md": "soul_sha256", "LICENSE": "license_sha256"}
 _OPTIONAL_PAYLOADS = {"elnox_agents.py": "agent_management_sha256",
@@ -264,22 +265,25 @@ def _finish_install(prefix: Path, package: int, uid: int, foreign: list[str]) ->
     return outcome
 
 
+def _validate_published_install(prefix, package, uid, foreign, record, inventory):
+    peers = record.get("foreign_roots")
+    if not isinstance(peers, list) or any(not isinstance(path, str) for path in peers):
+        raise BootstrapRefusal("source installation receipt has an invalid foreign-root inventory")
+    _check_peer_boundaries(prefix, sorted(set(foreign + peers)))
+    _check_path(prefix, package)
+    interpreter = _text(record, "launcher_interpreter")
+    python = Path(interpreter)
+    if not python.is_absolute() or python.resolve(strict=True) != python or not os.access(python, os.X_OK):
+        raise BootstrapRefusal("the enrolled launcher interpreter is unavailable")
+    with _directory("bin", uid, inventory[prefix / "bin"], parent=package) as bin_fd:
+        _check_launchers(bin_fd, uid, _launchers(interpreter, prefix / "code"), staged=False)
+
+
 def _migrate_roster(prefix: Path, package: int, uid: int, foreign: list[str]) -> str:
     from elnox_roster_migration import migrate
 
     def validate(record, inventory):
-        peers = record.get("foreign_roots")
-        if not isinstance(peers, list) or any(not isinstance(path, str) for path in peers):
-            raise BootstrapRefusal("source installation receipt has an invalid foreign-root inventory")
-        _check_peer_boundaries(prefix, sorted(set(foreign + peers)))
-        _check_path(prefix, package)
-        interpreter = _text(record, "launcher_interpreter")
-        python = Path(interpreter)
-        if not python.is_absolute() or python.resolve(strict=True) != python or not os.access(python, os.X_OK):
-            raise BootstrapRefusal("the enrolled launcher interpreter is unavailable")
-        with _directory("bin", uid, inventory[prefix / "bin"], parent=package) as bin_fd:
-            _check_launchers(bin_fd, uid, _launchers(interpreter, prefix / "code"), staged=False)
-
+        _validate_published_install(prefix, package, uid, foreign, record, inventory)
     outcome = migrate(prefix, package, SOURCE, uid, _read_installation, validate)
     with _directory("code", uid, parent=package) as code:
         record = json.loads(_read_record(code, RECEIPT, uid, MAX_RECEIPT_BYTES, private=True))
@@ -287,7 +291,66 @@ def _migrate_roster(prefix: Path, package: int, uid: int, foreign: list[str]) ->
     return outcome
 
 
-def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False) -> str:
+def _desktop_enrollment_record(record, state, fd):
+    return _json({"version": 1, "installation_id": record["installation_id"], "principal": record["principal"],
+                  "path": str(state), "identity": list(_identity(fd))})
+
+
+def _publish_desktop_state(package, uid, record, state):
+    staging = ".elnox-desktop-stage-" + uuid4().hex
+    os.mkdir(staging, mode=0o700, dir_fd=package)
+    with _directory(staging, uid, parent=package) as fd:
+        try:
+            _write_new(fd, _DESKTOP_ENROLLMENT, _desktop_enrollment_record(record, state, fd))
+            os.fsync(fd)
+            _check_path(state.parent / staging, fd)
+            _publish(package, staging, state.name)
+        finally:
+            remaining = _entry_stat(package, staging)
+            if remaining is not None and _file_id(remaining) == _identity(fd):
+                shutil.rmtree(staging, dir_fd=package)
+
+
+def _enroll_desktop_state(prefix, package, uid, foreign):
+    import fcntl
+
+    fcntl.flock(package, fcntl.LOCK_EX)
+    record, inventory = _read_installation(prefix, package, uid)
+    _validate_published_install(prefix, package, uid, foreign, record, inventory)
+    if record.get("agent_roster_version") != 2 or prefix / ".elnox" not in inventory:
+        raise BootstrapRefusal("desktop enrollment requires a provisioned v2 elnox installation")
+    with _directory(SOURCE, uid) as source:
+        bootstrap = _read_record(source, "elnox_bootstrap.py", uid, MAX_RESOLVER_BYTES)
+    if hashlib.sha256(bootstrap).hexdigest() != record["bootstrap_sha256"]:
+        raise BootstrapRefusal("desktop enrollment requires an installation from this trusted source checkout")
+    state = prefix / "desktop-state"
+    enrolled = inventory.get(state)
+    state_missing = _entry_stat(package, state.name) is None
+    interpreter = _text(record, "launcher_interpreter")
+    if enrolled is not None or state_missing:
+        _admit_first_launch(interpreter, prefix / "code")
+    if enrolled is None and state_missing:
+        _publish_desktop_state(package, uid, record, state)
+    with _directory(state.name, uid, enrolled, parent=package) as fd:
+        if os.fstat(fd).st_mode & 0o077:
+            raise BootstrapRefusal("desktop state must be private to the installation owner")
+        if enrolled is not None:
+            return "desktop-state-already-enrolled"
+        # Complete a published transaction only while the directory still
+        # contains its own inode-bound proof and no application data.
+        if (os.listdir(fd) != [_DESKTOP_ENROLLMENT]
+                or _read_record(fd, _DESKTOP_ENROLLMENT, uid, 4096, private=True)
+                != _desktop_enrollment_record(record, state, fd)):
+            raise BootstrapRefusal("existing desktop state has no verified enrollment transaction")
+        _check_path(state, fd)
+        _check_layout(prefix / "code", prefix / ".elnox", record, {**inventory, state: _identity(fd)})
+        with _directory("code", uid, inventory[prefix / "code"], parent=package) as code:
+            _enroll(code, record, state, _identity(fd))
+    _admit_first_launch(interpreter, prefix / "code")
+    return "desktop-state-enrolled"
+
+
+def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, enroll_desktop_state=False) -> str:
     if sys.platform != "linux":
         raise BootstrapRefusal("the retained source installer requires Linux")
     import fcntl
@@ -305,11 +368,13 @@ def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False) ->
         fcntl.flock(parent, fcntl.LOCK_EX)
         _check_path(prefix.parent, parent)
         _check_peer_boundaries(prefix, foreign)
-        if not migrate_roster:
+        if not (migrate_roster or enroll_desktop_state):
             _initialize(parent, prefix, uid, foreign)
         with _directory(prefix.name, uid, parent=parent) as package:
             if migrate_roster:
                 return _migrate_roster(prefix, package, uid, foreign)
+            if enroll_desktop_state:
+                return _enroll_desktop_state(prefix, package, uid, foreign)
             return _finish_install(prefix, package, uid, foreign)
 
 
@@ -317,13 +382,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, required=True, help="Unused or already installed absolute prefix")
     parser.add_argument("--foreign-root", type=Path, action="append", default=[], help="Known Hermes root to exclude")
-    parser.add_argument("--migrate-roster", action="store_true", help="Migrate an idle, enrolled Linux source prefix")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--migrate-roster", action="store_true", help="Migrate an idle, enrolled Linux source prefix")
+    mode.add_argument("--enroll-desktop-state", action="store_true", help="Enroll private state in an existing source prefix")
     args = parser.parse_args()
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("run scripts/install-elnox or use a trusted Python with -I -S -B")
     os.umask(0o077)
     try:
-        result = install(args.prefix, args.foreign_root, migrate_roster=args.migrate_roster)
+        result = install(args.prefix, args.foreign_root, migrate_roster=args.migrate_roster,
+                         enroll_desktop_state=args.enroll_desktop_state)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"elnox install refused: {exc}", file=sys.stderr)
         return 1

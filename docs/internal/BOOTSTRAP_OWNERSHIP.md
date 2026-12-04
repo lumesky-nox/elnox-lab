@@ -167,3 +167,28 @@ The build-bound Linux entry also accepts `--elnox-probe-session-backend` for an 
 | 4. Renderer | Profile attachment uses `/api/profiles/active`. Status consumers use `/api/status`. Sidebar, settings and transcripts use their own REST or canonical RPC contracts. | Verify the next renderer startup reads against the admitted profile before exposing production IPC. The normal `StatusResponse` has additional dashboard fields. Preserve the Alt 2 chat schema and IDs, and keep raw config, transcript HTTP and mutations gated until their ownership policy is verified. |
 
 The host prerequisite for the native fixture is writable user-namespace UID mappings. The current cloud host refused the namespace capability check. Prior native results used an offline Debian VM and remain evidence for its minimal Chromium fixture.
+
+### Enrolled native window checkpoint
+
+The standard installer and read-only Desktop commands retain their original behavior. A separate owner command, `scripts/install-elnox --prefix PREFIX --enroll-desktop-state`, verifies a published v2 source installation and provisions a private sibling. Its marker binds the installation, principal, canonical path and directory inode. The installer publishes with a no-replace rename, then enrolls the inode in the receipt. A retry can finish that gap when the directory has only the matching marker. It refuses arbitrary existing state. Rebuild the Desktop bundle after enrollment because its build pins the receipt bytes.
+
+The opt-in `--elnox-native-window-probe` opens the owned state and hands the same open file description to the checked Python bootstrap. Admission locks it without blocking, verifies the enrolled inode and checks existing contents without following links. Electron holds the descriptor until process exit. The initializer sets both userData and sessionData and requests the native singleton before ready. It refuses existing unverified Chromium singleton nodes before letting Chromium examine them. A busy filesystem lease identifies a conflicting launch without probing or signalling a PID. Unexpected singleton artifacts after a native crash remain for separate review. An orderly Electron quit is expected to release its own artifacts and the kernel lease. Verify that assumption during native acceptance.
+
+After ready the probe verifies a `persist:elnox-<installation_id>` partition under the enrolled root and opens a hidden sandboxed window with a fixed local document. It checks the partition, renderer PID, kernel Seccomp and NoNewPrivs before reporting success. This is an opt-in fixture path and has no inherited main import or backend discovery.
+
+#### Native reproduction
+
+Use a disposable unprivileged Debian guest with the validated offline VM isolation described above, its pinned Python and Node toolchain, and the official digest-verified Electron distribution. Prepare the pinned workspace dependencies before disconnecting networking. Verify `unshare --user --map-root-user true` and preserve Chromium's sandbox.
+
+```sh
+elnox_fixture="$(mktemp -d)"
+scripts/install-elnox --prefix "$elnox_fixture/installed"
+scripts/install-elnox --prefix "$elnox_fixture/installed" --enroll-desktop-state
+node apps/desktop/scripts/bundle-electron-main.mjs \
+  --elnox-install "$elnox_fixture/installed" --elnox-python "$(command -v python3)" \
+  --out "$elnox_fixture/bundle"
+"$ELNOX_ELECTRON" --headless --ozone-platform=headless \
+  "$elnox_fixture/bundle/electron-main.mjs" --elnox-native-window-probe
+```
+
+Set `ELNOX_ELECTRON` to the verified binary and select the same trusted Python executable for both installer calls and the build. Run the launch again against the same enrolled state. Verify the JSON names Fenko, the enrolled storage path and the per-installation partition. Check exit status, compare a synthetic Hermes peer inventory and inspect native singleton and storage effects after exit. Repeat in the offline isolation lane for simultaneous launch and abrupt termination. Never infer native success from the shim. This cloud worker refuses the UID-map capability check before Electron.

@@ -602,6 +602,45 @@ def _verify_installed_desktop(context, record, inventory):
             raise BootstrapRefusal(f"installed desktop {field} does not match an enrolled directory")
 
 
+def _check_desktop_contents(parent, uid, device):
+    with os.scandir(parent) as entries:
+        for entry in entries:
+            info = entry.stat(follow_symlinks=False)
+            _verify_owner(info, uid, "desktop state entry")
+            if info.st_dev != device:
+                raise BootstrapRefusal("desktop state crosses an enrolled filesystem boundary")
+            if stat.S_ISDIR(info.st_mode):
+                child = _open_probe_directory(entry.name, uid, _file_id(info), parent=parent)
+                try:
+                    _check_desktop_contents(child, uid, device)
+                finally:
+                    os.close(child)
+            elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise BootstrapRefusal("desktop state contains a linked or non-regular entry")
+
+
+def _lease_desktop_state(context, fd):
+    import fcntl
+
+    uid = os.getuid()
+    state = Path(context["desktop_user_data"])
+    expected = dict(context["directory_ids"]).get("desktop_user_data")
+    info = os.fstat(fd)
+    if (context.get("home_agent") != HOME_AGENT or expected is None or _file_id(info) != expected
+            or not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077):
+        raise BootstrapRefusal("native desktop state must be enrolled and private to the admitted installation")
+    # The parent passes its open file description. Its descriptor keeps this
+    # kernel lease even after the admission subprocess exits.
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise BootstrapRefusal("the enrolled desktop state is already leased") from exc
+    os.close(_open_probe_directory(state, uid, expected))
+    if any(_entry_stat(fd, name) is not None for name in ("SingletonLock", "SingletonCookie", "SingletonSocket")):
+        raise BootstrapRefusal("unverified Electron singleton state requires separate review")
+    _check_desktop_contents(fd, uid, info.st_dev)
+
+
 def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool = False) -> dict:
     if launch_probe and sys.platform != "linux":
         raise BootstrapRefusal("packaged launch probes require verified native platform tests")
@@ -1025,6 +1064,7 @@ def main() -> int:
     mode.add_argument("--product-command", action="store_true")
     mode.add_argument("--owned-gateway", nargs=4, help=argparse.SUPPRESS)
     mode.add_argument("--probe-session-backend", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--lease-desktop-state", type=int, help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -1051,6 +1091,10 @@ def main() -> int:
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,
                                               child=args.owned_gateway)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
+        if args.lease_desktop_state is not None:
+            if sys.platform != "linux" or args.surface != "desktop" or args.lease_desktop_state < 4:
+                raise BootstrapRefusal("desktop state leases require an admitted Linux desktop descriptor")
+            _lease_desktop_state(result, args.lease_desktop_state)
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)
         return 1
