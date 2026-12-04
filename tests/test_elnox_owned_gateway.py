@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from elnox_gateway import GatewayRefusal, _SCRATCH_OWNER, _scratch_receipt, launch, scratch_generation
+from elnox_gateway import GatewayRefusal, OwnedGateway, _SCRATCH_OWNER, _scratch_receipt, launch, scratch_generation
 
 
 pytestmark = pytest.mark.platforms("linux")
@@ -91,6 +91,9 @@ with socket.socket(socket.AF_UNIX) as control:
     control.settimeout(12)
     if options.get("interrupt_startup"):
         raise SystemExit(7)
+    if options.get("stall_startup"):
+        print("owned gateway startup phase: loading-gateway", file=sys.stderr, flush=True)
+        signal.pause()
     ready()
     identifies = 0
     while True:
@@ -172,9 +175,19 @@ def test_ticket_uses_attested_child_and_profile(staged_child):
 def test_interrupted_startup_never_requests_a_ticket(staged_child):
     start_gateway, home, _ = staged_child
 
-    with pytest.raises(GatewayRefusal, match="did not publish its rendezvous"), start_gateway(interrupt_startup=True):
+    with pytest.raises(GatewayRefusal, match="closed its readiness channel"), start_gateway(interrupt_startup=True):
         pytest.fail("an interrupted child must not be published")
     assert (home / "gateway.sock").is_socket()
+    assert _requests(home) == []
+
+
+def test_startup_timeout_reports_last_phase_without_treating_it_as_readiness(staged_child, monkeypatch):
+    start_gateway, home, _ = staged_child
+    wait_ready = OwnedGateway.wait_ready
+    monkeypatch.setattr(OwnedGateway, "wait_ready", lambda gateway, ready: wait_ready(gateway, ready, timeout=1))
+    with (pytest.raises(GatewayRefusal, match=r"rendezvous timed out \(last startup phase: loading-gateway\)"),
+          start_gateway(stall_startup=True)):
+        pytest.fail("a phase marker in child stderr must not authorize a launch")
     assert _requests(home) == []
 
 

@@ -434,7 +434,7 @@ with subprocess.Popen(sys.argv[2:], pass_fds=(int(sys.argv[1]),), stdin=subproce
     assert len(provider.requests) == 1
 
 
-def test_desktop_window_bundle_starts_broker_before_window_construction(installed):
+def test_desktop_window_bundle_starts_fresh_broker_before_each_window_construction(installed):
     prefix, peer, env, provider = installed
     _cli(installed, "chat", "--prompt", "Keep this across the window bundle check")
     saved, = _sessions(installed, "fenko")
@@ -443,10 +443,11 @@ def test_desktop_window_bundle_starts_broker_before_window_construction(installe
     shim = peer.parent / "electron.mjs"
     shim.write_text('''
 import { EventEmitter } from 'node:events'
-import { readdirSync, symlinkSync } from 'node:fs'
+import { readdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 const paths = new Map()
+const singleton = new Map()
 export const app = Object.assign(new EventEmitter(), {
   isReady: () => false,
   commandLine: { hasSwitch: () => false },
@@ -454,12 +455,23 @@ export const app = Object.assign(new EventEmitter(), {
   setPath: (key, value) => paths.set(key, value),
   getPath: key => paths.get(key),
   whenReady: async () => {},
-  exit: code => process.exit(code),
+  exit(code) {
+    for (const [file, target] of singleton) {
+      if (readlinkSync(file) === target) unlinkSync(file)
+    }
+    process.exit(code)
+  },
   requestSingleInstanceLock() {
     const root = paths.get('userData')
-    symlinkSync(hostname() + '-' + process.pid, join(root, 'SingletonLock'))
-    symlinkSync('fixture-cookie', join(root, 'SingletonCookie'))
-    symlinkSync('fixture-socket', join(root, 'SingletonSocket'))
+    for (const [name, target] of [
+      ['SingletonLock', hostname() + '-' + process.pid],
+      ['SingletonCookie', 'fixture-cookie'],
+      ['SingletonSocket', 'fixture-socket']
+    ]) {
+      const file = join(root, name)
+      symlinkSync(target, file)
+      singleton.set(file, target)
+    }
     return true
   }
 })
@@ -469,10 +481,12 @@ export const session = {
 export class BrowserWindow {
   constructor() {
     const runtime = join(paths.get('userData'), '..', 'runtime')
-    if (!readdirSync(runtime).some(name => readdirSync(join(runtime, name)).includes('gateway.sock'))) {
+    const generations = readdirSync(runtime)
+      .filter(name => name.startsWith('elnox-session-') && readdirSync(join(runtime, name)).includes('gateway.sock'))
+    if (generations.length !== 1) {
       throw new Error('owned gateway was missing at window construction')
     }
-    throw new Error('shim reached window with an owned gateway')
+    throw new Error('shim reached window with an owned gateway: ' + generations[0])
   }
 }
 ''')
@@ -484,9 +498,16 @@ registerHooks({{
     ? {{ url: {json.dumps(shim.as_uri())}, shortCircuit: true }} : next(name, context)
 }})
 """)
-    result = subprocess.run([node, "--import", hook.as_uri(), compiled, "--elnox-native-window-backend-probe"],
-                            cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=90)
-    assert result.returncode == 1 and "shim reached window with an owned gateway" in result.stderr, result.stderr
-    assert result.stdout == ""
+    generations = set()
+    for _ in range(2):
+        result = subprocess.run([node, "--import", hook.as_uri(), compiled, "--elnox-native-window-backend-probe"],
+                                cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=90)
+        prefix_message = "shim reached window with an owned gateway: "
+        assert result.returncode == 1 and prefix_message in result.stderr, result.stderr
+        generations.add(result.stderr.split(prefix_message, 1)[1].splitlines()[0])
+        assert result.stdout == ""
+        assert not list((prefix / "runtime").iterdir())
+        assert not list((prefix / "desktop-state").glob("Singleton*"))
+    assert len(generations) == 2
     assert [row["id"] for row in _sessions(installed, "fenko")] == [saved["id"]]
     assert len(provider.requests) == 1

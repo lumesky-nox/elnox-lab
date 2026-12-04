@@ -32,6 +32,9 @@ _SCRATCH_NAME = re.compile(_SCRATCH_PREFIX + r"[0-9a-f]{32}")
 _SCRATCH_OWNER = ".elnox-disposable-owner"
 _SHUTDOWN_SECONDS = 8
 _READINESS = frozenset({"session-authority-v1", "durable-admission-v1", "event-replay-v1"})
+_STARTUP_PHASES = ("admitted", "storage-ready", "loading-gateway", "initializing-authority", "authority-ready",
+                   "listener-ready")
+_STARTUP_LOG = "owned gateway startup phase: "
 _CHECKED_BOOTSTRAP = """\
 import os, sys
 with os.fdopen(int(sys.argv[1]), 'rb') as source:
@@ -44,6 +47,10 @@ exec(program)
 
 class GatewayRefusal(ValueError):
     """The launch could not prove the canonical gateway's ownership."""
+
+
+def report_startup(phase):
+    print(_STARTUP_LOG + phase, file=sys.stderr, flush=True)
 
 
 def _file_id(node):
@@ -188,11 +195,14 @@ class OwnedGateway:
     def wait_ready(self, ready, timeout=35):
         readable, _, _ = select.select([ready], [], [], timeout)
         if not readable:
-            raise GatewayRefusal("owned gateway did not publish its rendezvous")
-        if os.read(ready, 1) != b"1":
+            raise GatewayRefusal("owned gateway rendezvous timed out")
+        marker = os.read(ready, 1)
+        if not marker:
             with suppress(subprocess.TimeoutExpired):
                 self.process.wait(timeout=0.5)  # Let child bootstrap report its refusal after closing the socket.
-            raise GatewayRefusal("owned gateway did not publish its rendezvous")
+            raise GatewayRefusal("owned gateway closed its readiness channel before publishing")
+        if marker != b"1":
+            raise GatewayRefusal("owned gateway published an invalid readiness marker")
         self._identify()
 
     def ticket(self, purpose):
@@ -215,9 +225,18 @@ class OwnedGateway:
 
 
 def _child_log(log):
-    log.seek(0, os.SEEK_END)
-    log.seek(max(0, log.tell() - 8192))
-    return log.read().decode("utf-8", errors="replace").strip()
+    # The child may still be writing through the shared open file description.
+    size = os.fstat(log.fileno()).st_size
+    return os.pread(log.fileno(), 8192, max(0, size - 8192)).decode("utf-8", errors="replace").strip()
+
+
+def _last_startup_phase(log):
+    for line in reversed(log.splitlines()):
+        if line.startswith(_STARTUP_LOG):
+            phase = line.removeprefix(_STARTUP_LOG)
+            if phase in _STARTUP_PHASES:
+                return phase
+    return None
 
 
 def _spawn_gateway(code, home, args, descriptors, log, bootstrap_source):
@@ -255,16 +274,24 @@ def launch(code, surface, profile, home, home_fd, *, verify_exit=False, bootstra
         publish.close()
         with process:
             gateway = OwnedGateway(process, home, home_fd, origin, generation)
+            ready = False
             completed = False
             try:
                 gateway.wait_ready(receive.fileno())
+                ready = True
                 yield gateway
                 completed = True
             except GatewayRefusal as exc:
+                diagnostic = str(exc)
+                detail = _child_log(log)
+                phase = _last_startup_phase(detail) if not ready else None
+                if phase:
+                    diagnostic += f" (last startup phase: {phase})"
                 if process.poll() is not None:
-                    detail = _child_log(log)
                     if detail:
-                        raise GatewayRefusal(f"{exc}\n{detail}") from exc
+                        diagnostic += f"\n{detail}"
+                if diagnostic != str(exc):
+                    raise GatewayRefusal(diagnostic) from exc
                 raise
             finally:
                 if process.poll() is None:
@@ -380,6 +407,7 @@ def _desktop_routes(runner, host, home, profile, installation):
 async def serve(home, listener, lifetime, generation, parent_pid, limit_requests, *,
                 installation, desktop_profile=None):
     """Run the real local session authority without service or adapter startup."""
+    report_startup("loading-gateway")
     from starlette.applications import Starlette
     import uvicorn
     from gateway.config import GatewayConfig
@@ -390,11 +418,13 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
     )
     from gateway.runtime_ownership import process_ownership
 
+    report_startup("initializing-authority")
     process_ownership.reserve([home])
     runner = None
     try:
         runner = GatewayRunner(GatewayConfig(multiplex_profiles=False))
         await initialize_gateway_runtime(runner)
+        report_startup("authority-ready")
         port = listener.getsockname()[1]
         runner.session_runtime_descriptor["api_origin"] = f"http://127.0.0.1:{port}"
         state = SimpleNamespace(bound_host="127.0.0.1", bound_port=port, auth_required=False,
@@ -417,6 +447,7 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
             runner._running = True
             runner.session_runtime_descriptor.update(state="ready", capabilities=sorted(_READINESS))
             control = await _private_control(runner, home, generation, parent_pid, desktop)
+            report_startup("listener-ready")
             stop = asyncio.Event()
             loop = asyncio.get_running_loop()
             loop.add_signal_handler(signal.SIGTERM, stop.set)

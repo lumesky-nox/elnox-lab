@@ -435,18 +435,21 @@ def _retained_model(config, fallback):
 
 def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime_fd, generation,
                       provider_port, model, soul, installation, storage=None, config=None, desktop_profile=None):
-    from elnox_gateway import GatewayRefusal, child_home, serve, supervisor_pid
+    from elnox_gateway import GatewayRefusal, child_home, report_startup, serve, supervisor_pid
 
     home = child_home(home_fd, root_fd, generation, installation)
     with socket.socket(fileno=listener_fd) as listener, socket.socket(fileno=lifetime_fd) as lifetime:
         parent = supervisor_pid(lifetime)
         if listener.family != socket.AF_INET or listener.getsockname()[0] != "127.0.0.1" or not listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
             raise GatewayRefusal("gateway did not inherit a listening numeric loopback socket")
+        report_startup("admitted")
         os.umask(0o077)
         finish_receipt = nullcontext
         storage_stack = ExitStack()
         try:
             database = storage_stack.enter_context(storage) if storage is not None else None
+            if database is not None:
+                report_startup("storage-ready")
             os.fchdir(home_fd)
             # Lazy imports must not reparse the bootstrap's --profile against scratch.
             sys.argv[1:] = []

@@ -16,10 +16,16 @@ import time
 SOURCE = Path(__file__).resolve().parents[3]
 
 
-def _run(argv, cwd, env, *, timeout=95):
-    result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+def _run(phase, argv, cwd, env, *, timeout=95):
+    started = time.monotonic()
+    print(f"elnox native verification: {phase}", file=sys.stderr, flush=True)
+    try:
+        result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"{phase} exceeded the {timeout}s fixture deadline") from exc
     if result.returncode:
-        raise RuntimeError(f"{Path(argv[0]).name} exited {result.returncode}\n{result.stdout}\n{result.stderr}")
+        elapsed = time.monotonic() - started
+        raise RuntimeError(f"{phase} exited {result.returncode} after {elapsed:.1f}s\n{result.stdout}\n{result.stderr}")
     return result.stdout
 
 
@@ -29,8 +35,8 @@ def _installation(root, args, env, peer):
     installer = [sys.executable, "-I", "-S", "-B", SOURCE / "scripts/install_elnox.py"]
     if args.dependencies is None:
         prefix = root / "installed"
-        _run([*installer, "--prefix", prefix, "--foreign-root", peer], root, env)
-        _run([*installer, "--prefix", prefix, "--enroll-desktop-state"], root, env)
+        _run("install the owned prefix", [*installer, "--prefix", prefix, "--foreign-root", peer], root, env)
+        _run("enroll desktop state", [*installer, "--prefix", prefix, "--enroll-desktop-state"], root, env)
         yield prefix, None
         return
 
@@ -40,11 +46,13 @@ def _installation(root, args, env, peer):
     with FakeLLMServer(script=Text("Owned retained window fixture."), api_key="elnox-disposable") as provider:
         prefix = provision(root, node=args.node, dependencies=args.dependencies, provider_port=provider.port,
                            model="fixture-model", retained=True)
-        _run([*installer, "--prefix", prefix, "--enroll-desktop-state", "--foreign-root", peer], root, env)
-        _run([prefix / "bin/elnox", "chat", "--prompt", "Retain this native window fixture"], root, env)
-        stored = json.loads(_run([prefix / "bin/elnox", "sessions"], root, env))
+        _run("enroll desktop state", [*installer, "--prefix", prefix, "--enroll-desktop-state", "--foreign-root", peer],
+             root, env)
+        _run("seed retained conversation", [prefix / "bin/elnox", "chat", "--prompt", "Retain this native window fixture"],
+             root, env)
+        stored = json.loads(_run("list retained sessions before launch", [prefix / "bin/elnox", "sessions"], root, env))
         yield prefix, stored["sessions"][0]["id"]
-        restored = json.loads(_run([prefix / "bin/elnox", "sessions"], root, env))
+        restored = json.loads(_run("list retained sessions after launch", [prefix / "bin/elnox", "sessions"], root, env))
         if [row["id"] for row in restored["sessions"]] != [stored["sessions"][0]["id"]]:
             raise RuntimeError("the window changed retained session history")
         if len(provider.requests) != 1:
@@ -107,7 +115,8 @@ def verify(args, root):
     with _installation(root, args, env, peer) as (prefix, retained_id):
         builder = SOURCE / "apps/desktop/scripts/bundle-electron-main.mjs"
         bundle = root / "bundle"
-        _run([args.node, builder, "--elnox-install", prefix, "--elnox-python", sys.executable, "--out", bundle],
+        _run("build the owned Electron entry",
+             [args.node, builder, "--elnox-install", prefix, "--elnox-python", sys.executable, "--out", bundle],
              root, env)
         launch = [args.electron, "--headless", "--ozone-platform=headless", bundle / "electron-main.mjs",
                   "--elnox-native-window-backend-probe" if integrated else "--elnox-native-window-probe"]
@@ -115,8 +124,8 @@ def verify(args, root):
         runtime = prefix / "runtime"
         record = json.loads((prefix / "code/.elnox-install.json").read_bytes())
         instances = []
-        for _ in range(2):
-            output = json.loads(_run(launch, root, env))
+        for phase in ("first native launch", "second native launch"):
+            output = json.loads(_run(phase, launch, root, env))
             partition = state / "Partitions" / f"elnox-{record['installation_id']}"
             if (output["profile"], output["installation_id"], output["sandboxed"]) != (
                     "fenko", record["installation_id"], True):
@@ -134,7 +143,7 @@ def verify(args, root):
             print("Verified simultaneous window refusal and preserved crash evidence", flush=True)
         if list(peer.iterdir()) != [sentinel] or sentinel.read_bytes() != b"untouched stock Hermes state\n":
             raise RuntimeError("the native test changed synthetic Hermes state")
-        print(f"Verified peer isolation and retained session={retained_id is not None}", flush=True)
+    print(f"Verified peer isolation and retained session={retained_id is not None}", flush=True)
 
 
 def main():

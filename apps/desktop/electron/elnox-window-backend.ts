@@ -4,6 +4,7 @@ import { checkedBackend, type leaseElnoxDesktopState } from './elnox-startup'
 
 const MAX_FRAME = 16384
 const TIMEOUT = Symbol('timeout')
+const GATEWAY_READINESS_REFUSAL = /^elnox bootstrap refused: (owned gateway (?:rendezvous timed out|closed its readiness channel before publishing|published an invalid readiness marker)(?: \(last startup phase: (?:admitted|storage-ready|loading-gateway|initializing-authority|authority-ready|listener-ready)\))?)$/m
 
 async function within<T>(operation: Promise<T>, milliseconds: number): Promise<T | typeof TIMEOUT> {
   let timer: NodeJS.Timeout | undefined
@@ -52,6 +53,7 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
   const exited = new Promise<number | null>(resolve => child.once('close', resolve))
   const responses = frames(stdout)
   let failure: Error | undefined
+  let diagnostics = ''
   let instance: string | undefined
   let stopping: Promise<void> | undefined
   let pending = false
@@ -61,7 +63,8 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
   stdin.on('error', failed)
   stdout.on('error', failed)
   sourcePipe.on('error', failed)
-  stderr.resume() // Broker diagnostics must not become renderer or probe output.
+  stderr.setEncoding('utf8')
+  stderr.on('data', (chunk: string) => { diagnostics = (diagnostics + chunk).slice(-MAX_FRAME) })
   sourcePipe.end(source)
 
   async function readStatus() {
@@ -77,8 +80,19 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
       if (instance) { stdin.write('status\n') }
       const frame = await within(responses.next(), instance ? 10000 : 45000)
 
-      if (frame === TIMEOUT || frame.done || typeof frame.value !== 'string' || child.exitCode !== null || failure) {
-        throw new Error('owned desktop backend exited or failed to report readiness')
+      if (frame === TIMEOUT) {
+        throw new Error(instance ? 'owned desktop backend status timed out' : 'owned desktop backend readiness timed out')
+      }
+
+      if (frame.done || typeof frame.value !== 'string' || child.exitCode !== null || child.signalCode !== null || failure) {
+        // The bounded diagnostics may arrive after stdout closes. Pass only the known, data-free
+        // rendezvous refusal through to native main, even when the child logs more about its failure.
+        await within(exited, 500)
+        const refusal = GATEWAY_READINESS_REFUSAL.exec(diagnostics)?.[1]
+        const stage = instance ? 'during a status read' : 'before readiness'
+        const exit = child.signalCode ?? child.exitCode
+
+        throw new Error(`owned desktop backend stopped ${stage}${exit === null ? '' : ` (${exit})`}${refusal ? `: ${refusal}` : ''}`)
       }
 
       lease.checkState()
