@@ -471,6 +471,8 @@ def _load_installation(code: Path, uid: int) -> tuple[dict, dict[Path, tuple[int
         record, inventory = _parse_installation(raw, code, f"uid:{uid}", _file_id(info))
         _refuse_pending_recovery(code_fd, uid)
         source = _read_record(code_fd, "product_ownership.py", uid, MAX_RESOLVER_BYTES)
+        if "source_install_version" in record and hashlib.sha256(source).hexdigest() != _text(record, "resolver_sha256"):
+            raise BootstrapRefusal("ownership resolver differs from the installation receipt")
     finally:
         os.close(code_fd)
     return record, inventory, source
@@ -566,6 +568,20 @@ def _run_launch_probe(code, context, receipt, surface, uid):
         return _python_launch_probe(fd, surface, uid)
     finally:
         os.close(fd)
+
+
+def _verify_installed_desktop(context, record, inventory):
+    """Require deterministic installed desktop roots before any GUI startup."""
+    ids = dict(context.directory_ids)
+    for field in ("data_root", "runtime_root", "desktop_user_data"):
+        expected = Path(_text(record, field))
+        if getattr(context, field) != expected:
+            raise BootstrapRefusal(f"installed desktop {field} is redirected")
+        live = ids.get(field)
+        if field == "desktop_user_data" and live is None:
+            continue  # Admission does not allocate Electron userData.
+        if live is None or live != inventory.get(expected):
+            raise BootstrapRefusal(f"installed desktop {field} does not match an enrolled directory")
 
 
 def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool = False) -> dict:
@@ -712,6 +728,8 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     for name, expected in context.directory_ids:
         with checked_directory(Path(getattr(context, name)), expected):
             pass
+    if surface == "desktop" and "source_install_version" in record:
+        _verify_installed_desktop(context, record, inventory)
     result = asdict(context)
     if launch_probe:
         result["launch_probe"] = _run_launch_probe(code, context, record, surface, uid)

@@ -232,3 +232,7 @@ scripts/run_tests.sh -j 2 tests/test_elnox_agents.py tests/test_elnox_bootstrap.
 ## Retained session storage
 
 `scripts/run_tests.sh -j 2 tests/test_elnox_session_store.py` passed 17 tests, with zero failures or skips. This uses the actual installed prefix and inherited SessionDB. The fixtures cover database reopening and transcript continuation, separate profiles and concurrent peer stores, profile lifecycle, interrupted enrollment, SQLite WAL crash recovery, replaced ownership, remote links and installed read-only inspection. Real CLI/TUI/ACP restart and resume against a retained store remain open. A ready storage receipt cannot activate the existing scratch-only session launcher.
+
+## Installed desktop admission
+
+Seven cases in `tests/test_elnox_desktop_admission.py` passed in the offline Linux runner. Repeated read-only launches returned the same installation, agent and private paths with no desktop state allocation. The launcher refused a missing or foreign receipt, an interrupted update, changed resolver bytes, unowned desktop state and a redirect into synthetic Hermes. Desktop TypeScript checks passed. ESLint exited zero with 392 warnings across the unchanged TypeScript tree. These tests do not run Electron main.
