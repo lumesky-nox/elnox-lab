@@ -12,7 +12,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-from tempfile import TemporaryDirectory
 
 
 # Linux UAPI constants from linux/fcntl.h. Some packaged Python builds expose
@@ -31,7 +30,9 @@ _SESSION_PARAMS = {
     "session.list": ("limit", "cursor"),
     "session.resume": ("session_id", "cols"),
     "session.detach": ("session_id", "subscription_id", "end_reason"),
-    "session.interrupt": ("session_id",),
+    "session.interrupt": ("session_id", "execution_generation"),
+    "prompt.cancel": ("session_id", "admission_id"),
+    "prompt.receipt": ("session_id", "admission_id"),
     "session.events.since": ("session_id", "last_seen", "last_sequence", "replay_epoch"),
     "prompt.submit": ("session_id", "text", "queued", "submission_id", "input_id", "clarify_batch"),
 }
@@ -179,7 +180,7 @@ class TextConnection:
         self.wire = wire
         self.serial = 0
 
-    async def request(self, method, **params):
+    async def request(self, method, *, admission=None, **params):
         self.serial += 1
         rid = self.serial
         await self.wire.send(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}))
@@ -192,6 +193,8 @@ class TextConnection:
                     if "error" in frame:
                         raise ValueError(frame["error"]["message"])
                     reply = frame
+                    if admission is not None:
+                        admission.set_result(frame["result"]["admission_id"])
                 event = frame.get("params", {})
                 if (turn and frame.get("method") == "event" and event.get("type") == "message.complete"
                         and event.get("session_id") == params["session_id"]):
@@ -218,6 +221,7 @@ async def _acp(connection, gateway, profile):
 
     rpc_lock = asyncio.Lock()
     sessions = set()
+    admissions = {}
 
     class Agent:
         def on_connect(self, client):
@@ -245,18 +249,37 @@ async def _acp(connection, gateway, profile):
             if not text.strip() or len(text) > 32768:
                 raise RequestError(-32602, "Supply 1 to 32768 characters of text")
             async with rpc_lock:
-                result = await connection.request("prompt.submit", session_id=session_id, text=text,
-                                                  submission_id=secrets.token_hex(16))
-            if result["status"] not in ("complete", "interrupted"):
+                admission = asyncio.get_running_loop().create_future()
+                admissions[session_id] = admission
+                try:
+                    result = await connection.request("prompt.submit", session_id=session_id, text=text,
+                                                      submission_id=secrets.token_hex(16), admission=admission)
+                finally:
+                    admissions.pop(session_id)
+                    if not admission.done():
+                        admission.set_result(None)
+            cancelled = result.get("status") == "interrupted" or result.get("outcome") == "cancelled"
+            if result.get("status") != "complete" and not cancelled:
                 raise RequestError(-32603, result.get("text") or "Disposable text turn failed")
             if result.get("text"):
                 await self.client.session_update(session_id, acp.update_agent_message_text(result["text"]))
-            return PromptResponse(stop_reason="cancelled" if result["status"] == "interrupted" else "end_turn")
+            return PromptResponse(stop_reason="cancelled" if cancelled else "end_turn")
 
         async def cancel(self, session_id, **_params):
-            if session_id in sessions:
-                async with _connect(gateway) as control:
-                    await control.request("session.interrupt", session_id=session_id)
+            pending = admissions.get(session_id)
+            if pending is None or (admission_id := await asyncio.shield(pending)) is None:
+                return
+            async with _connect(gateway) as control:
+                target = {"session_id": session_id, "admission_id": admission_id}
+                try:
+                    await control.request("prompt.cancel", **target)
+                except ValueError as exc:
+                    # Completion can win the race. Resolve the same admission;
+                    # interrupting the session's latest generation could stop its successor.
+                    if str(exc) != "stale_generation" or (
+                        await control.request("prompt.receipt", **target)
+                    )["status"] != "terminal":
+                        raise
 
     await acp.run_agent(Agent(), stdio_buffer_limit_bytes=262144)
 
@@ -324,11 +347,11 @@ def _tui(gateway, worker_root, home):
         os.close(fd)
 
 
-def run_gateway_child(code, worker_root, runtime_root, home_fd, listener_fd, lifetime_fd, generation,
-                      provider_port, model, soul):
+def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime_fd, generation,
+                      provider_port, model, soul, installation):
     from elnox_gateway import GatewayRefusal, child_home, serve, supervisor_pid
 
-    home = child_home(home_fd, runtime_root, generation)
+    home = child_home(home_fd, root_fd, generation, installation)
     with socket.socket(fileno=listener_fd) as listener, socket.socket(fileno=lifetime_fd) as lifetime:
         parent = supervisor_pid(lifetime)
         if listener.family != socket.AF_INET or listener.getsockname()[0] != "127.0.0.1" or not listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
@@ -344,20 +367,15 @@ def run_gateway_child(code, worker_root, runtime_root, home_fd, listener_fd, lif
     return 0
 
 
-def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, profile_name):
-    from elnox_gateway import launch
+def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, profile_name, installation):
+    from elnox_gateway import launch, scratch_generation
 
     if operation == "tui" and not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise ValueError("the disposable TUI requires an interactive terminal")
-    with TemporaryDirectory(prefix="elnox-session-", dir=f"/proc/self/fd/{root_fd}") as temporary:
-        home = Path(temporary).resolve(strict=True)
-        fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            with launch(code, surface, profile_name, home, fd) as gateway:
-                if operation == "tui":
-                    return _tui(gateway, worker_root, home)
-                sys.path.insert(0, str(worker_root / "dependencies"))
-                asyncio.run(_text_client(gateway, operation, prompt, profile))
-                return 0
-        finally:
-            os.close(fd)
+    with (scratch_generation(root_fd, installation) as (home, fd),
+          launch(code, surface, profile_name, home, fd) as gateway):
+        if operation == "tui":
+            return _tui(gateway, worker_root, home)
+        sys.path.insert(0, str(worker_root / "dependencies"))
+        asyncio.run(_text_client(gateway, operation, prompt, profile))
+        return 0

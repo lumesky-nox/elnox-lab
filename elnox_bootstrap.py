@@ -717,13 +717,14 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
                 _refuse_pending_recovery(fd, uid)
                 _load_session_module(code, fd, uid, session, "elnox_gateway", "gateway_sha256")
                 worker = _load_session_module(code, fd, uid, session, "elnox_session", "worker_sha256")
+                installation = _text(record, "installation_id")
                 if child is not None:
                     home_fd, listener_fd, lifetime_fd, generation = child
-                    return worker.run_gateway_child(code, worker_root, Path(context["runtime_root"]),
+                    return worker.run_gateway_child(code, worker_root, root_fd,
                                                     int(home_fd), int(listener_fd), int(lifetime_fd), generation,
-                                                    port, model, soul)
+                                                    port, model, soul, installation)
                 return worker.run(code, worker_root, root_fd, operation, prompt, str(profile),
-                                  surface=surface, profile_name=context["profile"])
+                                  surface=surface, profile_name=context["profile"], installation=installation)
             finally:
                 os.close(root_fd)
         finally:

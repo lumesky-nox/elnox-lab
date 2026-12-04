@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import re
 import secrets
 import select
 import signal
+import shutil
 import socket
 import stat
 import struct
@@ -20,11 +22,80 @@ from types import SimpleNamespace
 
 PROTOCOL = "hermes-gateway-v1"
 _SOCKET = "gateway.sock"
+_SCRATCH_PREFIX = "elnox-session-"
+_SCRATCH_NAME = re.compile(_SCRATCH_PREFIX + r"[0-9a-f]{32}")
+_SCRATCH_OWNER = ".elnox-disposable-owner"
+_DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+_SHUTDOWN_SECONDS = 8
 _READINESS = frozenset({"session-authority-v1", "durable-admission-v1", "event-replay-v1"})
 
 
 class GatewayRefusal(ValueError):
     """The launch could not prove the canonical gateway's ownership."""
+
+
+def _file_id(node):
+    return node.st_dev, node.st_ino
+
+
+def _scratch_receipt(installation, root_id, name, node):
+    return json.dumps([1, installation, root_id, name, *_file_id(node)]).encode("utf-8")
+
+
+def _verify_scratch(home_fd, installation, root_id, name):
+    node = os.fstat(home_fd)
+    if not stat.S_ISDIR(node.st_mode) or node.st_uid != os.getuid() or node.st_mode & 0o077:
+        raise GatewayRefusal("gateway scratch directory is not private")
+    with os.fdopen(os.open(_SCRATCH_OWNER, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                           dir_fd=home_fd), "rb") as record:
+        owner = os.fstat(record.fileno())
+        expected = _scratch_receipt(installation, root_id, name, node)
+        if (not stat.S_ISREG(owner.st_mode) or owner.st_nlink != 1 or owner.st_uid != os.getuid()
+                or owner.st_mode & 0o077 or record.read(len(expected) + 1) != expected):
+            raise GatewayRefusal("gateway scratch receipt does not match this installation")
+    return _file_id(node)
+
+
+def _reap_scratch(root_fd, installation, root_id):
+    for name in os.listdir(root_fd):
+        if not _SCRATCH_NAME.fullmatch(name):
+            continue
+        try:
+            fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=root_fd)
+            try:
+                # The launcher and its gateway share one open file description.
+                # A new open can only lock it once both have stopped using it.
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if _verify_scratch(fd, installation, root_id, name) == _file_id(os.stat(
+                    name, dir_fd=root_fd, follow_symlinks=False,
+                )):
+                    shutil.rmtree(name, dir_fd=root_fd)
+            finally:
+                os.close(fd)
+        except (OSError, GatewayRefusal):
+            continue  # An active, ambiguous or foreign entry remains in place.
+
+
+@contextmanager
+def scratch_generation(root_fd, installation):
+    root_id = _file_id(os.fstat(root_fd))
+    _reap_scratch(root_fd, installation, root_id)
+    name = _SCRATCH_PREFIX + secrets.token_hex(16)
+    home = Path(f"/proc/self/fd/{root_fd}").resolve(strict=True) / name
+    os.mkdir(name, 0o700, dir_fd=root_fd)
+    fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=root_fd)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        with os.fdopen(os.open(_SCRATCH_OWNER, flags, 0o600, dir_fd=fd), "wb") as record:
+            record.write(_scratch_receipt(installation, root_id, name, os.fstat(fd)))
+        yield home, fd
+    finally:
+        try:
+            if _file_id(os.fstat(fd)) == _file_id(os.stat(name, dir_fd=root_fd, follow_symlinks=False)):
+                shutil.rmtree(name, dir_fd=root_fd)
+        finally:
+            os.close(fd)
 
 
 def _peer(connection):
@@ -162,17 +233,15 @@ def launch(code, surface, profile, home, home_fd):
                         process.wait(timeout=5)
 
 
-def child_home(home_fd, runtime_root, generation):
+def child_home(home_fd, root_fd, generation, installation):
     if not re.fullmatch("[0-9a-f]{32}", generation):
         raise GatewayRefusal("invalid gateway launch generation")
-    node = os.fstat(home_fd)
     home = Path(f"/proc/self/fd/{home_fd}").resolve(strict=True)
-    named = home.lstat()
-    if (home.parent != runtime_root or not home.name.startswith("elnox-session-")
-            or not stat.S_ISDIR(node.st_mode) or node.st_uid != os.getuid() or node.st_mode & 0o077
-            or (node.st_dev, node.st_ino) != (named.st_dev, named.st_ino)):
+    runtime_root = Path(f"/proc/self/fd/{root_fd}").resolve(strict=True)
+    if (home.parent != runtime_root or not _SCRATCH_NAME.fullmatch(home.name)
+            or _verify_scratch(home_fd, installation, _file_id(os.fstat(root_fd)), home.name) != _file_id(home.lstat())):
         raise GatewayRefusal("gateway scratch directory is outside the admitted runtime")
-    if any(home.iterdir()):
+    if os.listdir(home_fd) != [_SCRATCH_OWNER]:
         raise GatewayRefusal("gateway scratch directory is not a fresh generation")
     return home
 
@@ -226,7 +295,9 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
     from gateway.config import GatewayConfig
     from gateway.run import GatewayRunner
     from gateway.run_api import GatewayRuntimeAPI
-    from gateway.run_runtime import initialize_gateway_runtime, drain_gateway_runtime, settle_gateway_runtime
+    from gateway.run_runtime import (
+        drain_gateway_runtime, initialize_gateway_runtime, settle_gateway_runtime, stop_authority_turns,
+    )
     from gateway.runtime_ownership import process_ownership
 
     process_ownership.reserve([home])
@@ -265,8 +336,13 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
             finally:
                 loop.remove_reader(lifetime.fileno())
         finally:
+            # Keep the process deadline armed through executor teardown. A blocked
+            # provider thread can otherwise keep asyncio.run() alive after settle.
+            signal.signal(signal.SIGALRM, signal.SIG_DFL)
+            signal.setitimer(signal.ITIMER_REAL, _SHUTDOWN_SECONDS)
             await drain_gateway_runtime(runner)
+            stop_authority_turns(runner.session_authority, in_process=True, reason="gateway shutdown")
             await server.shutdown(sockets=[listener])
-            await settle_gateway_runtime(runner, budget=5)
+            await settle_gateway_runtime(runner, budget=13)
     finally:
         process_ownership.release(home)

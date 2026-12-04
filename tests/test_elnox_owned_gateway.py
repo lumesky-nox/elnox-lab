@@ -9,10 +9,53 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from elnox_gateway import GatewayRefusal, launch
+from elnox_gateway import GatewayRefusal, _SCRATCH_OWNER, _scratch_receipt, launch, scratch_generation
 
 
 pytestmark = pytest.mark.platforms("linux")
+
+
+def test_scratch_cleanup_preserves_live_foreign_and_unproven_directories(tmp_path):
+    runtime = tmp_path / "runtime"
+    runtime.mkdir(mode=0o700)
+    other_runtime = tmp_path / "other-runtime"
+    other_runtime.mkdir(mode=0o700)
+    peer = tmp_path / "foreign-data"
+    peer.mkdir()
+    (peer / "data").write_text("foreign data")
+
+    def abandoned(digit, owner, root=runtime):
+        home = root / ("elnox-session-" + digit * 32)
+        home.mkdir(mode=0o700)
+        record = home / _SCRATCH_OWNER
+        node = root.stat()
+        record.write_bytes(_scratch_receipt(owner, (node.st_dev, node.st_ino), home.name, home.stat()))
+        record.chmod(0o600)
+        return home
+
+    stale = abandoned("1", "this-install")
+    (stale / "foreign-link").symlink_to(peer, target_is_directory=True)
+    foreign = abandoned("2", "other-install")
+    copied = runtime / ("elnox-session-" + "3" * 32)
+    copied.mkdir(mode=0o700)
+    (copied / _SCRATCH_OWNER).write_bytes((stale / _SCRATCH_OWNER).read_bytes())
+    (copied / _SCRATCH_OWNER).chmod(0o600)
+    link = runtime / ("elnox-session-" + "4" * 32)
+    link.symlink_to(peer, target_is_directory=True)
+    moved = abandoned("5", "this-install", root=other_runtime)
+    moved = moved.rename(runtime / moved.name)
+
+    root_fd = os.open(runtime, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with scratch_generation(root_fd, "this-install") as (live, _):
+            assert not stale.exists()
+            assert foreign.is_dir() and copied.is_dir() and link.is_symlink() and moved.is_dir()
+            with scratch_generation(root_fd, "this-install") as (concurrent, _):
+                assert live.is_dir() and concurrent != live
+            assert live.is_dir() and not concurrent.exists()
+    finally:
+        os.close(root_fd)
+    assert (peer / "data").read_text() == "foreign data"
 
 
 _CONTROL_CHILD = """\

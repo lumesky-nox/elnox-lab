@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
 import errno
 import hashlib
 import json
@@ -77,10 +77,29 @@ def _user_text(content: str) -> str:
 
 
 @pytest.fixture
-def provider():
+def release_provider():
+    release = Event()
+    try:
+        yield release
+    finally:
+        release.set()
+
+
+@pytest.fixture
+def provider(request, release_provider):
     answers = iter(_REPLIES)
+    mode = getattr(request, "param", None)
+
+    def respond(_request):
+        answer = next(answers, "Unexpected turn.")
+        if answer == _REPLIES[0] and mode == "stalled":
+            release_provider.wait(timeout=40)
+        if answer == _REPLIES[0] and mode == "streaming":
+            return Text(answer * 30, delay_per_chunk=0.15, chunk_chars=1)
+        return Text(answer)
+
     # The fake server dispatches requests without tools to its auxiliary responder.
-    with FakeLLMServer(aux=lambda _: Text(next(answers, "Unexpected turn.")),
+    with FakeLLMServer(aux=respond,
                        api_key="elnox-disposable") as server:
         yield server
 
@@ -290,25 +309,41 @@ def test_packaged_terminal_refuses_recovery_after_owned_gateway_crash(package, p
     assert not provider.requests
 
 
-def test_owned_gateway_stops_when_packaged_launcher_is_killed(package, provider):
+@pytest.mark.parametrize(("provider", "stream_prefix"), [
+    pytest.param("stalled", None, id="stalled"),
+    pytest.param("streaming", _REPLIES[0], id="streaming"),
+], indirect=["provider"])
+def test_owned_gateway_stops_when_packaged_launcher_is_killed_mid_turn(
+    package, provider, release_provider, stream_prefix,
+):
     bundle, peer, env = package
     with _terminal([str(bundle / "bin" / "elnox"), "-p", "worker", "tui"], peer, env) as terminal:
         terminal.wait_for("/help for commands")
         terminal.wait_for("─ ready │")
+        terminal.submit(_PROMPTS[0])
+        wait_until(lambda: len(provider.requests) == 1, what="active model request", timeout=20)
+        if stream_prefix is not None:
+            terminal.wait_for(stream_prefix)
         fd = os.pidfd_open(_owned_gateway_pid(terminal.proc.pid, bundle))
         try:
             terminal.proc.kill()
             assert terminal.proc.wait(timeout=15) == -signal.SIGKILL
-            assert select.select([fd], [], [], 15)[0], "owned gateway outlived its launcher"
+            assert select.select([fd], [], [], 12)[0], "owned gateway outlived its launcher"
         finally:
             if not select.select([fd], [], [], 0)[0]:
                 signal.pidfd_send_signal(fd, signal.SIGKILL)
             os.close(fd)
-    # The test interrupted the sole scratch-directory owner. Remove only its
-    # fixture state after proving the gateway has exited.
     scratch, = (bundle / "runtime").glob("elnox-session-*")
-    shutil.rmtree(scratch)
-    assert not provider.requests
+    release_provider.set()
+    later = subprocess.run(
+        [bundle / "bin" / "elnox", "-p", "worker", "chat", "--prompt", _PROMPTS[1]],
+        cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=45,
+    )
+    assert later.returncode == 0 and later.stdout.strip() == _REPLIES[1], later.stderr
+    assert not scratch.exists()
+    assert len(provider.requests) == 2
+    users = [message for message in provider.requests[1]["body"]["messages"] if message["role"] == "user"]
+    assert [_user_text(user["content"]) for user in users] == [_PROMPTS[1]]
 
 
 def test_concurrent_text_launches_keep_profiles_and_transcripts_separate(package, provider):
@@ -460,8 +495,8 @@ def test_live_hermes_and_checked_elnox_complete_overlapping_turns(package, provi
     assert _FOREIGN_PERSONA in json.dumps(peer_provider.requests[0]["body"]["messages"])
 
 
-@pytest.mark.asyncio
-async def test_packaged_acp_text_session_refuses_foreign_workspace_and_mcp(package, provider):
+@asynccontextmanager
+async def _packaged_editor(package):
     bundle, peer, env = package
     profile = str(bundle / ".elnox" / "profiles" / "worker")
     log_path = bundle.parent / "acp-stderr.log"
@@ -472,33 +507,39 @@ async def test_packaged_acp_text_session_refuses_foreign_workspace_and_mcp(packa
         )
         editor = ACPPeer(process)
         try:
-            init = await editor.rpc("initialize", protocolVersion=1, clientCapabilities={})
-            assert init["result"]["agentInfo"]["name"] == "elnox"
-            assert init["result"]["authMethods"] == []
-            refused = await editor.rpc("session/new", cwd=str(peer), mcpServers=[])
-            assert refused["error"]["code"] == -32602
-            refused = await editor.rpc("session/new", cwd=profile, mcpServers=[
-                {"name": "foreign-helper", "command": str(peer / "foreign-helper"), "args": [], "env": []},
-            ])
-            assert refused["error"]["code"] == -32602
-            assert not provider.requests
-            created = await editor.rpc("session/new", cwd=profile, mcpServers=[])
-            sid = created["result"]["sessionId"]
-            for prompt, reply in zip(_PROMPTS, _REPLIES, strict=True):
-                result = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": prompt}])
-                assert result["result"]["stopReason"] == "end_turn", result
-                updates = [frame["params"]["update"] for frame in editor.frames
-                           if frame.get("method") == "session/update"]
-                assert any(update["content"]["text"] == reply for update in updates), (updates, editor.frames)
+            yield editor, profile, peer
         finally:
             process.stdin.close()
             try:
-                await asyncio.wait_for(process.wait(), 8)
+                await asyncio.wait_for(process.wait(), 12)
             except TimeoutError:
                 process.kill()
                 await process.wait()
             await editor.reader
             assert process.returncode == 0, log_path.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_packaged_acp_text_session_refuses_foreign_workspace_and_mcp(package, provider):
+    async with _packaged_editor(package) as (editor, profile, peer):
+        init = await editor.rpc("initialize", protocolVersion=1, clientCapabilities={})
+        assert init["result"]["agentInfo"]["name"] == "elnox"
+        assert init["result"]["authMethods"] == []
+        refused = await editor.rpc("session/new", cwd=str(peer), mcpServers=[])
+        assert refused["error"]["code"] == -32602
+        refused = await editor.rpc("session/new", cwd=profile, mcpServers=[
+            {"name": "foreign-helper", "command": str(peer / "foreign-helper"), "args": [], "env": []},
+        ])
+        assert refused["error"]["code"] == -32602
+        assert not provider.requests
+        created = await editor.rpc("session/new", cwd=profile, mcpServers=[])
+        sid = created["result"]["sessionId"]
+        for prompt, reply in zip(_PROMPTS, _REPLIES, strict=True):
+            result = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": prompt}])
+            assert result["result"]["stopReason"] == "end_turn", result
+            updates = [frame["params"]["update"] for frame in editor.frames
+                       if frame.get("method") == "session/update"]
+            assert any(update["content"]["text"] == reply for update in updates), (updates, editor.frames)
     assert len(provider.requests) == 2
     for record in provider.requests:
         body = record["body"]
@@ -508,6 +549,34 @@ async def test_packaged_acp_text_session_refuses_foreign_workspace_and_mcp(packa
     history = [_user_text(message["content"]) for message in provider.requests[1]["body"]["messages"]
                if message["role"] == "user"]
     assert history == list(_PROMPTS)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["streaming"], indirect=True)
+async def test_packaged_acp_cancels_running_admission_and_accepts_next_turn(package, provider):
+    async with _packaged_editor(package) as (editor, profile, _peer):
+        assert "result" in await editor.rpc("initialize", protocolVersion=1, clientCapabilities={})
+        created = await editor.rpc("session/new", cwd=profile, mcpServers=[])
+        sid = created["result"]["sessionId"]
+        first = asyncio.create_task(editor.rpc("session/prompt", sessionId=sid,
+            prompt=[{"type": "text", "text": _PROMPTS[0]}]))
+        try:
+            await async_wait_until(lambda: provider.requests, timeout=20, what="ACP model request")
+            assert provider.requests[0]["body"]["stream"] and not first.done()
+            notice = {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": sid}}
+            editor.process.stdin.write(json.dumps(notice).encode() + b"\n")
+            await editor.process.stdin.drain()
+            stopped = await asyncio.wait_for(first, 10)
+            assert stopped.get("result", {}).get("stopReason") == "cancelled", stopped
+        finally:
+            if not first.done():
+                first.cancel()
+                await asyncio.gather(first, return_exceptions=True)
+        second = await editor.rpc("session/prompt", sessionId=sid,
+                                  prompt=[{"type": "text", "text": _PROMPTS[1]}])
+        assert second.get("result", {}).get("stopReason") == "end_turn", second
+        assert _REPLIES[1] in json.dumps(editor.frames)
+    assert len(provider.requests) == 2
 
 
 def _canary_package(parent):
