@@ -32,6 +32,14 @@ _SCRATCH_NAME = re.compile(_SCRATCH_PREFIX + r"[0-9a-f]{32}")
 _SCRATCH_OWNER = ".elnox-disposable-owner"
 _SHUTDOWN_SECONDS = 8
 _READINESS = frozenset({"session-authority-v1", "durable-admission-v1", "event-replay-v1"})
+_CHECKED_BOOTSTRAP = """\
+import os, sys
+with os.fdopen(int(sys.argv[1]), 'rb') as source:
+    sys.argv = sys.argv[2:]
+    __file__ = sys.argv[0]
+    program = compile(source.read(), __file__, 'exec')
+exec(program)
+"""
 
 
 class GatewayRefusal(ValueError):
@@ -187,19 +195,23 @@ class OwnedGateway:
             raise GatewayRefusal("owned gateway did not publish its rendezvous")
         self._identify()
 
-    def grant(self):
+    def ticket(self, purpose):
         self._identify()
         instance, _ = self.identity
         grant = self._request("session-ticket", profile_id=str(self.home), instance_id=instance,
-                              purpose="interactive", scope="profile", restart_wait="refuse")
+                              purpose=purpose, scope="profile", restart_wait="refuse")
         ticket = grant.get("ticket")
         if (grant.get("instance_id") != instance or grant.get("profile_id") != str(self.home)
                 or grant.get("runtime_protocol") != 1 or not isinstance(ticket, str)
                 or not re.fullmatch("[A-Za-z0-9_-]{43}", ticket) or self.process.poll() is not None):
             raise GatewayRefusal("gateway returned a foreign or invalid attach ticket")
+        return ticket
+
+    def grant(self):
+        ticket = self.ticket("interactive")
         return {"url": self.origin.replace("http:", "ws:", 1) + "/api/ws",
                 "protocols": [PROTOCOL, f"hermes-gateway-ticket.{ticket}"],
-                "profile_id": str(self.home), "instance_id": instance}
+                "profile_id": str(self.home), "instance_id": self.identity[0]}
 
 
 def _child_log(log):
@@ -208,8 +220,27 @@ def _child_log(log):
     return log.read().decode("utf-8", errors="replace").strip()
 
 
+def _spawn_gateway(code, home, args, descriptors, log, bootstrap_source):
+    interpreter = [sys.executable, "-I", "-S", "-B"]
+    inherited = re.fullmatch(r"/proc/self/fd/([0-9]+)", sys.executable)
+    if inherited:
+        # The build-bound Desktop entry already checked this executable inode.
+        descriptors += (int(inherited[1]),)
+    command = [str(code / "elnox_bootstrap.py"), *args]
+    if bootstrap_source is None:
+        return subprocess.Popen([*interpreter, *command], cwd=home, env={}, stdin=subprocess.DEVNULL,
+                                stdout=log, stderr=subprocess.STDOUT, pass_fds=descriptors, start_new_session=True)
+    with tempfile.TemporaryFile(dir=home.parent) as checked:
+        checked.write(bootstrap_source)
+        checked.seek(0)
+        fd = checked.fileno()
+        return subprocess.Popen([*interpreter, "-c", _CHECKED_BOOTSTRAP, str(fd), *command], cwd=home, env={},
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                pass_fds=(*descriptors, fd), start_new_session=True)
+
+
 @contextmanager
-def launch(code, surface, profile, home, home_fd, *, verify_exit=False):
+def launch(code, surface, profile, home, home_fd, *, verify_exit=False, bootstrap_source=None):
     generation = secrets.token_hex(16)
     receive, publish = socket.socketpair()
     with (socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener,
@@ -219,10 +250,8 @@ def launch(code, surface, profile, home, home_fd, *, verify_exit=False):
         origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
         fd = listener.fileno()
         publish_fd = publish.fileno()
-        command = [sys.executable, "-I", "-S", "-B", str(code / "elnox_bootstrap.py"), surface,
-                   "--profile", profile, "--owned-gateway", str(home_fd), str(fd), str(publish_fd), generation]
-        process = subprocess.Popen(command, cwd=home, env={}, stdin=subprocess.DEVNULL, stdout=log,
-                                   stderr=subprocess.STDOUT, pass_fds=(home_fd, fd, publish_fd), start_new_session=True)
+        args = [surface, "--profile", profile, "--owned-gateway", str(home_fd), str(fd), str(publish_fd), generation]
+        process = _spawn_gateway(code, home, args, (home_fd, fd, publish_fd), log, bootstrap_source)
         publish.close()
         with process:
             gateway = OwnedGateway(process, home, home_fd, origin, generation)
@@ -262,7 +291,17 @@ def child_home(home_fd, root_fd, generation, installation):
     return home
 
 
-async def _private_control(runner, home, generation, parent_pid):
+def _ticket_request(runner, params, home, desktop):
+    if not isinstance(params, dict) or runner.session_runtime_descriptor["state"] != "ready":
+        return False
+    purpose = params.get("purpose")
+    return purpose in (("interactive", "native-http") if desktop else ("interactive",)) and params == {
+        "profile_id": str(home), "instance_id": runner.session_ticket_store.instance_id,
+        "purpose": purpose, "scope": "profile", "restart_wait": "refuse",
+    }
+
+
+async def _private_control(runner, home, generation, parent_pid, desktop):
     from gateway.control_socket import GatewayControlServer
 
     def identify():
@@ -280,12 +319,7 @@ async def _private_control(runner, home, generation, parent_pid):
             payload = json.loads(raw)
             if not isinstance(payload, dict) or payload.get("verb") not in {"identify", "session-ticket"}:
                 return
-            if payload["verb"] == "session-ticket" and (
-                runner.session_runtime_descriptor["state"] != "ready" or payload.get("params") != {
-                    "profile_id": str(home), "instance_id": runner.session_ticket_store.instance_id,
-                    "purpose": "interactive", "scope": "profile", "restart_wait": "refuse",
-                }
-            ):
+            if payload["verb"] == "session-ticket" and not _ticket_request(runner, payload.get("params"), home, desktop):
                 return
             writer.write(control.handle_request_line(raw, f"uid:{os.getuid()}"))
             await writer.drain()
@@ -304,7 +338,37 @@ async def _private_control(runner, home, generation, parent_pid):
         os.umask(old_umask)
 
 
-async def serve(home, listener, lifetime, generation, parent_pid, limit_requests):
+def _desktop_routes(runner, host, profile):
+    from hermes_cli.dashboard_auth.native_http import authenticate_native_http
+    from hermes_cli.version_info import get_version_info
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    def local(request):
+        return request.headers.get("host") == host and "origin" not in request.headers and not request.query_params
+
+    async def health(request):
+        if not local(request):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        info = get_version_info()
+        return JSONResponse({"ok": True, "version": info.base_version, "displayVersion": info.display_version,
+                             "commit": info.commit, "auth_required": True})
+
+    async def active(request):
+        if local(request):
+            refusal = await authenticate_native_http(request)
+            if refusal is not None:
+                return refusal
+            grant = getattr(request.state, "native_http_principal", None)
+            if grant and grant["purpose"] == "native-http" and grant["scope"] == "profile":
+                return JSONResponse({"active": profile, "current": profile,
+                                     "instance_id": runner.session_runtime_descriptor["instance_id"]})
+        return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+
+    return [Route("/api/health", health), Route("/api/profiles/active", active)]
+
+
+async def serve(home, listener, lifetime, generation, parent_pid, limit_requests, desktop_profile=None):
     """Run the real local session authority without service or adapter startup."""
     from starlette.applications import Starlette
     import uvicorn
@@ -325,10 +389,14 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
         runner.session_runtime_descriptor["api_origin"] = f"http://127.0.0.1:{port}"
         state = SimpleNamespace(bound_host="127.0.0.1", bound_port=port, auth_required=False,
                                 trusted_public_hosts=(), session_authority=runner.session_authority)
-        denied = Starlette()
+        desktop = desktop_profile is not None
+        routes = _desktop_routes(runner, f"127.0.0.1:{port}", desktop_profile) if desktop else []
+        denied = Starlette(routes=routes)
+        denied.state.gateway_runner = runner
         application = GatewayRuntimeAPI(denied, runner, SimpleNamespace(state=state))
         server = uvicorn.Server(uvicorn.Config(limit_requests(application), log_config=None, access_log=False,
-                                               ws_max_size=262144, lifespan="off", timeout_graceful_shutdown=3))
+                                               proxy_headers=False, ws_max_size=262144, lifespan="off",
+                                               timeout_graceful_shutdown=3))
         # Use the already-bound parent socket. There is no independent port discovery.
         server.config.load()
         server.lifespan = server.config.lifespan_class(server.config)
@@ -338,7 +406,7 @@ async def serve(home, listener, lifetime, generation, parent_pid, limit_requests
                 raise GatewayRefusal("canonical session listener did not start")
             runner._running = True
             runner.session_runtime_descriptor.update(state="ready", capabilities=sorted(_READINESS))
-            control = await _private_control(runner, home, generation, parent_pid)
+            control = await _private_control(runner, home, generation, parent_pid, desktop)
             stop = asyncio.Event()
             loop = asyncio.get_running_loop()
             loop.add_signal_handler(signal.SIGTERM, stop.set)

@@ -28,7 +28,7 @@ interface DesktopContext {
 const bootstrapCommand = [
   'import sys',
   'source = sys.stdin.buffer.read()',
-  'sys.argv = [sys.argv[1], "desktop"]',
+  'sys.argv = [sys.argv[1], "desktop", *sys.argv[2:]]',
   '__file__ = sys.argv[0]',
   'exec(compile(source, __file__, "exec"))'
 ].join('\n')
@@ -82,7 +82,7 @@ function validateContext(context: DesktopContext, build: ElnoxDesktopBuild, uid:
   }
 }
 
-function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer): string {
+function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string, source: Buffer, profile?: string): string {
   const python = openSync(build.python, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
 
   try {
@@ -92,14 +92,16 @@ function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string,
       throw new Error('Python interpreter differs from the desktop build')
     }
 
-    const result = spawnSync('/proc/self/fd/3', ['-I', '-S', '-B', '-c', bootstrapCommand, bootstrap], {
+    const result = spawnSync('/proc/self/fd/3', [
+      '-I', '-S', '-B', '-c', bootstrapCommand, bootstrap, ...(profile ? ['--probe-session-backend', '--profile', profile] : [])
+    ], {
       cwd: code,
       env: {},
       stdio: ['pipe', 'pipe', 'pipe', python],
       input: source,
       encoding: 'utf8',
       maxBuffer: 64 * 1024,
-      timeout: 10000
+      timeout: profile ? 50000 : 10000
     })
 
     if (result.error || result.status !== 0) {
@@ -112,7 +114,19 @@ function admitDesktop(build: ElnoxDesktopBuild, code: string, bootstrap: string,
   }
 }
 
-export function probeElnoxDesktop(build: ElnoxDesktopBuild): number {
+function checkedBackend(raw: string, profile: string): unknown {
+  const backend = JSON.parse(raw)
+
+  if (backend?.health?.ok !== true || backend.health.auth_required !== true || backend.active_profile?.active !== profile
+      || backend.active_profile.current !== profile || typeof backend.active_profile.instance_id !== 'string'
+      || !/^[0-9a-f]{32}$/.test(backend.active_profile.instance_id)) {
+    throw new Error('owned backend does not match the admitted desktop profile')
+  }
+
+  return backend
+}
+
+export function probeElnoxDesktop(build: ElnoxDesktopBuild, probeBackend = false): number {
   try {
     const uid = process.getuid?.()
 
@@ -134,8 +148,18 @@ export function probeElnoxDesktop(build: ElnoxDesktopBuild): number {
     const admitted = admitDesktop(build, code, bootstrap, source)
 
     checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
-    validateContext(JSON.parse(admitted) as DesktopContext, build, uid)
-    writeSync(1, admitted)
+    const context = JSON.parse(admitted) as DesktopContext
+
+    validateContext(context, build, uid)
+
+    if (probeBackend) {
+      const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, context.profile), context.profile)
+
+      checkedBytes(receipt, uid, build.receiptDigest, 64 * 1024)
+      writeSync(1, `${JSON.stringify({ ...context, backend })}\n`)
+    } else {
+      writeSync(1, admitted)
+    }
 
     return 0
   } catch (error) {

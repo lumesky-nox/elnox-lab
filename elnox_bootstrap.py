@@ -814,12 +814,19 @@ def _status_session_store(code, context):
 
 def _retained_options(code, fd, profile_fd, uid, record, context, surface):
     store = _load_session_module(code, fd, uid, record, "elnox_session_store", "session_store_sha256")
-    storage = store.open_store(context, _session_store_api(code, surface), create=True)
+    storage = store.open_store(context, _session_store_api(code, surface), create=surface != "desktop")
     try:
         config = _read_record(profile_fd, "config.yaml", uid, MAX_RESOLVER_BYTES)
     except FileNotFoundError:
         config = None
     return storage, config
+
+
+def _desktop_bootstrap_source(fd, uid, record):
+    source = _read_record(fd, "elnox_bootstrap.py", uid, MAX_RESOLVER_BYTES, private=True)
+    if hashlib.sha256(source).hexdigest() != record.get("bootstrap_sha256"):
+        raise BootstrapRefusal("desktop gateway bootstrap differs from the installation receipt")
+    return source
 
 
 def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None, resume=None):
@@ -838,6 +845,8 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
         retained = session.get("retained") is True
         if retained and "source_install_version" not in record:
             raise BootstrapRefusal("retained sessions require a checked source installation")
+        if surface == "desktop" and not retained:
+            raise BootstrapRefusal("the desktop backend probe requires an enrolled retained runtime")
         if not retained and (resume is not None or operation == "sessions"):
             raise BootstrapRefusal("this installation has no enrolled retained session runtime")
         runtime = _open_probe_directory("session-runtime", uid, parent=fd)
@@ -879,10 +888,12 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
                                            if retained else (None, None))
                         return worker.run_gateway_child(code, worker_root, root_fd,
                                                         int(home_fd), int(listener_fd), int(lifetime_fd), generation,
-                                                        port, model, soul, installation, storage, config)
+                                                        port, model, soul, installation, storage, config,
+                                                        context["profile"] if surface == "desktop" else None)
+                    source = _desktop_bootstrap_source(fd, uid, record) if surface == "desktop" else None
                     return worker.run(code, worker_root, root_fd, operation, prompt, str(context["profile_home"]),
                                       surface=surface, profile_name=context["profile"], installation=installation,
-                                      retained=retained, resume=resume)
+                                      retained=retained, resume=resume, bootstrap_source=source)
                 finally:
                     os.close(root_fd)
         finally:
@@ -954,6 +965,7 @@ def main() -> int:
     mode.add_argument("--launch-probe", action="store_true")
     mode.add_argument("--product-command", action="store_true")
     mode.add_argument("--owned-gateway", nargs=4, help=argparse.SUPPRESS)
+    mode.add_argument("--probe-session-backend", action="store_true", help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -968,8 +980,13 @@ def main() -> int:
         code = entry.parent if sys.platform == "win32" else entry.resolve(strict=True).parent
         if args.product_command:
             return _product_command(code, args.surface, tail)
+        if args.probe_session_backend:
+            if sys.platform != "linux" or args.surface != "desktop":
+                raise BootstrapRefusal("the backend probe requires admitted Linux desktop startup")
+            context = _admit(code, "desktop", args.profile)
+            return _launch_disposable_session(code, context, "desktop-probe", None, surface="desktop")
         if args.owned_gateway:
-            if sys.platform != "linux" or args.surface not in {"cli", "acp"} or args.profile is None:
+            if sys.platform != "linux" or args.surface not in {"cli", "acp", "desktop"} or args.profile is None:
                 raise BootstrapRefusal("owned gateway requires an admitted Linux fixture profile")
             context = _admit(code, args.surface, args.profile)
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,

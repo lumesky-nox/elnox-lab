@@ -2,18 +2,22 @@
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 import sysconfig
 from threading import Event
+from urllib.parse import urlsplit
 
 import pytest
 
+from elnox_gateway import launch, scratch_generation
 from tests.acp_adapter.test_gateway_sessions import ACPPeer
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text
 from tests.gateway.test_normal_runtime_boot import control
@@ -219,3 +223,69 @@ def test_retained_elnox_and_hermes_complete_overlapping_turns(installed):
             release.set()
         turn.result(timeout=45)
     assert len(stock.requests) == len(provider.requests) == 1
+
+
+def test_desktop_owned_http_routes_and_bundled_pre_main_probe(installed):
+    prefix, peer, env, provider = installed
+    _cli(installed, "chat", "--prompt", "Enrol MORPHY's store")
+    record = json.loads((prefix / "code/.elnox-install.json").read_bytes())
+    runtime = prefix / "runtime"
+    root_fd = os.open(runtime, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with (scratch_generation(root_fd, record["installation_id"]) as (home, home_fd),
+              launch(prefix / "code", "desktop", "morphy", home, home_fd, verify_exit=True) as gateway):
+            def request(path, *, headers=None, method="GET"):
+                with closing(HTTPConnection("127.0.0.1", urlsplit(gateway.origin).port, timeout=8)) as http:
+                    http.request(method, path, headers=headers or {})
+                    response = http.getresponse()
+                    return response.status, response.read()
+
+            active = "/api/profiles/active"
+            assert request("/api/health")[0] == 200
+            assert request(active)[0] == 401
+            assert request(active, headers={"X-Hermes-Gateway-Ticket": gateway.ticket("interactive")})[0] == 401
+            headers = {"X-Hermes-Gateway-Ticket": gateway.ticket("native-http")}
+            assert request(active, headers={**headers, "Origin": "https://browser.invalid"})[0] == 401
+            assert request(active, headers={**headers, "Host": "foreign.invalid"})[0] == 401
+            assert request(active + "?profile=echo", headers=headers)[0] == 401
+            status, body = request(active, headers=headers)
+            assert status == 200
+            assert json.loads(body) == {"active": "morphy", "current": "morphy", "instance_id": gateway.identity[0]}
+            assert request(active, headers=headers)[0] == 401
+            assert request(active, method="POST")[0] == 405
+            assert request("/api/config")[0] == 404
+    finally:
+        os.close(root_fd)
+
+    # Execute the build-bound Electron entry with the same app shim used by its
+    # admission tests. This exercises the bundled startup code without a GUI.
+    node = shutil.which("node")
+    build = f'''
+import {{ bundleElectronMain, electronOutputs }} from {json.dumps((_SOURCE / 'apps/desktop/scripts/bundle-electron-main.mjs').as_uri())};
+import {{ join }} from 'node:path';
+const [source, out, elnoxInstall, elnoxPython] = process.argv.slice(1);
+await bundleElectronMain({{ source, out, elnoxInstall, elnoxPython }});
+console.log(join(out, electronOutputs.main));
+'''
+    compiled = subprocess.run([node, "--input-type=module", "-e", build, str(_SOURCE), str(peer.parent / "bundle"),
+                               str(prefix), str(Path(sys.executable).resolve())], cwd=_SOURCE, capture_output=True,
+                              text=True, check=True, timeout=30).stdout.splitlines()[-1]
+    shim = peer.parent / "electron-shim.mjs"
+    shim.write_text('''
+import { registerHooks } from 'node:module';
+registerHooks({
+  resolve: (name, context, next) => name === 'electron'
+    ? { url: 'elnox-test:electron', shortCircuit: true } : next(name, context),
+  load: (url, context, next) => url === 'elnox-test:electron'
+    ? { format: 'module', source: 'export const app = { exit: code => process.exit(code) }', shortCircuit: true }
+    : next(url, context)
+});
+''')
+    result = subprocess.run([node, "--import", shim.as_uri(), compiled, "--elnox-probe-session-backend"],
+                            cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=65)
+    assert result.returncode == 0, result.stderr
+    admitted = json.loads(result.stdout)
+    assert admitted["profile"] == "morphy" and admitted["backend"]["active_profile"]["current"] == "morphy"
+    assert admitted["backend"]["health"]["auth_required"] is True
+    assert not (prefix / "desktop-state").exists()
+    assert len(provider.requests) == 1

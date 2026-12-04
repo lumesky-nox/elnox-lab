@@ -94,7 +94,7 @@ def _fence(home, code, provider_port, database=None):
         "os.truncate": None, "os.setxattr": None, "os.removexattr": None,
     }
     stored = {database.with_name(database.name + suffix) for suffix in (
-        "", "-wal", "-shm", "-journal", ".quarantine.lock",
+        "", "-wal", "-shm", "-journal", ".quarantine.lock", ".fts_rebuild.lock",
     )} if database is not None else set()
     database_identity = database.stat() if database is not None else None
     checking_receipt = None
@@ -266,7 +266,7 @@ async def _acp(connection, gateway, profile, retained):
                             NewSessionResponse, PromptResponse, TextContentBlock)
 
     rpc_lock = asyncio.Lock()
-    sessions = set()
+    sessions = {}
     admissions = {}
 
     class Agent:
@@ -284,7 +284,7 @@ async def _acp(connection, gateway, profile, retained):
             async with rpc_lock:
                 result = await connection.request("session.create", source="acp", request_id=secrets.token_hex(16))
                 session_id = result["session_id"]
-                sessions.add(session_id)
+                sessions[session_id] = result["subscription_id"]
             return NewSessionResponse(session_id=session_id)
 
         async def load_session(self, cwd, session_id, mcp_servers=None, **_params):
@@ -297,7 +297,7 @@ async def _acp(connection, gateway, profile, retained):
                     raise RequestError(-32602, str(exc)) from exc
                 if snapshot["session_id"] != session_id:
                     raise RequestError(-32602, "Specify the full retained session ID")
-                sessions.add(session_id)
+                sessions[session_id] = snapshot["subscription_id"]
                 for row in snapshot.get("messages", ()):
                     render = {"user": acp.update_user_message_text, "assistant": acp.update_agent_message_text}.get(row["role"])
                     if render is not None and isinstance(row.get("content"), str):
@@ -346,6 +346,11 @@ async def _acp(connection, gateway, profile, retained):
                         raise
 
     await acp.run_agent(Agent(), stdio_buffer_limit_bytes=262144)
+    if retained:
+        async with rpc_lock:
+            for session_id, subscription in sessions.items():
+                await connection.request("session.detach", session_id=session_id, subscription_id=subscription,
+                                         end_reason="acp_disconnect")
 
 
 @asynccontextmanager
@@ -429,7 +434,7 @@ def _retained_model(config, fallback):
 
 
 def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime_fd, generation,
-                      provider_port, model, soul, installation, storage=None, config=None):
+                      provider_port, model, soul, installation, storage=None, config=None, desktop_profile=None):
     from elnox_gateway import GatewayRefusal, child_home, serve, supervisor_pid
 
     home = child_home(home_fd, root_fd, generation, installation)
@@ -455,7 +460,7 @@ def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime
                 from persistence_assembly import bind_session_database
 
                 with bind_session_database(home, database):
-                    asyncio.run(serve(home, listener, lifetime, generation, parent, _limit_requests))
+                    asyncio.run(serve(home, listener, lifetime, generation, parent, _limit_requests, desktop_profile))
         finally:
             # The trusted receipt check runs after the listener, executor and stores close.
             with finish_receipt():
@@ -463,16 +468,41 @@ def run_gateway_child(code, worker_root, root_fd, home_fd, listener_fd, lifetime
     return 0
 
 
+def _desktop_backend_probe(gateway, profile):
+    from http.client import HTTPConnection
+    from contextlib import closing
+
+    def fetch(path, headers):
+        with closing(HTTPConnection("127.0.0.1", urlsplit(gateway.origin).port, timeout=5)) as connection:
+            connection.request("GET", path, headers=headers)
+            response = connection.getresponse()
+            data = response.read(16385)
+            if response.status != 200 or len(data) > 16384:
+                raise ValueError(f"owned Desktop gateway refused {path} ({response.status})")
+            return json.loads(data)
+
+    health = fetch("/api/health", {})
+    active = fetch("/api/profiles/active", {"X-Hermes-Gateway-Ticket": gateway.ticket("native-http")})
+    if (health.get("ok") is not True or health.get("auth_required") is not True
+            or active.get("active") != profile or active.get("current") != profile
+            or active.get("instance_id") != gateway.identity[0]):
+        raise ValueError("owned Desktop gateway returned a foreign backend identity")
+    return {"health": health, "active_profile": active}
+
+
 def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, profile_name, installation,
-        retained=False, resume=None):
+        retained=False, resume=None, bootstrap_source=None):
     from elnox_gateway import launch, scratch_generation
 
     if operation == "tui" and not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise ValueError("the disposable TUI requires an interactive terminal")
     with (scratch_generation(root_fd, installation) as (home, fd),
-          launch(code, surface, profile_name, home, fd, verify_exit=retained) as gateway):
+          launch(code, surface, profile_name, home, fd, verify_exit=retained, bootstrap_source=bootstrap_source) as gateway):
         if operation == "tui":
             return _tui(gateway, worker_root, home, resume)
+        if operation == "desktop-probe":
+            print(json.dumps(_desktop_backend_probe(gateway, profile_name)))
+            return 0
         sys.path.insert(0, str(worker_root / "dependencies"))
         asyncio.run(_text_client(gateway, operation, prompt, profile, retained, resume))
         return 0
