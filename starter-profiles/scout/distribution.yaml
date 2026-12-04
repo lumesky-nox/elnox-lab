@@ -1,0 +1,6 @@
+name: scout
+version: "0.1.0"
+description: SCOUT synthesizes supplied sources and identifies gaps in the evidence.
+distribution_owned:
+  - SOUL.md
+  - config.yaml

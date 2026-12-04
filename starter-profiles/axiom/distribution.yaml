@@ -1,0 +1,6 @@
+name: axiom
+version: "0.1.0"
+description: AXIOM reviews supplied work against stated criteria and documents findings.
+distribution_owned:
+  - SOUL.md
+  - config.yaml

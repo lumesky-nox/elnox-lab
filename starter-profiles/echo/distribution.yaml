@@ -1,0 +1,6 @@
+name: echo
+version: "0.1.0"
+description: ECHO edits communications for their intended audience and purpose.
+distribution_owned:
+  - SOUL.md
+  - config.yaml

@@ -1,0 +1,10 @@
+model:
+  provider: auto
+  default: ""
+platform_toolsets:
+  cli: []
+  acp: []
+agent:
+  coding_context: "off"
+  # The runtime can otherwise add x_search when an xAI model credential is present.
+  disabled_toolsets: [x_search]
