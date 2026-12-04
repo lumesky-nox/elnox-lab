@@ -227,9 +227,10 @@ def _windows_window(root, electron, bundle):
     _require_setup(_setup(root, prefix, "--foreign-root", peer), "windows-installation-published")
     context = _admitted(prefix, "desktop")
     runtime = prefix / "code/desktop-runtime"
-    app = prefix / "code/desktop-window"
+    app = runtime / "resources/app"
     shutil.copytree(electron, runtime)
     shutil.copytree(bundle, app)
+    (app / "package.json").write_bytes(b'{"name":"elnox","version":"0.0.0","main":"electron-main.cjs"}\n')
     assets = (runtime / "electron.exe", app / "electron-main.cjs", app / "probe-preload.cjs")
 
     def checksum(entry):

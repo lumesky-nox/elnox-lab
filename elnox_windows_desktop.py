@@ -56,28 +56,30 @@ def _contain_launcher():
 
 def _checked_assets(stack, windows, code, digests):
     runtime = code / "desktop-runtime"
-    app = code / "desktop-window"
+    app = runtime / "resources/app"
     executable, main, preload = runtime / "electron.exe", app / "electron-main.cjs", app / "probe-preload.cjs"
     pins = dict(zip((executable, main, preload), digests, strict=True))
     if not all(re.fullmatch(r"[0-9a-f]{64}", pin) for pin in pins.values()):
         raise ValueError("Windows desktop probe requires three pinned SHA-256 digests")
     # Keep read-only handles open through exit. Inspect every runtime asset and
     # reject reparse points, hard links and foreign writers, including DLLs.
-    for directory in (runtime, app):
-        for parent, directories, files in directory.walk(follow_symlinks=False, on_error=_raise):
-            stack.enter_context(windows.checked(parent, directory=True))
-            for filename in files:
-                entry = parent / filename
-                stack.enter_context(windows.checked(entry, directory=False))
-                if entry in pins:
-                    with entry.open("rb") as stream:
-                        if hashlib.file_digest(stream, "sha256").hexdigest() != pins.pop(entry):
-                            raise ValueError(f"Windows desktop asset differs from its pin: {entry.name}")
-            for child in directories:
-                windows.check_components(parent / child)
+    for parent, directories, files in runtime.walk(follow_symlinks=False, on_error=_raise):
+        stack.enter_context(windows.checked(parent, directory=True))
+        for filename in files:
+            entry = parent / filename
+            stack.enter_context(windows.checked(entry, directory=False))
+            if entry in pins:
+                with entry.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != pins.pop(entry):
+                        raise ValueError(f"Windows desktop asset differs from its pin: {entry.name}")
+        for child in directories:
+            windows.check_components(parent / child)
     if pins:
         raise ValueError("Windows desktop probe is missing a pinned asset")
-    return executable, main
+    manifest = b'{"name":"elnox","version":"0.0.0","main":"electron-main.cjs"}\n'
+    if windows.read_record(app / "package.json", len(manifest)) != manifest:
+        raise ValueError("Windows desktop probe has an unexpected app manifest")
+    return executable
 
 
 def _raise(error):
@@ -87,12 +89,15 @@ def _raise(error):
 def launch(windows, code, context, receipt_digest, digests, hold):
     state = Path(context["desktop_user_data"])
     with ExitStack() as stack:
-        executable, main = _checked_assets(stack, windows, code, digests)
+        executable = _checked_assets(stack, windows, code, digests)
         # Avoid real home, Electron debugging and inherited Hermes overrides.
         env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
         env.update({key: str(state) for key in ("USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")})
+        # Keep the private inherited standard handles. Electron's default
+        # console attachment can redirect them on Windows.
+        env["ELECTRON_NO_ATTACH_CONSOLE"] = "1"
         _contain_launcher()
-        with subprocess.Popen([executable, main], stdin=subprocess.PIPE, cwd=main.parent, env=env) as child:
+        with subprocess.Popen([executable], stdin=subprocess.PIPE, cwd=executable.parent, env=env) as child:
             attestation = {"context": context, "receipt_sha256": receipt_digest, "hold": hold,
                            "parent_pid": os.getpid(), "child_pid": child.pid}
             try:

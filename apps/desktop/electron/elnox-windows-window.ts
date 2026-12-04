@@ -28,14 +28,17 @@ function readHandoff() {
 }
 
 function admittedWindowsState() {
-  if (process.platform !== 'win32' || app.isReady() || !fstatSync(0).isFIFO()
-      || ['no-sandbox', 'disable-setuid-sandbox', 'user-data-dir'].some(flag => app.commandLine.hasSwitch(flag))) {
-    throw new Error('pre-ready Windows startup requires the installed supervisor and Chromium sandbox')
+  if (process.platform !== 'win32' || app.isReady()) { throw new Error('Windows desktop entry ran after Electron ready') }
+
+  if (['no-sandbox', 'disable-setuid-sandbox', 'user-data-dir'].some(flag => app.commandLine.hasSwitch(flag))) {
+    throw new Error('unexpected Chromium sandbox or storage switch')
   }
+
+  if (!fstatSync(0).isFIFO()) { throw new Error('missing Windows launcher pipe') }
 
   const handoff = readHandoff()
   const context: DesktopContext = handoff.context
-  const code = path.dirname(path.resolve(__dirname))
+  const code = path.resolve(__dirname, '../../..')
   const prefix = path.dirname(code)
   const receipt = readFileSync(path.join(code, '.elnox-install.json'))
   const record = JSON.parse(receipt.toString('utf8'))
