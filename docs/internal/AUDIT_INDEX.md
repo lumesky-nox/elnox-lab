@@ -43,6 +43,10 @@ The first standalone implementation is `product_ownership.py`. BOOTSTRAP_OWNERSH
 
 `elnox_bootstrap.py` validates the receipt and startup readiness before loading the resolver. The four launch surfaces have subprocess coverage on Linux. See BOOTSTRAP_OWNERSHIP.md and TEST_RESULTS.md for native and packaging gaps.
 
+## Native Desktop state and singleton coverage
+
+Reviewed `scripts/install_elnox.py:_enroll_desktop_state`, `elnox_bootstrap.py:_lease_desktop_state`, the checked Electron subprocess handoff and `elnox-native-window.ts`. Tests cover ownership before writes, published-state recovery, concurrent descriptor locks, state alias refusals and the app shim through window construction. The installed lifetime broker test covers repeated same-instance reads, pipe EOF, abrupt parent death, clean shutdown and retained history. Native singleton and sandbox behavior and the real window-to-broker handoff require the offline guest. [Test evidence](TEST_RESULTS.md#native-desktop-state-and-pre-ready-initialization)
+
 ## Owned Desktop startup status
 
 Inspected `elnox-entry.ts`, `elnox-startup.ts`, `main.ts` pre-ready identity/singleton and ready hooks, `primary-backend-startup.ts`, `local-gateway.ts` discovery and native grants, and the inherited status/config/session route boundaries. The next smallest safe read is the existing `/api/status` path with an owned readiness projection. Installed execution and Electron shim tests cover authorization and response identity. GUI storage ownership and a persistent gateway broker remain prerequisites to inherited startup. See [trace](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary) and [test scope](TEST_RESULTS.md#owned-desktop-startup-status).

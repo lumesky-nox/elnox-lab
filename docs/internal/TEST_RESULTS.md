@@ -314,3 +314,7 @@ Started from `859398926c7396b2bb2951ddc68a8ca7b399574e`. CPython 3.14.10 and the
 The Electron bundle suite passed 18 tests using Node 26.12.1. The new shim test verified admission, paths, ordering, conflicting native singleton handling and the per-install partition before stopping at the window constructor. It proves no graphical startup. Electron TypeScript and focused Python lint passed.
 
 Native verification is blocked on this cloud host. `unshare --user --map-root-user true` refused the read-only UID map. No native window result was claimed. See [native reproduction](BOOTSTRAP_OWNERSHIP.md#native-reproduction).
+
+The expanded ownership batch reran with 85 passes after adding the near-capacity receipt refusal. The four-file gateway, native HTTP, agent identity and session-store regression passed 44 tests. The installed `desktop_owned or desktop_backend_broker` selection passed both live cases. The broker returned stable readiness from a single generation across multiple requests, stopped on EOF, acquired a new instance on restart, and shut down after its supervising parent was killed. The prior retained session was still listed under Fenko. No real Electron process was attached to this broker test. The final 18 bundle tests, TypeScript, targeted ESLint with zero warnings, Ruff, code health and Git whitespace checks passed.
+
+The separate installed `overlapping_turns` rerun passed. The stock Hermes and elnox gateways completed concurrent mock-provider turns and retained elnox's session independently.

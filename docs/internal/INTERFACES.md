@@ -51,6 +51,11 @@ Static inspection of every bundled `plugins/platforms/*/plugin.yaml` directory a
 
 The source-owned CLI and ACP launchers accept literal `"null"` for the specialist and include `home_agent: "fenko"` in admitted v2 status. `elnox agent list` supplies the default IDs, exact display names and descriptions in roster order with explicit `main` and `reserved` flags. The existing gateway response uses `active` and `current` for the transport's selected profile and its instance ID. The Desktop probe does not reinterpret them as home. The managed build has not wired the inherited renderer's profile mutations or dashboard. Future UI integration should consume the verified home and profile metadata separately from existing route, request, message and session identifiers. The Alt 2 response audit is independent at `0b6050b5c82e729690260901959fb89b4af83048`.
 
+## Native Desktop initialization contract
+
+The source installer exposes the explicit `--enroll-desktop-state` action. The build-bound native probe is opt-in with `--elnox-native-window-probe`; its intended success output names the admitted profile, user data and partition path, installation ID and sandbox result. The private Python `--lease-desktop-state FD` option acquires an inode lease without modifying state or importing the engine. The internal broker takes an inherited state descriptor and a private input pipe, emits the existing verified backend snapshot, and accepts one `status
+` frame at a time. Closing the pipe owns shutdown. No renderer, inherited preload, IPC or Alt 2 chat contract changes in this slice.
+
 ## Desktop pre-main status snapshot
 
 The owned probe adds `backend.status` beside its existing `health` and `active_profile` results. The private, selector-free `GET /api/status` returns `version`, `auth_required`, `gateway_running`, `gateway_state`, `install_id`, `profile` and `instance_id`. Reuse the native GET path only after the app can obtain a fresh grant from the verified child. This subset is intentionally smaller than the normal renderer's dashboard status type. The renderer IPC and Alt 2 chat response contracts retain their current fields and IDs. Retained sessions use the existing canonical `session.list` reader.

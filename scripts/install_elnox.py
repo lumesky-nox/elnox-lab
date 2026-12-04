@@ -325,6 +325,10 @@ def _enroll_desktop_state(prefix, package, uid, foreign):
         raise BootstrapRefusal("desktop enrollment requires an installation from this trusted source checkout")
     state = prefix / "desktop-state"
     enrolled = inventory.get(state)
+    if enrolled is None:
+        directories = {**record["directories"], str(state): [2**64 - 1, 2**64 - 1]}
+        if len(_json({**record, "directories": directories})) > MAX_RECEIPT_BYTES:
+            raise BootstrapRefusal("the installation receipt has no room to enroll desktop state")
     state_missing = _entry_stat(package, state.name) is None
     interpreter = _text(record, "launcher_interpreter")
     if enrolled is not None or state_missing:

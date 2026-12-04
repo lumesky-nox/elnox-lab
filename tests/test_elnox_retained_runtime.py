@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+from select import select
 import shutil
 import subprocess
 import sys
@@ -355,4 +356,70 @@ registerHooks({
     assert admitted["backend"]["status"]["profile"] == admitted["profile"]
     assert admitted["backend"]["status"]["instance_id"] == admitted["backend"]["active_profile"]["instance_id"]
     assert not (prefix / "desktop-state").exists()
+    assert len(provider.requests) == 1
+
+
+def test_desktop_backend_broker_keeps_generation_until_parent_pipe_closes(installed):
+    prefix, peer, env, provider = installed
+    _cli(installed, "chat", "--prompt", "Retain this before desktop starts")
+    row, = _sessions(installed, "fenko")
+    enrolled = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", _SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
+         "--enroll-desktop-state", "--foreign-root", peer],
+        cwd=peer, env=env, text=True, capture_output=True, check=False, timeout=20,
+    )
+    assert enrolled.returncode == 0, enrolled.stderr
+
+    def start(*, parent_wrapper=False):
+        fd = os.open(prefix / "desktop-state", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            command = [sys.executable, "-I", "-S", "-B", prefix / "code/elnox_bootstrap.py",
+                       "desktop", "--hold-desktop-backend", str(fd)]
+            if parent_wrapper:
+                wrapper = """
+import subprocess, sys
+with subprocess.Popen(sys.argv[2:], pass_fds=(int(sys.argv[1]),), stdin=subprocess.PIPE,
+                      stdout=subprocess.PIPE, text=True) as broker:
+    print(broker.stdout.readline(), end='', flush=True)
+    sys.stdin.buffer.read()
+"""
+                command = [sys.executable, "-I", "-S", "-B", "-c", wrapper, str(fd), *command]
+            return subprocess.Popen(command, cwd=peer, env=env, pass_fds=(fd,), text=True,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        finally:
+            os.close(fd)
+
+    def read(broker):
+        assert select([broker.stdout], [], [], 40)[0], "broker did not report readiness"
+        line = broker.stdout.readline()
+        assert line, broker.stderr.read()
+        return json.loads(line)
+
+    with start() as broker:
+        try:
+            first = read(broker)["status"]
+            assert first["profile"] == "fenko" and first["gateway_running"]
+            broker.stdin.write("status\n")
+            broker.stdin.flush()
+            assert read(broker)["status"] == first
+            assert broker.poll() is None
+            broker.stdin.close()
+            assert broker.wait(timeout=20) == 0, broker.stderr.read()
+        finally:
+            if broker.poll() is None:
+                broker.kill()
+                broker.wait(timeout=10)
+    assert not list((prefix / "runtime").iterdir())
+
+    with start(parent_wrapper=True) as parent:
+        try:
+            replacement = read(parent)["status"]
+            assert replacement["install_id"] == first["install_id"]
+            assert replacement["instance_id"] != first["instance_id"]
+        finally:
+            if parent.poll() is None:
+                parent.kill()
+                parent.wait(timeout=10)
+    wait_until(lambda: not list((prefix / "runtime").iterdir()), timeout=20, what="broker cleanup after parent death")
+    assert [saved["id"] for saved in _sessions(installed, "fenko")] == [row["id"]]
     assert len(provider.requests) == 1

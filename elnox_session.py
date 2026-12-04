@@ -499,6 +499,28 @@ def _desktop_backend_probe(gateway, profile, installation):
     return {"health": health, "active_profile": active, "status": status}
 
 
+def _desktop_backend_broker(gateway, profile, installation):
+    """Hold one checked backend for the supervisor pipe's lifetime."""
+    from select import select
+
+    status_command = b"status\n"
+    pending = b""
+    print(json.dumps(_desktop_backend_probe(gateway, profile, installation)), flush=True)
+    while gateway.process.poll() is None:
+        if not select([0], [], [], 0.25)[0]:
+            continue
+        chunk = os.read(0, len(status_command) + 1 - len(pending))
+        if not chunk:
+            return  # The desktop closed its pipe or died.
+        pending += chunk
+        if pending == status_command:
+            print(json.dumps(_desktop_backend_probe(gateway, profile, installation)), flush=True)
+            pending = b""
+        elif not status_command.startswith(pending):
+            raise ValueError("unsupported owned desktop backend command")
+    raise ValueError("the owned desktop gateway generation exited")
+
+
 def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, profile_name, installation,
         retained=False, resume=None, bootstrap_source=None):
     from elnox_gateway import launch, scratch_generation
@@ -511,6 +533,9 @@ def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, prof
             return _tui(gateway, worker_root, home, resume)
         if operation == "desktop-probe":
             print(json.dumps(_desktop_backend_probe(gateway, profile_name, installation)))
+            return 0
+        if operation == "desktop-broker":
+            _desktop_backend_broker(gateway, profile_name, installation)
             return 0
         sys.path.insert(0, str(worker_root / "dependencies"))
         asyncio.run(_text_client(gateway, operation, prompt, profile, retained, resume))

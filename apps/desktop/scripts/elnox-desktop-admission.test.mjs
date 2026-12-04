@@ -166,7 +166,7 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
     const conflict = launch('--elnox-native-window-probe', '--fixture-busy-native-singleton')
     expect(conflict.status).toBe(1)
     expect(conflict.stderr).toContain('Electron refused the verified desktop singleton scope')
-    for (const _ of [1, 2]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       const initialized = launch('--elnox-native-window-probe')
       expect(initialized.status).toBe(1)
       expect(initialized.stderr).toContain('shim reached owned window constructor')

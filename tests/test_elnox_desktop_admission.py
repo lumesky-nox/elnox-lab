@@ -130,6 +130,20 @@ def test_refuses_to_adopt_existing_desktop_storage(installed):
     assert (peer / "config.yaml").read_text() == "fixture: keep\n"
 
 
+def test_desktop_enrollment_keeps_an_installation_receipt_with_no_room(installed):
+    prefix, _ = installed
+    receipt = prefix / "code/.elnox-install.json"
+    record = {**json.loads(receipt.read_bytes()), "fixture_padding": ""}
+    size = len((json.dumps(record, indent=2) + "\n").encode())
+    record["fixture_padding"] = "x" * (64 * 1024 - size)
+    contents = (json.dumps(record, indent=2) + "\n").encode()
+    receipt.write_bytes(contents)
+    result = _enroll(installed)
+    assert result.returncode == 1 and "no room to enroll desktop state" in result.stderr
+    assert receipt.read_bytes() == contents
+    assert not (prefix / "desktop-state").exists()
+
+
 def test_desktop_lease_stays_with_parent_descriptor_until_close(installed):
     import fcntl
 

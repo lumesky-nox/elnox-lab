@@ -1065,6 +1065,7 @@ def main() -> int:
     mode.add_argument("--owned-gateway", nargs=4, help=argparse.SUPPRESS)
     mode.add_argument("--probe-session-backend", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--lease-desktop-state", type=int, help=argparse.SUPPRESS)
+    mode.add_argument("--hold-desktop-backend", type=int, help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -1091,10 +1092,15 @@ def main() -> int:
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,
                                               child=args.owned_gateway)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
-        if args.lease_desktop_state is not None:
-            if sys.platform != "linux" or args.surface != "desktop" or args.lease_desktop_state < 4:
+        state_fd = args.lease_desktop_state if args.hold_desktop_backend is None else args.hold_desktop_backend
+        if state_fd is not None:
+            if sys.platform != "linux" or args.surface != "desktop" or state_fd < 4:
                 raise BootstrapRefusal("desktop state leases require an admitted Linux desktop descriptor")
-            _lease_desktop_state(result, args.lease_desktop_state)
+            _lease_desktop_state(result, state_fd)
+            if args.hold_desktop_backend is not None:
+                if not stat.S_ISFIFO(os.fstat(0).st_mode):
+                    raise BootstrapRefusal("the owned desktop backend requires a private supervisor pipe")
+                return _launch_disposable_session(code, result, "desktop-broker", None, surface="desktop")
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)
         return 1

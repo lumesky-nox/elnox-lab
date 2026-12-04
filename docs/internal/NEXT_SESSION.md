@@ -10,7 +10,9 @@ Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXIST
 
 The Linux installer now explicitly enrolls `desktop-state`. The build-bound initializer verifies and leases the inode, sets userData and sessionData, requests Electron's singleton, then selects an installation-specific persistent partition. A controlled window route requires a sandboxed renderer. Verified through the installer, real kernel lease and Electron shim on this host. The [native fixture](BOOTSTRAP_OWNERSHIP.md#native-reproduction) requires a writable UID-map environment.
 
-Continue with a private window-lifetime gateway broker preparation that reuses the verified child and scoped readiness. Wiring it to the actual window still requires native singleton and teardown acceptance. Keep inherited main, service discovery and credential migrations gated.
+The state initializer checkpoint is `7489486cc0c6392504797c3ab70b0b44481a6f30`. The installed [lifetime broker preparation](BOOTSTRAP_OWNERSHIP.md#isolated-gateway-lifetime-broker) now keeps a single receipt-verified gateway alive across status reads, stops it on normal pipe closure or abrupt parent death, and preserves the retained session. It runs independently of the Electron window. Start the next session from the pushed development tip.
+
+Alt 1's next concrete task is to run the native window twice on the namespace-capable offline Linux guest and inspect actual userData, partition and singleton effects. Then connect that verified window to the broker using the same state lease and separate checked-code and lifetime pipe descriptors. Accept only singleton artifacts proven to belong to that owned launch. Verify normal quit and crash cleanup before adding renderer transport. Keep inherited main, service discovery and legacy credential migrations gated.
 
 ## Current checkpoint — owned Desktop status
 

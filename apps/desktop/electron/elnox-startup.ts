@@ -96,7 +96,9 @@ function admitDesktop(
     }
 
     const args = profile ? ['--probe-session-backend', '--profile', profile] : []
+
     if (stateFd !== undefined) { args.push('--lease-desktop-state', '4') }
+
     const result = spawnSync('/proc/self/fd/3', ['-I', '-S', '-B', '-c', bootstrapCommand, bootstrap, ...args], {
       cwd: code,
       env: {},
@@ -170,14 +172,17 @@ export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
   try {
     const admitted = checkedDesktop(build, fd)
     const identity = fstatSync(fd, { bigint: true })
+
     const checkState = () => {
       admitted.checkReceipt()
       const current = statSync(state, { bigint: true })
+
       if (realpathSync(state) !== state || current.dev !== identity.dev || current.ino !== identity.ino
           || current.uid !== identity.uid || (current.mode & 0o077n) !== 0n) {
         throw new Error('enrolled desktop state changed during initialization')
       }
     }
+
     checkState()
 
     // Keep this descriptor open until the native process exits. Electron may
@@ -192,6 +197,7 @@ export function leaseElnoxDesktopState(build: ElnoxDesktopBuild) {
 export function probeElnoxDesktop(build: ElnoxDesktopBuild, probeBackend = false): number {
   try {
     const { admitted, context, checkReceipt, code, bootstrap, source } = checkedDesktop(build)
+
     if (probeBackend) {
       const backend = checkedBackend(admitDesktop(build, code, bootstrap, source, { profile: context.profile }), context)
 
