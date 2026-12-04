@@ -12,6 +12,44 @@ function fixture() {
 }
 
 describe('owned desktop chat preload boundary', () => {
+  test('waits for the private readiness signal before invoking connection status', async () => {
+    const { chat, ipc } = fixture()
+    const status = chat.request('connection.status')
+
+    expect(ipc.invoke).not.toHaveBeenCalled()
+    ipc.emit(chatChannels.ready, { sender: ipc })
+    await expect(status).resolves.toEqual({ admitted: true })
+    expect(ipc.invoke).toHaveBeenCalledExactlyOnceWith(chatChannels.request, 'connection.status', {})
+    expect(ipc.listenerCount(chatChannels.ready)).toBe(0)
+    expect(ipc.listenerCount(chatChannels.closed)).toBe(0)
+  })
+
+  test('refuses readiness after early closure and ignores a later signal', async () => {
+    const { chat, ipc } = fixture()
+    const status = chat.request('connection.status')
+
+    ipc.emit(chatChannels.closed, { sender: ipc })
+    ipc.emit(chatChannels.ready, { sender: ipc })
+    await expect(status).rejects.toThrow('gateway is unavailable')
+    expect(ipc.invoke).not.toHaveBeenCalled()
+  })
+
+  test('bounds readiness when main never admits the document', async () => {
+    vi.useFakeTimers()
+
+    try {
+      const { chat, ipc } = fixture()
+      const status = expect(chat.request('connection.status')).rejects.toThrow('gateway is unavailable')
+
+      await vi.runAllTimersAsync()
+      await status
+      expect(ipc.invoke).not.toHaveBeenCalled()
+      expect(ipc.listenerCount(chatChannels.ready)).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('uses the single admitted request channel and preserves Unicode text and identifiers', async () => {
     const { chat, ipc } = fixture()
     const text = '🌙'.repeat(32768)

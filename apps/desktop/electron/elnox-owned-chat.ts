@@ -182,6 +182,7 @@ export async function bindElnoxOwnedChat(
       }
     })
     registered = true
+    frame.send(chatChannels.ready)
   } catch (error) {
     dispose()
     chat?.close()

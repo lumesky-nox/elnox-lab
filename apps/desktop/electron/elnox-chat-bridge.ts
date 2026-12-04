@@ -4,8 +4,13 @@ import type { IpcRenderer, IpcRendererEvent } from 'electron'
 export const chatChannels = {
   request: 'elnox:owned-chat:request',
   event: 'elnox:owned-chat:event',
+  ready: 'elnox:owned-chat:ready',
   closed: 'elnox:owned-chat:closed'
 } as const
+
+// A broker exchange, WebSocket handshake and gateway attestation can each
+// take up to ten seconds once main has verified backend readiness.
+const READINESS_TIMEOUT_MS = 35000
 
 const text = (max: number) => (value: unknown) => typeof value === 'string'
   && value.length <= 2 * max && value.trim().length > 0 && [...value].length <= max
@@ -57,9 +62,35 @@ export function validateElnoxChatRequest(method: unknown, value: unknown): asser
 }
 
 export function createElnoxChatBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>) {
+  const readiness = Promise.withResolvers<boolean>()
+
+  function settleReady(ready: boolean) {
+    ipc.removeListener(chatChannels.ready, onReady)
+    ipc.removeListener(chatChannels.closed, onClosed)
+    readiness.resolve(ready)
+  }
+
+  const onReady = () => settleReady(true)
+  const onClosed = () => settleReady(false)
+
+  ipc.on(chatChannels.ready, onReady)
+  ipc.on(chatChannels.closed, onClosed)
+
+  async function awaitReadiness() {
+    const timer = setTimeout(() => settleReady(false), READINESS_TIMEOUT_MS)
+
+    try {
+      if (!(await readiness.promise)) { throw new Error('the owned desktop gateway is unavailable') }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   return {
     async request<T = unknown>(method: ElnoxChatMethod, params: Record<string, unknown> = {}): Promise<T> {
       validateElnoxChatRequest(method, params)
+
+      if (method === 'connection.status') { await awaitReadiness() }
 
       return ipc.invoke(chatChannels.request, method, params)
     },
