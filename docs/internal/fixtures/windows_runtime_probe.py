@@ -184,6 +184,10 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         record(f"runtime accepts CPython {sys.version.split()[0]} and SQLite {sqlite3.sqlite_version}")
     except Exception as exc:
         record(f"{type(exc).__name__}: {exc} {getattr(exc, 'sqlite_errorname', '')}")
+        if len(sys.argv) == 6 and sys.argv[5] == "epoch":
+            import traceback
+
+            traceback.print_exc(file=report)
         raise
 """
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 from secrets import token_urlsafe
 import sys
+import tempfile
 from time import perf_counter
 from types import SimpleNamespace
 from uuid import uuid4
@@ -148,6 +149,11 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch)
 def verify(listener, acknowledge, generation, installation, record, *, epoch=None):
     # Reuse the canonical read path against a scratch-only, one-profile authority.
     # The worker receives no persistent profile directory or database handle.
-    os.environ.update(HERMES_HOME=str(Path.cwd()), HERMES_RUNTIME_DIR=str(Path.cwd()),
-                      HERMES_SHARED_AUTH_DIR=str(Path.cwd()), HERMES_DISABLE_LAZY_INSTALLS="1")
+    scratch = str(Path.cwd())
+    os.environ.update(HERMES_HOME=scratch, HERMES_RUNTIME_DIR=scratch, HERMES_SHARED_AUTH_DIR=scratch,
+                      HERMES_DISABLE_LAZY_INSTALLS="1", TEMP=scratch, TMP=scratch, TMPDIR=scratch)
+    if epoch is not None:
+        # Windows rewrites TEMP for AppContainer processes. Use the already checked
+        # scratch binding directly so imports do not search ambient temp directories.
+        tempfile.tempdir = scratch
     run(lambda _idle: _serve(listener, acknowledge, generation, installation, record, epoch))
