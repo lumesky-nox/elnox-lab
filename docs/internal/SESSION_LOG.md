@@ -71,3 +71,9 @@ Recorded verified Linux CLI and ACP isolation, disposable source TUI and mock-pr
 Resumed from `89083aaa03`. Pushed the five opt-in local starter distributions at `9168c5c42a` and the receipt-bound disposable TUI, CLI and ACP runtime at `211ea2093c`. The runtime uses staged dependencies, the existing text handlers, a private loopback socket and a scratch profile.
 
 Recorded two-turn TUI and ACP behavior, simultaneous CLI launches, stale-receipt and interrupted-update refusals, TUI asset verification and opt-in starter installs. The combined Linux runtime regression passed 79 tests with six skips. The starter-profile scope passed 74 tests with one skip. The next task is checked canonical gateway attachment. See NEXT_SESSION.md.
+
+## 2026-12-04 — Owned canonical Linux gateway
+
+Resumed from `9d3086e067`. Pushed the one-shot TUI grant intake at `f205d9f532` and the receipt-checked canonical gateway at `d141f897de`. The gateway starts in a separately admitted child with a private socket, kernel peer checks, generation proof and native scoped tickets. The supervisor's lifetime socket bounds the child when the launcher disappears.
+
+Nine packaged Linux cases passed in scoped runs. They cover two real Ink turns, ACP history, concurrent CLI profiles, overlapping stock Hermes and elnox turns, refusal paths, a killed gateway, and idle launcher loss. The gateway and bootstrap batch passed 51 cases. The platform and launch-probe batch passed 40 with six skips. Eight persona and starter checks and 43 Ink gateway cases passed. Build and static checks passed. See TEST_RESULTS.md for retries and reproduction. NEXT_SESSION.md records the remaining gates for retained ownership, interrupted active turns, persistent state and native launches.
