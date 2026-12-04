@@ -717,12 +717,9 @@ def _lease_desktop_state(context, fd, *, from_window=False):
     _check_desktop_contents(fd, uid, info.st_dev)
 
 
-def _hold_windows_desktop_lease(code, context):
-    import msvcrt
-
+@contextmanager
+def _windows_desktop_lease(code, context):
     windows = WindowsReceipt()
-    if windows.file_type(msvcrt.get_osfhandle(sys.stdin.fileno())) != 3:  # FILE_TYPE_PIPE
-        raise BootstrapRefusal("the Windows desktop lease requires a supervisor pipe")
     record, inventory, _ = _load_windows_installation(code, windows, windows.principal)
     if (record.get("windows_install_version") != 1 or context.get("home_agent") != HOME_AGENT
             or context["profile"] != HOME_AGENT or not isinstance(record.get("desktop_lease_identity"), list)):
@@ -735,10 +732,43 @@ def _hold_windows_desktop_lease(code, context):
             raise BootstrapRefusal("Windows desktop or runtime directory changed before its lease")
         if _admit(code, "desktop", HOME_AGENT) != context:
             raise BootstrapRefusal("Windows installation changed during desktop lease acquisition")
+        yield windows
+
+
+def _hold_windows_desktop_lease(code, context):
+    import msvcrt
+
+    with _windows_desktop_lease(code, context) as windows:
+        if windows.file_type(msvcrt.get_osfhandle(sys.stdin.fileno())) != 3:  # FILE_TYPE_PIPE
+            raise BootstrapRefusal("the Windows desktop lease requires a supervisor pipe")
         print(json.dumps(context, default=str), flush=True)
         if sys.stdin.buffer.read(1):
             raise BootstrapRefusal("the Windows desktop lease accepts only supervisor shutdown by EOF")
     return 0
+
+
+def _launch_windows_desktop_window(code, digests, hold):
+    context = _admit(code, "desktop", None)
+    with (_windows_desktop_lease(code, context) as windows,
+          windows.checked(code / RECEIPT, directory=False)):
+        raw = windows.read_record(code / RECEIPT, MAX_RECEIPT_BYTES)
+        digest = _text(json.loads(raw), "windows_desktop_launcher_sha256")
+        source = windows.read_record(code / "elnox_windows_desktop.py", MAX_RESOLVER_BYTES)
+        if hashlib.sha256(source).hexdigest() != digest:
+            raise BootstrapRefusal("Windows desktop launcher differs from the installation receipt")
+        module = ModuleType("_elnox_windows_desktop")
+        exec(compile(source, str(code / "elnox_windows_desktop.py"), "exec"), module.__dict__)
+        return module.launch(windows, code, context, hashlib.sha256(raw).hexdigest(), digests, hold)
+
+
+def _windows_desktop_command(code, args):
+    if sys.platform != "win32" or args.surface != "desktop" or args.profile is not None:
+        raise BootstrapRefusal("Windows desktop lease and window require native default-home desktop admission")
+    if args.launch_windows_desktop_window is not None:
+        return _launch_windows_desktop_window(code, args.launch_windows_desktop_window, args.windows_desktop_window_hold)
+    if args.windows_desktop_window_hold:
+        raise BootstrapRefusal("Windows probe hold requires a Windows desktop window")
+    return _hold_windows_desktop_lease(code, _admit(code, "desktop", None))
 
 
 def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool = False) -> dict:
@@ -1192,6 +1222,8 @@ def main() -> int:
     mode.add_argument("--hold-desktop-backend", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-desktop-window-backend", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-windows-desktop-lease", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--launch-windows-desktop-window", nargs=3, metavar="SHA256", help=argparse.SUPPRESS)
+    parser.add_argument("--windows-desktop-window-hold", action="store_true", help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -1219,10 +1251,8 @@ def main() -> int:
             context = _admit(code, args.surface, args.profile)
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,
                                               child=args.owned_gateway)
-        if args.hold_windows_desktop_lease:
-            if sys.platform != "win32" or args.surface != "desktop" or args.profile is not None:
-                raise BootstrapRefusal("Windows desktop lease requires native default-home desktop admission")
-            return _hold_windows_desktop_lease(code, _admit(code, "desktop", None))
+        if any((args.hold_windows_desktop_lease, args.launch_windows_desktop_window, args.windows_desktop_window_hold)):
+            return _windows_desktop_command(code, args)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
         if args.read_desktop_launch_config:
             result["desktop_launch_yaml"] = _desktop_launch_config(code, result)

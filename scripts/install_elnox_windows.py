@@ -26,6 +26,7 @@ from product_ownership import Platform, _absolute, observe_directory
 
 _PAYLOADS = {"elnox_bootstrap.py": "bootstrap_sha256", "product_ownership.py": "resolver_sha256",
              "SOUL.md": "soul_sha256", "LICENSE": "license_sha256"}
+_DESKTOP_LAUNCHER = {"elnox_windows_desktop.py": "windows_desktop_launcher_sha256"}
 _STAGE_PREFIX = ".elnox-windows-stage-"
 _DIRECTORIES = ("code", "elnox", "runtime", "desktop-state")
 
@@ -91,7 +92,7 @@ def _stage(windows, source, staging, prefix, peers, staged_id):
     _write(runtime / WINDOWS_DESKTOP_LOCK, b"", windows, 0)
 
     digests = {}
-    for name, key in _PAYLOADS.items():
+    for name, key in (_PAYLOADS | _DESKTOP_LAUNCHER).items():
         with (source / name).open("rb") as stream:
             payload = stream.read(MAX_RESOLVER_BYTES + 1)
         _write(code / name, payload, windows)
@@ -143,7 +144,8 @@ def _verify(windows, prefix, source, peers):
     if not isinstance(recorded_roots, list) or any(not isinstance(item, str) for item in recorded_roots):
         raise BootstrapRefusal("installation receipt requires a foreign root inventory")
     _check_prefix(windows, prefix, source, [*peers, *recorded_roots])
-    for name, digest_key in _PAYLOADS.items():
+    launchers = {path: key for path, key in _DESKTOP_LAUNCHER.items() if key in record}
+    for name, digest_key in (_PAYLOADS | launchers).items():
         if hashlib.sha256(windows.read_record(code / name, MAX_RESOLVER_BYTES)).hexdigest() != record.get(digest_key):
             raise BootstrapRefusal(f"installed file does not match its receipt: {name}")
     _admit(code, "desktop", None)

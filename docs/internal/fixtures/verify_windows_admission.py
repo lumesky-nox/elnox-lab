@@ -3,10 +3,14 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import ctypes as c
+from ctypes import wintypes as w
+import hashlib
 import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -214,15 +218,105 @@ def verify_source_install(root):
     _refused(prefix, "desktop_user_data:", "desktop")
 
 
+def _windows_window(root, electron, bundle):
+    peer = root / "window-hermes-peer"
+    peer.mkdir()
+    sentinel = peer / "keep.txt"
+    sentinel.write_bytes(b"independent Hermes state")
+    prefix = root / "window-install"
+    _require_setup(_setup(root, prefix, "--foreign-root", peer), "windows-installation-published")
+    context = _admitted(prefix, "desktop")
+    runtime = prefix / "code/desktop-runtime"
+    app = prefix / "code/desktop-window"
+    shutil.copytree(electron, runtime)
+    shutil.copytree(bundle, app)
+    assets = (runtime / "electron.exe", app / "electron-main.cjs", app / "probe-preload.cjs")
+
+    def checksum(entry):
+        with entry.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    args = ("desktop", "--launch-windows-desktop-window", *(checksum(entry) for entry in assets))
+    invalid = (*args[:-1], "0" * 64)
+    _refused(prefix, "differs from its pin", *invalid)
+
+    def validate(raw):
+        payload = json.loads(raw)
+        uid = context["identity"]["installation_id"]
+        state = Path(context["desktop_user_data"])
+        if (payload["profile"] != "fenko" or payload["installation_id"] != uid or payload["sandboxed"] is not True
+                or Path(payload["user_data"]) != state
+                or Path(payload["partition_storage"]) != state / "Partitions" / f"elnox-{uid}"):
+            raise RuntimeError(f"unexpected Windows native desktop evidence: {payload}")
+        return payload["pid"]
+
+    def run():
+        result = subprocess.run(_launcher(prefix, args), cwd=prefix, env=_environment(), capture_output=True,
+                                text=True, check=False, timeout=65)
+        if result.returncode:
+            raise RuntimeError(f"native Windows Electron probe failed ({result.returncode}): {result.stderr.strip()}")
+        validate(result.stdout)
+
+    run()
+    _kill_window_supervisor(prefix, args, validate)
+    run()
+    if list(peer.iterdir()) != [sentinel] or sentinel.read_bytes() != b"independent Hermes state":
+        raise RuntimeError("Windows desktop changed the Hermes peer")
+    print("Windows sandboxed Electron, owned partition, contention, launcher death and restart passed")
+
+
+def _kill_window_supervisor(prefix, args, validate):
+    command = _launcher(prefix, (*args, "--windows-desktop-window-hold"))
+    with (subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as supervisor,
+          ThreadPoolExecutor(max_workers=1) as reader):
+        output = reader.submit(supervisor.stdout.readline)
+        try:
+            line = output.result(timeout=50)
+            if not line:
+                raise RuntimeError(f"native Electron never became ready: {supervisor.stderr.read()}")
+            pid = validate(line)
+            kernel = c.WinDLL("kernel32", use_last_error=True)
+            kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+            kernel.OpenProcess.restype = w.HANDLE
+            kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+            kernel.WaitForSingleObject.restype = w.DWORD
+            kernel.CloseHandle.argtypes = [w.HANDLE]
+            kernel.CloseHandle.restype = w.BOOL
+            child = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+            if not child:
+                raise c.WinError(c.get_last_error())
+            try:
+                _refused(prefix, "already leased", *args)
+                if kernel.WaitForSingleObject(child, 0) != 258:  # WAIT_TIMEOUT
+                    raise RuntimeError("Electron left before the launcher termination check")
+                supervisor.kill()
+                supervisor.wait(timeout=15)
+                if kernel.WaitForSingleObject(child, 15000) != 0:
+                    raise RuntimeError("Windows did not stop Electron after its supervisor died")
+            finally:
+                kernel.CloseHandle(child)
+        finally:
+            if supervisor.poll() is None:
+                supervisor.kill()
+                supervisor.wait(timeout=15)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--electron-dir", type=Path)
+    parser.add_argument("--bundle", type=Path)
+    args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("a native unelevated Windows test account is required")
+    if bool(args.electron_dir) != bool(args.bundle):
+        parser.error("the native window fixture requires both prepared asset directories")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
         verify_source_install(root)
+        if args.electron_dir:
+            _windows_window(root, args.electron_dir, args.bundle)
     print("Windows receipt admission and source installation checks passed")
 
 

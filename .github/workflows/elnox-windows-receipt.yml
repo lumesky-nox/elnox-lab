@@ -5,9 +5,11 @@ on:
     branches: [elnox-development]
     paths:
       - .github/workflows/elnox-windows-receipt.yml
+      - apps/desktop/electron/elnox-windows-window*.ts
       - docs/internal/fixtures/verify_windows_admission.py
       - elnox_bootstrap.py
       - elnox_provision.py
+      - elnox_windows_desktop.py
       - elnox_agents.py
       - product_ownership.py
       - scripts/install_elnox.py
@@ -27,7 +29,26 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.13'
-      - name: Verify receipt admission and source installation as a standard user
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26.12.1'
+      - name: Prepare pinned Electron and the scoped window bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'electron-v44.10.2-win32-x64.zip'
+          $archive = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest "https://github.com/electron/electron/releases/download/v44.10.2/$asset" -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ine '7af18e85a1537b832924ae3b0e5146602f2f4f4b0c77c74e4ae0dc251ca338f9') {
+            throw 'Electron archive does not match the Windows x64 release digest.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'elnox-electron')
+          $bundle = Join-Path $env:RUNNER_TEMP 'elnox-window'
+          npm exec --yes --package=esbuild@0.28.2 -- esbuild apps/desktop/electron/elnox-windows-window.ts --bundle --platform=node --external:electron --format=cjs "--outfile=$bundle/electron-main.cjs"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows main probe.' }
+          npm exec --yes --package=esbuild@0.28.2 -- esbuild apps/desktop/electron/elnox-windows-window-preload.ts --bundle --platform=node --external:electron --format=cjs "--outfile=$bundle/probe-preload.cjs"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows sandbox probe preload.' }
+      - name: Verify receipt admission, source install and Electron as a standard user
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -45,16 +66,17 @@ jobs:
             New-Item -ItemType Directory -Path $fixtures -Force | Out-Null
             icacls.exe $lane /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($user.SID):(OI)(CI)M"
             if ($LASTEXITCODE -ne 0) { throw 'Could not scope the disposable NTFS test directory.' }
-            Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,SOUL.md,LICENSE -Destination $source
+            Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,SOUL.md,LICENSE -Destination $source
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
             Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py -Destination $fixtures
+            Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-            $check = "import os, runpy; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
             $process = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
               -ArgumentList @('-I', '-B', '-c', "`"$check`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-            if (!$process.WaitForExit(180000)) {
+            if (!$process.WaitForExit(360000)) {
               $process.Kill($true)
               throw 'The Windows receipt fixture exceeded its job timeout.'
             }
