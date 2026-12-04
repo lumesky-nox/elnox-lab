@@ -553,9 +553,6 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         goto finish;
     }
     wprintf(L"AppContainer SID and job verified before resume.\n");
-    if (broker)
-        wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
-                child.dwProcessId, sid_text, port, image);
     fflush(stdout);
     phase = L"resume confined worker";
     if (ResumeThread(child.hThread) != 1)
@@ -567,6 +564,9 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         reply_write = NULL;
         if (error)
             goto finish;
+        wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
+                child.dwProcessId, sid_text, port, image);
+        fflush(stdout);
     }
     phase = L"wait for confined worker";
     DWORD wait = WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);

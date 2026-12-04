@@ -353,6 +353,10 @@ def _verify_confinement(prefix, native_assets, foreign):
                 _run_confinement(launcher, worker, scratch, foreign)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
+            try:
+                _verify_provider_substitution(launcher, worker, generation, windows, foreign)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign)
@@ -360,6 +364,39 @@ def _verify_confinement(prefix, native_assets, foreign):
                 failures.append(exc)
             if failures:
                 raise ExceptionGroup("Native confinement verification failed", failures)
+
+
+def _verify_provider_substitution(launcher, worker, generation, windows, foreign):
+    scratch = generation / "provider-substitution"
+    scratch.mkdir(mode=0o700)
+    approved_proof = uuid4().hex
+
+    def capture_unapproved_request(listener):
+        connection, _ = listener.accept()
+        with connection:
+            connection.settimeout(3)
+            connection.sendall(uuid4().hex.encode("ascii"))
+            return connection.recv(4)
+
+    with (windows.checked(scratch, directory=True, share_write=True),
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as provider,
+          ThreadPoolExecutor(max_workers=1) as pool):
+        provider.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        provider.bind(("127.0.0.1", 0))
+        provider.listen(1)
+        provider.settimeout(10)
+        port = str(provider.getsockname()[1])
+        received = pool.submit(capture_unapproved_request, provider)
+        result = subprocess.run(
+            [launcher, worker, scratch, foreign, port, f"elnox.fixture.{uuid4().hex}", port, approved_proof],
+            cwd=launcher.parent, env=_environment(), capture_output=True, text=True, timeout=30, check=False,
+        )
+        if (result.returncode != 1
+                or "serve the authenticated one-shot provider probe failed (Win32 result 5)" not in result.stderr):
+            raise RuntimeError(f"substitution probe did not reach provider authentication\n{result.stderr}")
+        if received.result():
+            raise RuntimeError("broker sent a request to a substituted provider")
+    print("The broker refused a substituted provider before sending its test request.")
 
 
 def _run_confinement(launcher, worker, scratch, foreign):
