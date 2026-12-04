@@ -148,10 +148,16 @@ def _enroll(code: int, record: dict, root: Path, identity: tuple[int, int]) -> N
     # that gap only with the matching staging record in the published root.
     directories = dict(record["directories"])
     directories[str(root)] = list(identity)
-    receipt = {**record, "directories": directories}
+    update_receipt(code, {**record, "directories": directories})
+
+
+def update_receipt(code: int, receipt: dict) -> None:
+    content = _json(receipt)
+    if len(content) > MAX_RECEIPT_BYTES:
+        raise BootstrapRefusal("the installation receipt is too large")
     temp = f".elnox-install-{uuid4().hex}.tmp"
     try:
-        _write_new(code, temp, _json(receipt))
+        _write_new(code, temp, content)
         os.replace(temp, RECEIPT, src_dir_fd=code, dst_dir_fd=code)
     finally:
         if _entry_stat(code, temp) is not None:

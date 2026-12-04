@@ -171,8 +171,10 @@ def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_
         shutil.copyfile(source / name, code / name)
     worker = code / "elnox_session.py"
     shutil.copyfile(source / worker.name, worker)
+    worker.chmod(0o600)
     gateway = code / "elnox_gateway.py"
     shutil.copyfile(source / gateway.name, gateway)
+    gateway.chmod(0o600)
     agents = code / "elnox_agents.py"
     if not retained:
         shutil.copyfile(source / agents.name, agents)
@@ -187,6 +189,16 @@ def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_
     executable.chmod(0o700)
     entry = tui / "entry.mjs"
     shutil.copyfile(source / "ui-tui/dist/entry.js", entry)
+
+    if retained and installer is None:
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", source / "scripts/install_elnox.py",
+                                 "--prefix", bundle, "--foreign-root", peer,
+                                 "--enroll-mock-provider", str(provider_port), model],
+                                cwd=source, env={"HOME": str(peer), "HERMES_HOME": str(peer)},
+                                capture_output=True, text=True, timeout=30, check=False)
+        if result.returncode or not result.stdout.strip().endswith("(mock-provider-enrolled)"):
+            raise RuntimeError(f"mock provider enrollment failed: {result.stderr}")
+        return bundle
 
     scratch = bundle / "runtime"
     if not retained:

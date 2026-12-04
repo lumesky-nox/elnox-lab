@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import stat
@@ -31,8 +32,9 @@ from elnox_bootstrap import (
     _read_record,
     _refuse_pending_recovery,
     _text,
+    _verify_elf_probe_file,
 )
-from elnox_provision import _check_layout, _enroll, _json, _publish, _write_new, provision_default_agents
+from elnox_provision import _check_layout, _enroll, _json, _publish, _write_new, provision_default_agents, update_receipt
 from product_ownership import observe_directory
 
 
@@ -354,10 +356,56 @@ def _enroll_desktop_state(prefix, package, uid, foreign):
     return "desktop-state-enrolled"
 
 
-def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, enroll_desktop_state=False) -> str:
+def _enroll_mock_provider(prefix, package, uid, foreign, provider):
+    import fcntl
+
+    port, model = provider
+    if (not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}", model)):
+        raise BootstrapRefusal("mock provider enrollment requires a loopback port and a valid model name")
+    fcntl.flock(package, fcntl.LOCK_EX)
+    record, inventory = _read_installation(prefix, package, uid)
+    _validate_published_install(prefix, package, uid, foreign, record, inventory)
+    if record.get("agent_roster_version") != 2 or prefix / ".elnox" not in inventory:
+        raise BootstrapRefusal("mock provider enrollment requires a provisioned v2 elnox installation")
+
+    session = {"provider_port": int(port), "model": model, "retained": True}
+    with ExitStack() as stack:
+        code = stack.enter_context(_directory("code", uid, inventory[prefix / "code"], parent=package))
+        source = stack.enter_context(_directory(SOURCE, uid))
+        runtime = stack.enter_context(_directory("session-runtime", uid, parent=code))
+        stack.enter_context(_directory("dependencies", uid, parent=runtime))
+        tui = stack.enter_context(_directory("tui", uid, parent=runtime))
+        for name, key in (("elnox_bootstrap.py", "bootstrap_sha256"), ("elnox_gateway.py", "gateway_sha256"),
+                          ("elnox_session.py", "worker_sha256")):
+            payload = _read_record(code, name, uid, MAX_RESOLVER_BYTES, private=True)
+            if payload != _read_record(source, name, uid, MAX_RESOLVER_BYTES):
+                raise BootstrapRefusal(f"staged {name} differs from the trusted checkout")
+            if key != "bootstrap_sha256":
+                session[key] = hashlib.sha256(payload).hexdigest()
+        session["tui_sha256"] = hashlib.sha256(_read_record(tui, "entry.mjs", uid, 16 * 1024 * 1024)).hexdigest()
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open("node", flags, dir_fd=runtime), "rb") as node:
+            digest = hashlib.file_digest(node, "sha256").hexdigest()
+            node.seek(0)
+            _verify_elf_probe_file(node, "Node runtime", uid, digest, executable=True)
+        session["node_sha256"] = digest
+        existing = record.get("disposable_session")
+        if existing == session:
+            return "mock-provider-already-enrolled"
+        if existing is not None:
+            raise BootstrapRefusal("installation already has a different mock runtime enrollment")
+        _admit_first_launch(_text(record, "launcher_interpreter"), prefix / "code")
+        _check_path(prefix, package)
+        update_receipt(code, {**record, "disposable_session": session})
+    return "mock-provider-enrolled"
+
+
+def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, enroll_desktop_state=False,
+            enroll_mock_provider=None) -> str:
     if sys.platform == "win32":
-        if migrate_roster or enroll_desktop_state:
-            raise BootstrapRefusal("Windows source setup enrolls the protected roster and desktop state together")
+        if migrate_roster or enroll_desktop_state or enroll_mock_provider:
+            raise BootstrapRefusal("Windows source setup supports only initial enrollment and verification")
         from scripts.install_elnox_windows import install_windows
 
         return install_windows(prefix, foreign_roots, SOURCE)
@@ -378,13 +426,15 @@ def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, en
         fcntl.flock(parent, fcntl.LOCK_EX)
         _check_path(prefix.parent, parent)
         _check_peer_boundaries(prefix, foreign)
-        if not (migrate_roster or enroll_desktop_state):
+        if not (migrate_roster or enroll_desktop_state or enroll_mock_provider):
             _initialize(parent, prefix, uid, foreign)
         with _directory(prefix.name, uid, parent=parent) as package:
             if migrate_roster:
                 return _migrate_roster(prefix, package, uid, foreign)
             if enroll_desktop_state:
                 return _enroll_desktop_state(prefix, package, uid, foreign)
+            if enroll_mock_provider:
+                return _enroll_mock_provider(prefix, package, uid, foreign, enroll_mock_provider)
             return _finish_install(prefix, package, uid, foreign)
 
 
@@ -395,13 +445,15 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--migrate-roster", action="store_true", help="Migrate an idle, enrolled Linux source prefix")
     mode.add_argument("--enroll-desktop-state", action="store_true", help="Enroll private state in an existing source prefix")
+    mode.add_argument("--enroll-mock-provider", nargs=2, metavar=("PORT", "MODEL"),
+                      help="Enroll an explicitly staged Linux test runtime and local mock provider")
     args = parser.parse_args()
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("run scripts/install-elnox or use a trusted Python with -I -S -B")
     os.umask(0o077)
     try:
         result = install(args.prefix, args.foreign_root, migrate_roster=args.migrate_roster,
-                         enroll_desktop_state=args.enroll_desktop_state)
+                         enroll_desktop_state=args.enroll_desktop_state, enroll_mock_provider=args.enroll_mock_provider)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"elnox install refused: {exc}", file=sys.stderr)
         return 1

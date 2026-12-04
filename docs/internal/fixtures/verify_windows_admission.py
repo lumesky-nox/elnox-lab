@@ -150,7 +150,9 @@ def verify_source_install(root):
     (profiles / "old-home").rename(home)
 
     state.rename(prefix / "previous-desktop-state")
-    _refused(prefix, "desktop_user_data does not match an enrolled directory", "desktop", "--profile", "default")
+    _refused(prefix, "desktop_user_data:", "desktop", "--profile", "default")
+    state.mkdir(mode=0o700)
+    _refused(prefix, "desktop_user_data:", "desktop")
 
 
 def main():

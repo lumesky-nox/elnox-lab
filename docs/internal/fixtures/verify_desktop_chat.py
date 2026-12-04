@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
@@ -53,6 +54,16 @@ def verify(args, root):
     with FakeLLMServer(script=answer, aux=answer, api_key="elnox-disposable") as provider:
         prefix = provision(root, node=args.node, dependencies=args.dependencies, provider_port=provider.port,
                            model="fixture-model", retained=True)
+        enrollment = [sys.executable, "-I", "-S", "-B", SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
+                      "--foreign-root", peer, "--enroll-mock-provider", str(provider.port)]
+        receipt = prefix / "code/.elnox-install.json"
+        before = receipt.read_bytes()
+        assert run("verify repeat mock enrollment", [*enrollment, "fixture-model"], root, env).strip().endswith(
+            "(mock-provider-already-enrolled)")
+        changed = subprocess.run([*enrollment, "different-model"], cwd=root, env=env, capture_output=True,
+                                 text=True, timeout=20, check=False)
+        assert changed.returncode == 1 and "different mock runtime enrollment" in changed.stderr
+        assert receipt.read_bytes() == before
         installer = [sys.executable, "-I", "-S", "-B", SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
                      "--enroll-desktop-state", "--foreign-root", peer]
         run("enroll desktop state", installer, root, env)

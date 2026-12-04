@@ -35,5 +35,6 @@ try {
   process.execve(electron, [electron, ...flags, path.join(import.meta.dirname, 'electron-main.mjs'), mode], env)
 } catch (error) {
   process.stderr.write(`elnox launcher refused: ${error instanceof Error ? error.message : String(error)}\n`)
+
   process.exitCode = 1
 }
