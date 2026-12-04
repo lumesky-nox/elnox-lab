@@ -1,6 +1,6 @@
 name: vector
-version: "0.1.0"
-description: VECTOR turns goals into plans with dependencies and acceptance criteria.
+version: "0.2.0"
+description: VECTOR investigates complex research questions and reconciles evidence across sources.
 distribution_owned:
   - SOUL.md
   - config.yaml

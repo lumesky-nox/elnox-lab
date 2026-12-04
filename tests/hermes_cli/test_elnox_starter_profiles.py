@@ -24,8 +24,14 @@ def default_home(tmp_path, monkeypatch):
     return home
 
 
-@pytest.mark.parametrize("name", ["scout", "vector", "forge", "axiom", "echo"])
-def test_starter_installs_only_its_own_content(default_home, monkeypatch, name):
+@pytest.mark.parametrize(("name", "role"), [
+    ("scout", "a quick research assistant"),
+    ("vector", "a deep research assistant"),
+    ("forge", "a coding assistant"),
+    ("axiom", "a complex reasoning assistant"),
+    ("echo", "an auditing and reviewing assistant"),
+])
+def test_starter_installs_only_its_own_content(default_home, monkeypatch, name, role):
     default_soul = default_home / "SOUL.md"
     default_soul.write_text("You are my customized home assistant.\n", encoding="utf-8")
     default_sessions = default_home / "sessions"
@@ -40,7 +46,7 @@ def test_starter_installs_only_its_own_content(default_home, monkeypatch, name):
     assert {p.relative_to(profile).as_posix() for p in profile.rglob("*") if p.is_file()} == {
         "SOUL.md", "config.yaml", "distribution.yaml",
     }
-    assert (profile / "SOUL.md").read_text(encoding="utf-8").startswith(f"You are {name.upper()},")
+    assert (profile / "SOUL.md").read_text(encoding="utf-8").startswith(f"You are {name.upper()}, {role} in elnox.")
     assert default_soul.read_text(encoding="utf-8") == "You are my customized home assistant.\n"
     assert session.read_text(encoding="utf-8") == '{"title": "Default profile session"}\n'
 

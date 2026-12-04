@@ -1,5 +1,5 @@
 name: forge
-version: "0.1.0"
+version: "0.2.0"
 description: FORGE drafts implementation changes and checks from supplied code and requirements.
 distribution_owned:
   - SOUL.md

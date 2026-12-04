@@ -4,11 +4,11 @@ Install any of these optional profiles when you want a specialized assistant alo
 
 | Profile | CLI name | Role and boundaries |
 | --- | --- | --- |
-| SCOUT | `scout` | Synthesizes supplied sources, compares claims and identifies gaps in the evidence. |
-| VECTOR | `vector` | Turns a goal into a plan with dependencies, tradeoffs and acceptance criteria. |
-| FORGE | `forge` | Drafts implementation changes and checks from supplied requirements and code. |
-| AXIOM | `axiom` | Reviews work against stated criteria and documents evidence, assumptions and unresolved findings. |
-| ECHO | `echo` | Edits and adapts communications for a specific audience while preserving facts and intent. |
+| SCOUT | `scout` | Answers quick research questions with sources and evidence gaps. |
+| VECTOR | `vector` | Investigates deep research questions and reconciles divergent evidence. |
+| FORGE | `forge` | Drafts code changes and focused checks from supplied requirements. |
+| AXIOM | `axiom` | Reasons through complex problems, assumptions and counterexamples. |
+| ECHO | `echo` | Audits and reviews work against requirements, with evidence and impact for each finding. |
 
 Each distribution contains a persona, a profile configuration and a manifest. They ship with empty toolset selections for CLI, TUI and ACP, so give the assistant the material it needs directly in the conversation.
 

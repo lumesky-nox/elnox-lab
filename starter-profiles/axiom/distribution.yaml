@@ -1,6 +1,6 @@
 name: axiom
-version: "0.1.0"
-description: AXIOM reviews supplied work against stated criteria and documents findings.
+version: "0.2.0"
+description: AXIOM reasons through complex problems and tests assumptions and counterexamples.
 distribution_owned:
   - SOUL.md
   - config.yaml

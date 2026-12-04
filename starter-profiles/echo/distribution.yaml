@@ -1,6 +1,6 @@
 name: echo
-version: "0.1.0"
-description: ECHO edits communications for their intended audience and purpose.
+version: "0.2.0"
+description: ECHO audits and reviews work, with findings tied to evidence and impact.
 distribution_owned:
   - SOUL.md
   - config.yaml
