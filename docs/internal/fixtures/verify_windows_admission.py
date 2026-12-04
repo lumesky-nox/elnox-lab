@@ -896,8 +896,12 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
                 raise RuntimeError("canonical readiness server did not drain")
             _require_listener_withdrawal(port)
             report = _listener_worker_report(scratch)
-            if epoch is not None and "real GatewayRunner profile construction completed" not in report:
-                raise RuntimeError("worker did not report the real runner construction")
+            if epoch is not None:
+                construction = next((line for line in report.splitlines()
+                                     if line.startswith("real GatewayRunner profile construction completed in ")), None)
+                if construction is None:
+                    raise RuntimeError("worker did not report the real runner construction")
+                print(construction)
             if "probe revoked grants and withdrew the listener" not in report:
                 raise RuntimeError("worker did not report canonical readiness withdrawal")
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
@@ -910,10 +914,14 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
     return result
 
 
+def _epoch_command(prefix, source, nonce):
+    script = Path(__file__).resolve().with_name("windows_canonical_store.py")
+    return [sys.executable, "-I", "-S", "-B", script, prefix, source, "authority", nonce]
+
+
 @contextmanager
 def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery):
-    script = Path(__file__).resolve().with_name("windows_canonical_store.py")
-    command = [sys.executable, "-I", "-S", "-B", script, prefix, source, "authority", nonce]
+    command = _epoch_command(prefix, source, nonce)
     if recovery is not None:
         command.extend(("--recovery", recovery))
     started = time.monotonic()
@@ -953,6 +961,14 @@ def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery):
             raise RuntimeError(f"trusted storage did not close its lease cleanly: {owner.stderr.read()!r}")
 
 
+def _reject_contending_epoch(prefix, source):
+    result = subprocess.run(_epoch_command(prefix, source, uuid4().hex), cwd=prefix, env=_environment(),
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=False)
+    if result.returncode != 1 or result.stdout or b"Windows retained session store is already leased" not in result.stderr:
+        raise RuntimeError(f"a competing Windows owner did not refuse on the enrolled store lease: {result.stderr!r}")
+    print("An overlapping trusted storage attempt was refused before publishing an epoch.")
+
+
 def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows, foreign, installation):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
@@ -975,6 +991,8 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
                     _reject_stale_epoch(cmd, generation, windows, startup, previous)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
                                              startupinfo=startup, stop_storage=interrupt if recovery == "seed" else None)
+            if recovery is None:
+                _reject_contending_epoch(prefix, source)
             previous = epoch
     print("Confined profile readiness advanced after storage-owner death and refused a previous-generation epoch offer.")
 

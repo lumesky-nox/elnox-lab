@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 from secrets import token_urlsafe
+import sys
 from time import perf_counter
 from types import SimpleNamespace
 from uuid import uuid4
@@ -109,11 +110,15 @@ class ReadinessProbe:
 
 
 def _construct_admitted_runner(home):
+    search = tuple(sys.path)
     from gateway.run import GatewayRunner
     from gateway.config import GatewayConfig
 
-    return GatewayRunner(GatewayConfig(sessions_dir=home / "sessions", multiplex_profiles=False,
-                                       write_sessions_json=False, stt_enabled=False))
+    runner = GatewayRunner(GatewayConfig(sessions_dir=home / "sessions", multiplex_profiles=False,
+                                         write_sessions_json=False, stt_enabled=False))
+    if tuple(sys.path) != search or "site" in sys.modules or "hermes_bootstrap" in sys.modules:
+        raise RuntimeError("GatewayRunner changed the admitted interpreter startup path")
+    return runner
 
 
 async def _serve(listener, acknowledge, generation, installation, record, epoch):
