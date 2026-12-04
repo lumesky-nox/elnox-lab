@@ -414,7 +414,8 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
                 failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
-                epoch_fixture = (partial(_verify_durable_epoch, prefix, storage_source) if storage_source else None)
+                epoch_fixture = (partial(_verify_durable_epoch, prefix, storage_source.resolve(strict=True))
+                                 if storage_source else None)
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign,
                                                 canonical, _python_provider, _verify_python_listener, epoch_fixture)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
@@ -735,7 +736,7 @@ def _check_asgi_requests(port, grants, nonce, installation, stale, epoch=None):
 def _read_asgi_profile(port, ticket, nonce, installation, epoch=None):
     status, headers, raw = _probe_http(port, ticket)
     body = json.loads(raw)
-    scope = "confined-readiness-probe" if epoch is None else "confined-epoch-profile-probe"
+    scope = "confined-readiness-probe" if epoch is None else "confined-runner-profile-probe"
     if (status != 200 or body.get("active") != "fenko" or body.get("current") != "fenko"
             or headers.get("x-elnox-generation") != nonce or headers.get("x-elnox-installation") != installation
             or headers.get("x-elnox-scope") != scope):
@@ -883,7 +884,10 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
             if process.wait(timeout=6):
                 raise RuntimeError("canonical readiness server did not drain")
             _require_listener_withdrawal(port)
-            if "probe revoked grants and withdrew the listener" not in _listener_worker_report(scratch):
+            report = _listener_worker_report(scratch)
+            if epoch is not None and "real GatewayRunner profile construction completed" not in report:
+                raise RuntimeError("worker did not report the real runner construction")
+            if "probe revoked grants and withdrew the listener" not in report:
                 raise RuntimeError("worker did not report canonical readiness withdrawal")
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
             if process.poll() is None:

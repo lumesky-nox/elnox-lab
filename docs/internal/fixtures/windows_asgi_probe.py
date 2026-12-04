@@ -4,6 +4,8 @@ import asyncio
 import os
 from pathlib import Path
 import re
+from secrets import token_urlsafe
+from time import perf_counter
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -40,10 +42,12 @@ class ReadinessProbe:
         self.store = TicketStore(self.instance, frozenset({str(home)}))
         descriptor = {"state": "starting", "instance_id": self.instance,
                       "served_profiles": [{"profile_id": str(home), "home": str(home)}]}
+        self.runner = SimpleNamespace(_draining=False) if epoch is None else _construct_admitted_runner(home)
         if epoch is not None:
             descriptor["authority_epoch"] = epoch.epoch
-        self.runner = SimpleNamespace(session_authorities=authorities, session_ticket_store=self.store,
-                                      session_runtime_descriptor=descriptor, _draining=False)
+        self.runner.session_authorities = authorities
+        self.runner.session_ticket_store = self.store
+        self.runner.session_runtime_descriptor = descriptor
         self.home = home
         self.host = f"127.0.0.1:{port}"
         routes = _desktop_routes(self.runner, self.host, home, "fenko", installation)
@@ -53,9 +57,14 @@ class ReadinessProbe:
         self.canonical = GatewayRuntimeAPI(app, self.runner, SimpleNamespace(state=app.state))
 
     def mark_ready(self) -> tuple[str, ...]:
+        # The native ticket gate requires ready here. This descriptor belongs only to the
+        # single profile GET projection. The confined runtime has no ordinary start path.
         self.runner.session_runtime_descriptor["state"] = "ready"
-        return tuple(self.store.mint(profile_id=str(self.home), subject=f"fixture:{self.generation}", purpose=purpose)
-                     for purpose in ("native-http", "native-http", "interactive", "native-http"))
+        def mint(purpose):
+            return self.store.mint(profile_id=str(self.home), subject=f"fixture:{self.generation}", purpose=purpose)
+
+        unexpected = mint("interactive") if self.epoch is None else token_urlsafe(32)
+        return mint("native-http"), mint("native-http"), unexpected, mint("native-http")
 
     def drain(self) -> None:
         self.runner.session_runtime_descriptor["state"] = "draining"
@@ -86,7 +95,7 @@ class ReadinessProbe:
                 message["headers"].extend((
                     (b"x-elnox-installation", self.installation.encode("ascii")),
                     (b"x-elnox-generation", self.generation.encode("ascii")),
-                    (b"x-elnox-scope", b"confined-readiness-probe" if self.epoch is None else b"confined-epoch-profile-probe"),
+                    (b"x-elnox-scope", b"confined-readiness-probe" if self.epoch is None else b"confined-runner-profile-probe"),
                 ))
                 if self.epoch is not None:
                     message["headers"].append((b"x-elnox-authority-epoch", str(self.epoch.epoch).encode("ascii")))
@@ -99,8 +108,19 @@ class ReadinessProbe:
         await self.canonical(scope, receive, report)
 
 
+def _construct_admitted_runner(home):
+    from gateway.run import GatewayRunner
+    from gateway.config import GatewayConfig
+
+    return GatewayRunner(GatewayConfig(sessions_dir=home / "sessions", multiplex_profiles=False,
+                                       write_sessions_json=False, stt_enabled=False))
+
+
 async def _serve(listener, acknowledge, generation, installation, record, epoch):
+    started = perf_counter()
     probe = ReadinessProbe(listener.getsockname()[1], generation, installation, epoch)
+    if epoch is not None:
+        record(f"real GatewayRunner profile construction completed in {round((perf_counter() - started) * 1000)} ms")
     config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,
                             proxy_headers=False, access_log=False, h11_max_incomplete_event_size=_HEADER_LIMIT,
                             timeout_graceful_shutdown=2)

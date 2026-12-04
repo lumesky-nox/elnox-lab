@@ -17,6 +17,7 @@ on:
       - docs/internal/fixtures/windows_canonical_store.py
       - docs/internal/fixtures/windows_network_evidence.py
       - docs/internal/fixtures/windows_runtime_probe.py
+      - docs/internal/fixtures/windows_gateway_runtime_sources.txt
       - docs/internal/fixtures/windows_listener_probe.py
       - docs/internal/fixtures/windows_iocp_probe.py
       - docs/internal/fixtures/windows_asgi_probe.py
@@ -29,7 +30,12 @@ on:
       - elnox_windows_store.py
       - elnox_gateway.py
       - gateway/run_api.py
+      - gateway/run.py
       - gateway/run_runtime.py
+      - gateway/run_runtime_init.py
+      - gateway/run_startup.py
+      - agent/safe_worker_policy.py
+      - agent/process_bootstrap.py
       - gateway/runtime_bootstrap.py
       - gateway/windows_proactor_accept.py
       - hermes_cli/dashboard_auth/native_http.py
@@ -137,7 +143,7 @@ jobs:
             Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,elnox_windows_gateway.py,elnox_windows_store.py,elnox_windows_epoch.py,SOUL.md,LICENSE,uv.lock -Destination $source
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
-            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_canonical_store.py,docs/internal/fixtures/windows_listener_probe.py,docs/internal/fixtures/windows_iocp_probe.py,docs/internal/fixtures/windows_asgi_probe.py -Destination $fixtures
+            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_gateway_runtime_sources.txt,docs/internal/fixtures/windows_canonical_store.py,docs/internal/fixtures/windows_listener_probe.py,docs/internal/fixtures/windows_iocp_probe.py,docs/internal/fixtures/windows_asgi_probe.py -Destination $fixtures
             $storage = Join-Path $lane 'storage-source'
             Expand-Archive -LiteralPath $storageArchive -DestinationPath $storage
             Expand-Archive -LiteralPath $yamlArchive -DestinationPath (Join-Path $storage 'dependencies')

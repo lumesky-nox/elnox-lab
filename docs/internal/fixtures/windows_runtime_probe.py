@@ -14,6 +14,7 @@ from urllib.request import urlopen
 from zipfile import ZIP_STORED, ZipFile
 
 
+_RUNNER_INVENTORY = Path(__file__).with_name("windows_gateway_runtime_sources.txt")
 _CANONICAL_SOURCES = frozenset({
     "elnox_gateway.py", "elnox_windows_epoch.py", "elnox_windows_provider.py", "gateway/__init__.py", "gateway/run_api.py",
     "gateway/run_runtime.py",
@@ -33,9 +34,12 @@ _CANONICAL_SOURCES = frozenset({
     "persistence/housekeeping/__init__.py", "persistence/housekeeping/profile_identity.py",
     "pm/__init__.py", "pm/environments.py", "pm/paths.py",
     "utils/__init__.py", "utils/env.py", "utils/files.py", "utils/urls.py",
-})
+}) | frozenset(_RUNNER_INVENTORY.read_text(encoding="ascii").splitlines())
 _CANONICAL_ARCHIVE = "canonical-source.zip"
-_HTTP_PACKAGES = frozenset({"anyio", "click", "colorama", "h11", "idna", "ruamel-yaml", "starlette", "typing-extensions", "uvicorn"})
+_RUNTIME_PACKAGES = frozenset({
+    "anyio", "certifi", "click", "colorama", "h11", "httpcore", "httpx", "idna", "markdown-it-py", "mdurl",
+    "pygments", "python-dotenv", "rich", "ruamel-yaml", "starlette", "typing-extensions", "tzdata", "uvicorn",
+})
 
 
 _ENTRY = """
@@ -195,14 +199,14 @@ def _locked_wheels(lock):
     result = {}
     for package in packages:
         name = package["name"]
-        if name not in _HTTP_PACKAGES:
+        if name not in _RUNTIME_PACKAGES:
             continue
         wheels = [item for item in package["wheels"] if item["url"].endswith(("-py3-none-any.whl", "-py2.py3-none-any.whl"))]
         if name in result or len(wheels) != 1 or not wheels[0]["url"].startswith("https://files.pythonhosted.org/"):
-            raise RuntimeError(f"ambiguous HTTP wheel in uv.lock: {name}")
+            raise RuntimeError(f"ambiguous runtime wheel in uv.lock: {name}")
         result[name] = wheels[0]
-    if result.keys() != _HTTP_PACKAGES:
-        raise RuntimeError("uv.lock does not identify the complete HTTP diagnostic wheel set")
+    if result.keys() != _RUNTIME_PACKAGES:
+        raise RuntimeError("uv.lock does not identify the complete diagnostic wheel set")
     return result
 
 
@@ -213,7 +217,7 @@ def prepare_wheels(lock, output):
         with urlopen(wheel["url"], timeout=20) as response:
             archive = response.read(wheel["size"] + 1)
         if len(archive) != wheel["size"] or "sha256:" + sha256(archive).hexdigest() != wheel["hash"]:
-            raise RuntimeError(f"HTTP wheel differs from uv.lock: {filename}")
+            raise RuntimeError(f"runtime wheel differs from uv.lock: {filename}")
         (output / filename).write_bytes(archive)
 
 
@@ -224,7 +228,7 @@ def _stage_wheels(runtime, wheelhouse, lock):
         source = wheelhouse / filename
         target = runtime / filename
         if source.stat().st_size != wheel["size"] or "sha256:" + _sha(source) != wheel["hash"]:
-            raise RuntimeError(f"staged HTTP wheel differs from uv.lock: {filename}")
+            raise RuntimeError(f"staged runtime wheel differs from uv.lock: {filename}")
         if name == "ruamel-yaml":
             # zipimport needs an explicit directory for this namespace package.
             with ZipFile(source) as original, ZipFile(target, "x", compression=ZIP_STORED) as admitted:
@@ -235,7 +239,7 @@ def _stage_wheels(runtime, wheelhouse, lock):
         else:
             shutil.copyfile(source, target)
             if _sha(target) != wheel["hash"].removeprefix("sha256:"):
-                raise RuntimeError(f"HTTP wheel changed during staging: {filename}")
+                raise RuntimeError(f"runtime wheel changed during staging: {filename}")
         names[name] = filename
     return names
 
@@ -252,7 +256,7 @@ def _stage_runtime(runtime, resolver, canonical, installation):
         shutil.copyfile(source / "DLLs" / name, runtime / name)
     for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll",
                  "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll",
-                 "zlib.pyd", "_multiprocessing.pyd"):
+                 "zlib.pyd", "_multiprocessing.pyd", "_bz2.pyd", "_decimal.pyd", "_lzma.pyd", "_uuid.pyd", "_zoneinfo.pyd"):
         if (source / "DLLs" / name).is_file():
             shutil.copyfile(source / "DLLs" / name, runtime / name)
 

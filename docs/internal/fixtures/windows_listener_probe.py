@@ -2,9 +2,11 @@
 
 from contextlib import closing
 import os
+from pathlib import Path
 import re
 import socket
 from struct import Struct
+import sys
 from typing import BinaryIO
 
 
@@ -77,6 +79,14 @@ def acknowledge(pipe: BinaryIO, generation: str, port: int, tickets: tuple[str, 
     pipe.flush()
 
 
+def _reject_ambient_runtime_access(event, args):
+    if event in {"sqlite3.connect", "subprocess.Popen", "os.system", "socket.connect", "socket.bind", "socket.getaddrinfo"}:
+        raise AssertionError(f"profile runtime attempted forbidden {event}")
+    if event == "open" and isinstance(args[0], (str, bytes)):
+        if Path(os.fsdecode(args[0])).name in {".env", ".op.env", "config.yaml", "gateway.json"}:
+            raise AssertionError("profile runtime attempted ambient configuration")
+
+
 def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode="listener", installation="") -> None:
     epoch = None
     if mode == "epoch":
@@ -85,6 +95,10 @@ def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode=
         port, shared = _read_listener(reply, generation, os.getpid())
         epoch = EpochOffer.decode(_read_exact(reply, OFFER_SIZE), installation=installation, generation=generation)
         _require_offer_eof(reply)
+        from agent.safe_worker_policy import _bind_gateway_profile_startup
+
+        sys.addaudithook(_reject_ambient_runtime_access)
+        _bind_gateway_profile_startup(epoch.profile, {"gateway": {"multiplex_profiles": False}})
         record("trusted durable Fenko epoch offer verified")
     else:
         port, shared = read_offer(reply, generation, os.getpid())

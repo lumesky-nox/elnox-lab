@@ -183,6 +183,8 @@ def _record_parked_profiles(parked):
 
 
 async def initialize_gateway_runtime(runner):
+    if getattr(runner, "_admitted_profile", None) is not None:
+        raise RuntimeError("admitted profile construction has no durable session interface")
     from gateway.runtime_bootstrap import TicketStore
     from gateway.runtime_ownership import process_ownership
     from gateway.session_authorities import SessionAuthorities

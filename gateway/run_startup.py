@@ -1679,6 +1679,8 @@ class GatewayStartupMixin:
 
     async def start(self) -> bool:
         """Start the gateway and all configured platform adapters."""
+        if getattr(self, "_admitted_profile", None) is not None:
+            raise RuntimeError("admitted gateway construction has no session or adapter activation")
         try:
             return await self._start_impl()
         finally:
