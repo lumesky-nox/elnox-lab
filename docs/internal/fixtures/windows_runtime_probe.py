@@ -30,12 +30,33 @@ with open("runtime-report", "x", encoding="utf-8") as report:
             raise RuntimeError("interpreter startup flags differ")
         if "site" in sys.modules or os.path.exists("ambient-loaded"):
             raise RuntimeError("ambient Python startup executed")
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32.dll", winmode=0x800, use_last_error=True)
+        kernel.SetDefaultDllDirectories.argtypes = (wintypes.DWORD,)
+        kernel.SetDefaultDllDirectories.restype = wintypes.BOOL
+        # Restrict default DLL resolution to the admitted application directory and System32.
+        if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
+            raise ctypes.WinError(ctypes.get_last_error())
         import product_ownership
         import sqlite3
         import _sqlite3
 
-        if os.path.dirname(product_ownership.__file__) != root or os.path.dirname(_sqlite3.__file__) != root:
+        if any(os.path.normcase(os.path.dirname(module.__file__)) != os.path.normcase(root)
+               for module in (product_ownership, _sqlite3)):
             raise RuntimeError("application or native SQLite module loaded outside the pinned runtime")
+        kernel.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
+        kernel.GetModuleHandleW.restype = wintypes.HMODULE
+        kernel.GetModuleFileNameW.argtypes = (wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD)
+        kernel.GetModuleFileNameW.restype = wintypes.DWORD
+        sqlite_module = kernel.GetModuleHandleW("sqlite3.dll")
+        loaded = ctypes.create_unicode_buffer(32768)
+        if not sqlite_module or not 0 < kernel.GetModuleFileNameW(sqlite_module, loaded, len(loaded)) < len(loaded):
+            raise RuntimeError("cannot identity-check the loaded SQLite engine DLL")
+        if os.path.normcase(loaded.value) != os.path.normcase(os.path.join(root, "sqlite3.dll")):
+            raise RuntimeError("loaded SQLite engine DLL differs from the pinned runtime")
+        record("SQLite engine DLL loaded from the pinned interpreter directory")
         try:
             with open(sys.argv[1], "rb"):
                 raise RuntimeError("confined interpreter read the synthetic peer")
@@ -91,9 +112,9 @@ def _stage_runtime(runtime, resolver):
     for name in ("python3.dll", "vcruntime140_1.dll"):
         if (source / name).is_file():
             shutil.copyfile(source / name, runtime / name)
-    for name in ("_sqlite3.pyd", "sqlite3.dll"):
+    for name in ("_sqlite3.pyd", "sqlite3.dll", "_ctypes.pyd"):
         shutil.copyfile(source / "DLLs" / name, runtime / name)
-    for name in ("_datetime.pyd", "math.pyd", "_struct.pyd"):
+    for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll"):
         if (source / "DLLs" / name).is_file():
             shutil.copyfile(source / "DLLs" / name, runtime / name)
 
