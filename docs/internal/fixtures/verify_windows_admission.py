@@ -373,6 +373,7 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
     scratch = generation / "scratch"
     with (api["_windows_desktop_lease"](code, context) as windows,
           windows.checked(code / api["RECEIPT"], directory=False)):
+        print(f"Native worker test launching under SID {windows.principal}; Windows build {sys.getwindowsversion().build}.")
         if api["_admit"](code, "desktop", "fenko") != context:
             raise RuntimeError("receipt changed before the confinement generation was admitted")
         generation.mkdir(mode=0o700)

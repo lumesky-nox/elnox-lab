@@ -99,6 +99,8 @@ static int finish_connect(SOCKET client, int *ready, int *pending_error)
 }
 
 #ifdef ELNOX_PROBE_WORKER
+#include <iphlpapi.h>
+
 enum worker_check {
     DLL_SEARCH = 1, SCRATCH_WRITE, FOREIGN_READ, FOREIGN_WRITE,
     HANDLE_INHERITANCE, SUPERVISOR_HANDLE, CHILD_PROCESS, LOOPBACK_TCP, BROKER_EXCHANGE
@@ -125,6 +127,8 @@ static void trace_step(const char *message);
 
 static int loopback_result(unsigned short port, BOOL *endpoint_attempted)
 {
+    ULONGLONG started = GetTickCount64();
+    ULONG compartment = GetCurrentThreadCompartmentId();
     WSADATA data;
     int error = WSAStartup(MAKEWORD(2, 2), &data);
     if (error)
@@ -156,10 +160,11 @@ static int loopback_result(unsigned short port, BOOL *endpoint_attempted)
         closesocket(client);
     }
     WSACleanup();
-    char report[260];
+    char report[320];
     sprintf_s(report, LENGTH(report),
-              "TCP ipv4 pid=%lu target=127.0.0.1:%hu local_port=%hu socket=%d connect=%d select=%d so_error=%d result=%d\n",
-              GetCurrentProcessId(), port, local_port, socket_error, initiated, ready, pending_error, error);
+              "TCP ipv4 pid=%lu target=127.0.0.1:%hu local_port=%hu socket=%d connect=%d select=%d so_error=%d result=%d compartment=%lu elapsed_ms=%llu\n",
+              GetCurrentProcessId(), port, local_port, socket_error, initiated, ready, pending_error, error, compartment,
+              GetTickCount64() - started);
     trace_step(report);
     return error;
 }
@@ -391,6 +396,23 @@ static DWORD grant_path(wchar_t *path, PSID sid, DWORD rights, DWORD inheritance
     return error;
 }
 
+static BOOL same_token_user(HANDLE token)
+{
+    HANDLE parent;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &parent))
+        return FALSE;
+    union {
+        TOKEN_USER user;
+        BYTE bytes[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+    } reference, child;
+    DWORD returned;
+    BOOL same = GetTokenInformation(parent, TokenUser, &reference, sizeof(reference), &returned)
+        && GetTokenInformation(token, TokenUser, &child, sizeof(child), &returned)
+        && EqualSid(reference.user.User.Sid, child.user.User.Sid);
+    CloseHandle(parent);
+    return same;
+}
+
 static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
 {
     BOOL member;
@@ -411,7 +433,7 @@ static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
         && GetTokenInformation(token, TokenAppContainerSid, &identity, sizeof(identity), &returned)
         && identity.info.TokenAppContainer && EqualSid(identity.info.TokenAppContainer, expected_sid)
         && GetTokenInformation(token, TokenCapabilities, &capabilities, sizeof(capabilities), &returned)
-        && capabilities.GroupCount == 0;
+        && capabilities.GroupCount == 0 && same_token_user(token);
     CloseHandle(token);
     return verified;
 }

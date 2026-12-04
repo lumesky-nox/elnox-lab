@@ -79,7 +79,7 @@ jobs:
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           cl.exe /nologo /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 "/Fo$env:RUNNER_TEMP\elnox-confinement.obj" "/Fe$env:RUNNER_TEMP\elnox-confinement.exe" docs/internal/fixtures/windows_confinement.c /link /INCREMENTAL:NO advapi32.lib userenv.lib shell32.lib ole32.lib ws2_32.lib
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the native confinement launcher.' }
-          cl.exe /nologo /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DELNOX_PROBE_WORKER "/Fo$env:RUNNER_TEMP\elnox-confinement-worker.obj" "/Fe$env:RUNNER_TEMP\elnox-confinement-worker.exe" docs/internal/fixtures/windows_confinement.c /link /INCREMENTAL:NO /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup /DELAYLOAD:ws2_32.dll ws2_32.lib delayimp.lib
+          cl.exe /nologo /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DELNOX_PROBE_WORKER "/Fo$env:RUNNER_TEMP\elnox-confinement-worker.obj" "/Fe$env:RUNNER_TEMP\elnox-confinement-worker.exe" docs/internal/fixtures/windows_confinement.c /link /INCREMENTAL:NO /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup /DELAYLOAD:ws2_32.dll /DELAYLOAD:iphlpapi.dll ws2_32.lib iphlpapi.lib delayimp.lib
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the native confinement fixture.' }
       - name: Verify receipt admission, source install, confinement and Electron as a standard user
         shell: pwsh
