@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/elnox-windows-receipt.yml
       - docs/internal/fixtures/verify_windows_admission.py
+      - elnox_bootstrap.py
 
 permissions:
   contents: read

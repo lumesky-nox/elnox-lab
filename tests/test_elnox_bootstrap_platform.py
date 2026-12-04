@@ -26,6 +26,13 @@ def test_windows_acl_permits_only_trusted_writers():
     ])
 
 
+def test_windows_owner_rights_ace_requires_the_verified_owner():
+    owner_rights = [(0, 0x1F01FF, "S-1-3-4")]
+    _verify_windows_acl(_USER, _USER, owner_rights)
+    with pytest.raises(WindowsReceiptError, match="object owner SID differs"):
+        _verify_windows_acl(_PEER, _USER, owner_rights)
+
+
 @pytest.mark.parametrize("mask", [2, 4, 0x10, 0x40, 0x100, 0x10000, 0x40000, 0x80000, 0x40000000, 0x10000000])
 def test_windows_acl_refuses_peer_mutation_rights(mask):
     with pytest.raises(WindowsReceiptError, match="foreign SID"):

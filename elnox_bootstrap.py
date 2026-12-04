@@ -53,6 +53,7 @@ class WindowsReceiptError(OSError):
 # potentially mutating, including DELETE_CHILD and generic write.
 _READ_EXECUTE = 0xA01200A9
 _TRUSTED_OS_SIDS = frozenset({"S-1-5-18", "S-1-5-32-544"})
+_OWNER_RIGHTS_SID = "S-1-3-4"
 _FILE_ATTRIBUTE_DIRECTORY = 0x10
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 _FILE_READ_ATTRIBUTES = 0x80
@@ -74,7 +75,9 @@ def _verify_windows_acl(owner, principal, aces):
     for kind, mask, sid in aces:
         if kind not in {0, 1} or not _SID.fullmatch(sid):
             raise WindowsReceiptError("unsupported DACL entry")
-        if kind == 0 and sid not in _TRUSTED_OS_SIDS and sid != principal and mask & ~_READ_EXECUTE:
+        # The OWNER RIGHTS ACE applies to the object's owner, which we just
+        # matched to the launch principal. CPython uses it for mkdir(0o700).
+        if kind == 0 and sid not in _TRUSTED_OS_SIDS and sid not in {principal, _OWNER_RIGHTS_SID} and mask & ~_READ_EXECUTE:
             raise WindowsReceiptError("DACL grants write access to a foreign SID")
 
 
