@@ -40,12 +40,31 @@ def matching_drops(events, probe):
         yield drop
 
 
-def observe(log):
+def _report_drops(reports, probe):
+    for report in reports:
+        try:
+            root = ElementTree.parse(report).getroot()
+        except (ElementTree.ParseError, OSError):
+            continue
+        for element in root.iter():
+            element.tag = element.tag.rsplit("}", 1)[-1]
+        drops = list(matching_drops(root, probe))
+        for drop in drops:
+            print(f"WFP outbound AppContainer loopback drop pid={probe['pid']} port={probe['port']} "
+                  f"filter={drop.findtext('filterId')} layer={drop.findtext('layerId')}")
+        if drops:
+            return True
+    return False
+
+
+def observe(log, captures):
     probes = list(_PROBE.finditer(log.read_text(encoding="utf-8", errors="replace")))
     if len(probes) != 1:
         print("WFP observation unavailable: expected one verified AppContainer identity.")
         return
     probe = probes[0].groupdict()
+    if _report_drops(captures, probe):
+        return
     netsh = Path(os.environ["SystemRoot"]) / "System32/netsh.exe"
     with TemporaryDirectory(prefix="elnox-wfp-") as directory:
         report = Path(directory) / "events.xml"
@@ -57,16 +76,9 @@ def observe(log):
         if result.returncode or not report.is_file():
             print(f"WFP observation unavailable: netsh exit={result.returncode}.")
             return
-        root = ElementTree.parse(report).getroot()
-    for element in root.iter():
-        element.tag = element.tag.rsplit("}", 1)[-1]
-    drops = list(matching_drops(root, probe))
-    for drop in drops:
-        print(f"WFP outbound AppContainer loopback drop pid={probe['pid']} port={probe['port']} "
-              f"filter={drop.findtext('filterId')} layer={drop.findtext('layerId')}")
-    if not drops:
-        print("No attributable WFP drop was available. The socket result is unchanged.")
+        if not _report_drops([report], probe):
+            print("No attributable WFP drop was available. The socket result is unchanged.")
 
 
 if __name__ == "__main__":
-    observe(Path(sys.argv[1]))
+    observe(Path(sys.argv[1]), [Path(path) for path in sys.argv[2:]])
