@@ -518,6 +518,24 @@ def _attestation(output, prefix):
     raise RuntimeError(f"supervisor did not report {prefix.strip()}")
 
 
+@contextmanager
+def _live_worker(windows, pid):
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.WaitForSingleObject.argtypes = (w.HANDLE, w.DWORD)
+    kernel.WaitForSingleObject.restype = w.DWORD
+    handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        raise c.WinError(c.get_last_error())
+    try:
+        if kernel.WaitForSingleObject(handle, 0) != 258:  # WAIT_TIMEOUT means still running.
+            raise RuntimeError(f"expected a live native worker {pid}")
+        yield kernel, handle
+    finally:
+        windows.close(handle)
+
+
 def _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign):
     scratch = generation / "provider-supervisor-exit"
     scratch.mkdir(mode=0o700)
@@ -547,25 +565,17 @@ def _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign
         command = [launcher, worker, scratch, foreign, port, f"elnox.fixture.{uuid4().hex}", port, proof, "11"]
         with subprocess.Popen(command, cwd=launcher.parent, env=_environment(), text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
-            handle = None
             try:
                 pid = int(pool.submit(_attestation, process.stdout, "ELNOX_BROKER_CHILD pid=").result(timeout=8))
-                kernel = c.WinDLL("kernel32", use_last_error=True)
-                kernel.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
-                kernel.OpenProcess.restype = w.HANDLE
-                kernel.WaitForSingleObject.argtypes = (w.HANDLE, w.DWORD)
-                kernel.WaitForSingleObject.restype = w.DWORD
-                handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
-                if not handle or kernel.WaitForSingleObject(handle, 0) != 258 or not sent.wait(timeout=5):
-                    raise RuntimeError("did not prove a live worker with an active provider stream")
-                process.kill()
-                process.wait(timeout=8)
-                if kernel.WaitForSingleObject(handle, 8000) != 0:
-                    raise RuntimeError("broker worker survived its supervisor's termination")
+                with _live_worker(windows, pid) as (kernel, handle):
+                    if not sent.wait(timeout=5):
+                        raise RuntimeError("did not prove an active provider stream")
+                    process.kill()
+                    process.wait(timeout=8)
+                    if kernel.WaitForSingleObject(handle, 8000) != 0:
+                        raise RuntimeError("broker worker survived its supervisor's termination")
                 serving.result()
             finally:
-                if handle:
-                    windows.close(handle)
                 if process.poll() is None:
                     process.kill()
                     process.wait(timeout=8)
@@ -596,11 +606,7 @@ def _exchange_confined_listener(command, scratch, windows):
                     raise RuntimeError("the imported listener returned invalid probe bytes")
             if process.wait(timeout=5):
                 raise RuntimeError("the confined listener did not close after serving its probe")
-            try:
-                with socket.create_connection(address, timeout=1):
-                    raise RuntimeError("the transferred listener survived worker shutdown")
-            except (ConnectionRefusedError, TimeoutError):
-                pass
+            _require_listener_withdrawal(port)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             if process.poll() is None:
                 process.kill()
@@ -670,6 +676,11 @@ def _verify_python_listener(launcher, runtime, generation, windows, foreign, ins
         if current == previous:
             raise RuntimeError("fresh confined server repeated the previous canonical instance")
         previous = current
+    scratch = generation / "python-asgi-supervisor-exit"
+    scratch.mkdir(mode=0o700)
+    nonce = uuid4().hex
+    _verify_asgi_readiness(command(scratch, 0, "asgi", nonce), scratch, windows,
+                           nonce, installation, stale, abrupt=True)
 
 
 def _probe_http(port, ticket=None, *, method="GET", path="/api/profiles/active", headers=None, body=None):
@@ -704,46 +715,72 @@ def _check_asgi_requests(port, grants, nonce, installation, stale):
             if not wire.readline(100).startswith(b"HTTP/1.1 400"):
                 raise RuntimeError("canonical readiness accepted malformed HTTP")
 
-    def read_profile(ticket):
-        status, headers, raw = _probe_http(port, ticket)
-        body = json.loads(raw)
-        if (status != 200 or body["active"] != "fenko" or body["current"] != "fenko"
-                or headers.get("x-elnox-generation") != nonce or headers.get("x-elnox-installation") != installation
-                or headers.get("x-elnox-scope") != "confined-readiness-probe"):
-            raise RuntimeError("canonical profile readiness reported the wrong admission")
-        return body["instance_id"]
-
-    instance = read_profile(first)
-    if _probe_http(port, first)[0] != 401 or read_profile(second) != instance:
+    instance = _read_asgi_profile(port, first, nonce, installation)
+    if _probe_http(port, first)[0] != 401 or _read_asgi_profile(port, second, nonce, installation) != instance:
         raise RuntimeError("canonical profile readiness reused a ticket or changed instance")
     return unused, instance
 
 
+def _read_asgi_profile(port, ticket, nonce, installation):
+    status, headers, raw = _probe_http(port, ticket)
+    body = json.loads(raw)
+    if (status != 200 or body.get("active") != "fenko" or body.get("current") != "fenko"
+            or headers.get("x-elnox-generation") != nonce or headers.get("x-elnox-installation") != installation
+            or headers.get("x-elnox-scope") != "confined-readiness-probe"):
+        raise RuntimeError("canonical profile readiness reported the wrong admission")
+    return body["instance_id"]
+
+
 def _asgi_attestation(stdout):
-    _, bound_port = _attestation(stdout, "ELNOX_CONFINED_LISTENER ").split()
+    worker, bound_port = _attestation(stdout, "ELNOX_CONFINED_LISTENER ").split()
     packed = _attestation(stdout, "ELNOX_FIXTURE_GRANTS ")
     if len(packed) != 4 * 43:
         raise RuntimeError("readiness fixture received an incomplete grant set")
-    return int(bound_port.split("=", 1)[1]), [packed[index:index + 43] for index in range(0, len(packed), 43)]
+    return (int(worker.split("=", 1)[1]), int(bound_port.split("=", 1)[1]),
+            [packed[index:index + 43] for index in range(0, len(packed), 43)])
 
 
-def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale):
+def _require_listener_withdrawal(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            raise RuntimeError("the transferred listener survived worker shutdown")
+    except ConnectionRefusedError:
+        pass
+
+
+def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, installation):
+    with _live_worker(windows, pid) as (kernel, handle):
+        _read_asgi_profile(port, grant, nonce, installation)
+        process.kill()
+        process.wait(timeout=5)
+        if kernel.WaitForSingleObject(handle, 5000) != 0:
+            raise RuntimeError("canonical readiness worker survived its supervisor's termination")
+    _require_listener_withdrawal(port)
+    userenv = c.WinDLL("userenv")
+    userenv.DeleteAppContainerProfile.argtypes = (w.LPCWSTR,)
+    userenv.DeleteAppContainerProfile.restype = c.c_long
+    result = userenv.DeleteAppContainerProfile(f"elnox.listener.{nonce}")
+    if result < 0:
+        raise RuntimeError(f"deleting the killed supervisor's test container returned 0x{result & 0xffffffff:08x}")
+    print(f"Terminating the authenticated ASGI supervisor signaled worker {pid} and withdrew its listener.")
+
+
+def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale, *, abrupt=False):
     started = time.monotonic()
     with (windows.checked(scratch, directory=True, share_write=True),
           subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process,
           ThreadPoolExecutor(max_workers=1) as pool):
         try:
-            port, grants = pool.submit(_asgi_attestation, process.stdout).result(timeout=10)
+            pid, port, grants = pool.submit(_asgi_attestation, process.stdout).result(timeout=10)
             startup_ms = round((time.monotonic() - started) * 1000)
+            if abrupt:
+                _terminate_asgi_supervisor(process, windows, pid, port, grants[0], nonce, installation)
+                return None
             result = _check_asgi_requests(port, grants, nonce, installation, stale)
             if process.wait(timeout=6):
                 raise RuntimeError("canonical readiness server did not drain")
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=1):
-                    raise RuntimeError("canonical listener survived the drained worker")
-            except (ConnectionRefusedError, TimeoutError):
-                pass
+            _require_listener_withdrawal(port)
             if "probe revoked grants and withdrew the listener" not in _listener_worker_report(scratch):
                 raise RuntimeError("worker did not report canonical readiness withdrawal")
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
