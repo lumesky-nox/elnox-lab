@@ -1,15 +1,17 @@
+import { once } from 'node:events'
 import { readFileSync, writeSync } from 'node:fs'
 import path from 'node:path'
 
-import { app, BrowserWindow, type Session, session } from 'electron'
+import { app, BrowserWindow, ipcMain, type Session, session } from 'electron'
 
+import type { NativeChatMode } from './elnox-native-chat'
 import { type ElnoxDesktopBuild, leaseElnoxDesktopState } from './elnox-startup'
 import { startElnoxWindowBackend } from './elnox-window-backend'
 
-function verifySandboxedRenderer(window: BrowserWindow, browserSession: Session): void {
+function verifySandboxedRenderer(window: BrowserWindow, browserSession: Session, title: string): void {
   const pid = window.webContents.getOSProcessId()
 
-  if (window.webContents.session !== browserSession || window.webContents.getTitle() !== 'elnox desktop'
+  if (window.webContents.session !== browserSession || window.webContents.getTitle() !== title
       || !Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) {
     throw new Error('the owned native renderer did not initialize')
   }
@@ -21,8 +23,48 @@ function verifySandboxedRenderer(window: BrowserWindow, browserSession: Session)
   }
 }
 
-/** A controlled native checkpoint that enters no inherited main or renderer code. */
-export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBackend = false): Promise<void> {
+async function prepareWindow(browserSession: Session, mode?: NativeChatMode) {
+  const chat = mode ? await import('./elnox-native-chat') : undefined
+  const assets = chat?.ownedChatAssets(import.meta.dirname)
+
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: { session: browserSession, sandbox: true, contextIsolation: true, nodeIntegration: false,
+      ...(assets && { preload: assets.preload, devTools: false, spellcheck: false }) }
+  })
+
+  if (chat && assets) { chat.restrictChatWindow(window, browserSession, assets.root) }
+
+  async function load() {
+    await window.loadURL(assets?.url ?? 'data:text/html,<title>elnox desktop</title>')
+    verifySandboxedRenderer(window, browserSession, assets ? 'elnox' : 'elnox desktop')
+  }
+
+  async function showChat(broker: ReturnType<typeof startElnoxWindowBackend>, watchdog: NodeJS.Timeout) {
+    if (!chat || !assets || !mode) { return }
+
+    const { bindElnoxOwnedChat } = await import('./elnox-owned-chat')
+    const dispose = await bindElnoxOwnedChat(ipcMain, window.webContents, assets.url, broker)
+
+    try {
+      window.show()
+
+      if (mode === 'open') {
+        clearTimeout(watchdog)
+        await once(window, 'closed')
+      } else {
+        await chat.captureChatProbe(window, import.meta.dirname, mode)
+      }
+    } finally {
+      dispose()
+    }
+  }
+
+  return { window, load, showChat }
+}
+
+/** Admit the owned Electron window without executing the inherited main process. */
+export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBackend = false, chatMode?: NativeChatMode): Promise<void> {
   let broker: ReturnType<typeof startElnoxWindowBackend> | undefined
   let quitRequested = false
 
@@ -90,20 +132,20 @@ export async function probeElnoxNativeWindow(build: ElnoxDesktopBuild, withBacke
       await broker.readStatus()
     }
 
-    window = new BrowserWindow({
-      show: false,
-      webPreferences: { session: browserSession, sandbox: true, contextIsolation: true, nodeIntegration: false }
-    })
-    window.once('closed', () => { if (broker) { app.quit() } })
-    await window.loadURL('data:text/html,<title>elnox desktop</title>')
-    verifySandboxedRenderer(window, browserSession)
+    const prepared = await prepareWindow(browserSession, chatMode)
+
+    window = prepared.window
+    await prepared.load()
 
     checkState()
     const live = await broker?.readStatus()
+
+    if (broker) { await prepared.showChat(broker, watchdog) }
     await stopBroker()
     writeSync(1, `${JSON.stringify({ profile: context.profile, user_data: userData, partition_storage: storage,
-      installation_id: context.identity.installation_id, sandboxed: true, backend_instance_id: live?.instance })}\n`)
-    window.destroy()
+      installation_id: context.identity.installation_id, sandboxed: true, backend_instance_id: live?.instance, chat: chatMode })}\n`)
+
+    if (!window.isDestroyed()) { window.destroy() }
     app.quit()
   } catch (error) {
     if (quitRequested) { return }

@@ -6,7 +6,9 @@ on:
     paths:
       - .github/workflows/elnox-native-acceptance.yml
       - apps/desktop/electron/elnox-native-window.ts
+      - apps/desktop/electron/elnox-native-chat.ts
       - docs/internal/fixtures/verify_desktop_window.py
+      - docs/internal/fixtures/verify_desktop_chat.py
 
 permissions:
   contents: read
@@ -27,7 +29,7 @@ jobs:
       - name: Install Electron system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2 libgbm1 libgtk-3-0 libnss3
+          sudo apt-get install -y --no-install-recommends libasound2 libgbm1 libgtk-3-0 libnss3 xvfb xauth
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.13'
@@ -42,7 +44,7 @@ jobs:
         env:
           LEFTHOOK: '0'
         run: |
-          pnpm install --frozen-lockfile --filter . --filter 'hermes...' --filter 'hermes-tui...'
+          pnpm install --frozen-lockfile --filter . --filter 'hermes...' --filter 'hermes-tui...' --filter '{./apps/bootstrap-installer}...'
           pnpm --dir ui-tui run build
           node scripts/build/electron-runtime.mjs --source .
       - name: Verify native repeat, contention, crash and retained state
@@ -54,3 +56,20 @@ jobs:
           "$ELNOX_PYTHON" -I -B docs/internal/fixtures/verify_desktop_window.py \
             --node "$(command -v node)" --electron "$electron" \
             --dependencies "$dependencies" --abrupt
+      - name: Build the existing renderer
+        run: pnpm --dir apps/desktop exec vite build --outDir "$RUNNER_TEMP/elnox-renderer"
+      - name: Verify visible chat and retained follow-up in sandboxed Electron
+        env:
+          ELNOX_PYTHON: ${{ steps.toolchain.outputs.python-path }}
+        run: |
+          electron="$(node --input-type=module -e 'import { prepareElectronRuntime } from "./scripts/build/electron-runtime.mjs"; console.log(prepareElectronRuntime({ source: ".", install: false }))')"
+          dependencies="$("$ELNOX_PYTHON" -I -B -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          xvfb-run -a "$ELNOX_PYTHON" -I -B docs/internal/fixtures/verify_desktop_chat.py \
+            --node "$(command -v node)" --electron "$electron" --dependencies "$dependencies" \
+            --renderer "$RUNNER_TEMP/elnox-renderer" --artifacts "$RUNNER_TEMP/elnox-native-proof"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sandboxed-fenko-chat
+          path: ${{ runner.temp }}/elnox-native-proof/*.png
+          if-no-files-found: error
+          retention-days: 7
