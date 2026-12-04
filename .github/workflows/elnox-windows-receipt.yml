@@ -7,6 +7,7 @@ on:
       - .github/workflows/elnox-windows-receipt.yml
       - apps/desktop/electron/elnox-windows-window*.ts
       - docs/internal/fixtures/verify_windows_admission.py
+      - docs/internal/fixtures/windows_confinement.c
       - elnox_bootstrap.py
       - elnox_provision.py
       - elnox_windows_desktop.py
@@ -50,7 +51,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows main probe.' }
           npm exec --yes --package=esbuild@0.28.2 -- esbuild apps/desktop/electron/elnox-windows-window-preload.ts --bundle --platform=node --external:electron --format=cjs "--outfile=$bundle/probe-preload.cjs"
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows sandbox probe preload.' }
-      - name: Verify receipt admission, source install and Electron as a standard user
+      - name: Build the disposable AppContainer worker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          cl.exe /nologo /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 "/Fo$env:RUNNER_TEMP\elnox-confinement.obj" "/Fe$env:RUNNER_TEMP\elnox-confinement.exe" docs/internal/fixtures/windows_confinement.c /link /INCREMENTAL:NO advapi32.lib userenv.lib ws2_32.lib
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the native confinement fixture.' }
+      - name: Verify receipt admission, source install, confinement and Electron as a standard user
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -60,6 +71,8 @@ jobs:
           $stdout = Join-Path $env:RUNNER_TEMP 'elnox-windows-receipt.out'
           $stderr = Join-Path $env:RUNNER_TEMP 'elnox-windows-receipt.err'
           $python = (Get-Command python.exe).Source
+          $workerImage = Join-Path $env:RUNNER_TEMP 'elnox-confinement.exe'
+          $workerDigest = (Get-FileHash -Algorithm SHA256 $workerImage).Hash.ToLowerInvariant()
           $name = 'elnox-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
           $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlainText -Force
           $user = New-LocalUser -Name $name -Password $password
@@ -72,10 +85,11 @@ jobs:
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
             Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py -Destination $fixtures
+            Copy-Item -LiteralPath $workerImage -Destination $lane
             Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement.exe', '--worker-digest', '$workerDigest']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
             $process = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
               -ArgumentList @('-I', '-B', '-c', "`"$check`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
             if (!$process.WaitForExit(360000)) {

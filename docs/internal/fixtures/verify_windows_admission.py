@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 
 SOURCE = Path(__file__).resolve().parents[3]
@@ -253,7 +254,40 @@ def _verify_session_store(prefix):
     print("Windows retained SQLite identity, lock contention, replacement refusal and reopen passed")
 
 
-def verify_source_install(root):
+def _verify_confinement(prefix, context, native_image, digest, foreign):
+    api = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
+    runtime = Path(context["runtime_root"])
+    image = runtime / "elnox-confinement.exe"
+    scratch = runtime / f"confinement-{uuid4().hex}"
+    scratch.mkdir(mode=0o700)
+    with native_image.open("rb") as source, image.open("xb") as target:
+        shutil.copyfileobj(source, target)
+
+    expected = foreign.read_bytes()
+    with (api["_windows_desktop_lease"](prefix / "code", context) as windows,
+          windows.checked(image, directory=False),
+          windows.checked(scratch, directory=True, share_write=True),
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized):
+        with image.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise RuntimeError("Windows confinement fixture image differs from its build digest")
+        unauthorized.bind(("127.0.0.1", 0))
+        unauthorized.listen(1)
+        result = subprocess.run(
+            [image, scratch, foreign, str(unauthorized.getsockname()[1]), f"elnox.fixture.{uuid4().hex}"],
+            cwd=runtime, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
+        )
+        if result.returncode:
+            raise RuntimeError(f"AppContainer confinement fixture exited {result.returncode}\n{result.stderr}")
+        if list(scratch.iterdir()) != [scratch / "worker-ok"] or (scratch / "worker-ok").read_bytes() != b"confined":
+            raise RuntimeError("confined worker did not demonstrate its expected scratch write")
+        if foreign.read_bytes() != expected:
+            raise RuntimeError("confined worker changed the unrelated canary")
+        print(result.stdout.strip())
+        print("Native scratch write, foreign read/write, handle inheritance, child creation and loopback checked")
+
+
+def verify_source_install(root, *, native_image=None, native_digest=None):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
     survivor = peer / "config.yaml"
@@ -295,6 +329,8 @@ def verify_source_install(root):
     _verify_lease(prefix, context)
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)
+    if native_image is not None:
+        _verify_confinement(prefix, context, native_image, native_digest, survivor)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')
@@ -414,15 +450,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--electron-dir", type=Path)
     parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--confined-worker", type=Path)
+    parser.add_argument("--worker-digest")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("a native unelevated Windows test account is required")
     if bool(args.electron_dir) != bool(args.bundle):
         parser.error("the native window fixture requires both prepared asset directories")
+    if bool(args.confined_worker) != bool(args.worker_digest):
+        parser.error("the confinement fixture requires the prepared image and its SHA-256 digest")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
-        verify_source_install(root)
+        verify_source_install(root, native_image=args.confined_worker, native_digest=args.worker_digest)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
     print("Windows receipt admission and source installation checks passed")
