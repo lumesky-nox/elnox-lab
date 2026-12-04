@@ -8,19 +8,19 @@ Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXIST
 
 ## Current checkpoint — native Linux window and owned gateway
 
-Started from `443ab760e15ae83d0f6fe6df2e7bc0004540196e`. The existing controlled window launched twice against one enrolled installation using genuine Electron 44.10.2 in the offline Debian guest. Both launches selected Fenko and the same private partition, confirmed renderer sandbox flags in the kernel and preserved the synthetic Hermes peer. The outer cloud host still refuses unprivileged UID mapping.
+Started from `443ab760e15ae83d0f6fe6df2e7bc0004540196e`. The existing controlled window launched twice against one enrolled installation using genuine Electron 44.10.2 in the offline Debian guest. Both launches selected Fenko and the same private partition, confirmed renderer sandbox flags in the kernel and preserved the synthetic Hermes peer. The separate storage-only contention test refused a second launch, preserved crash evidence and refused stale recovery. The outer cloud host still refuses unprivileged UID mapping.
 
 The build-bound `--elnox-native-window-backend-probe` now links the controlled native window with the existing broker. The child must inherit the live state lease and prove the Chromium singleton parent and private socket peer. Main pins the verified backend generation before rendering and uses the existing read-only status contract after rendering. The probe closes the broker before exit. The focused installed Python and app-shim test outcomes are recorded in [TEST_RESULTS.md](TEST_RESULTS.md#native-window-and-gateway-verification). Check the same section for native integrated verification before marking the handoff accepted.
 
 The smallest next inherited Desktop slice is a read-only pre-ready configuration adapter for the admitted profile, with tests that set conflicting ambient product selectors. `entry.ts:configuredElectronFlags` currently resolves a Hermes home before main. Keep `main.ts` out of the managed launcher while its initialization can reselect userData, retry after deleting singleton artifacts, migrate safeStorage credentials, restore saved routes, or invoke inherited gateway discovery. Treat window restoration and persistent partition ownership as separate checkpoints. [Startup trace](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary)
 
-## Current checkpoint — owned Desktop status
+## Prior checkpoint — owned Desktop status
 
 The build-bound Linux pre-main probe now reads `/api/health`, `GET /api/profiles/active` and `GET /api/status` against the same receipt-admitted gateway. The two private reads redeem independent one-use native HTTP tickets. Electron checks the resulting installation, selected profile, instance, version and readiness before returning diagnostics. The gateway closes before the probe exits. The inherited Electron main and renderer are outside this path. Read the [startup trace and next dependency](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary), [verification](TEST_RESULTS.md#owned-desktop-startup-status) and [blocker](BLOCKERS.md#native-desktop-startup-boundary).
 
 The later native window uses a window-lifetime broker for the already verified child and its native grants. The production startup path still needs the admitted profile for the flag reader and must scope or defer legacy credential migration before importing inherited main. Any future renderer work must preserve the separate Alt 2 response contracts.
 
-## Current checkpoint — default agent identity
+## Prior checkpoint — default agent identity
 
 The owner fixed the roster at **Fenko → scout → echo → null**. Fenko is the protected permanent home and orchestrator. scout is research and retains Quick and Deep config slots. echo is coding and debugging. null is reasoning, architecture and planning, with `"null"` always a literal profile ID. The main implementation is `e45a395abdb42d1d635819a4fad1f6b6e68c5265` and live legacy resume coverage is at `d736a669a4c146d7dd8bd504975808fa02e29fd1`. Start from the pushed `elnox-development` tip. Read [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration) and the newest [TEST_RESULTS.md](TEST_RESULTS.md) entry before changing the roster.
 
