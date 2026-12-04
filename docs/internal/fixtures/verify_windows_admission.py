@@ -406,6 +406,10 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
                 _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
+            try:
+                _verify_confined_listener(launcher, worker, generation, windows, foreign)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign,
@@ -506,11 +510,11 @@ def _python_provider():
         yield provider.getsockname()[1], proof, serving
 
 
-def _broker_child_pid(output):
+def _attestation(output, prefix):
     for line in output:
-        if line.startswith("ELNOX_BROKER_CHILD pid="):
-            return int(line.rsplit("=", 1)[1])
-    raise RuntimeError("supervisor did not attest its native worker process")
+        if line.startswith(prefix):
+            return line.strip().removeprefix(prefix)
+    raise RuntimeError(f"supervisor did not report {prefix.strip()}")
 
 
 def _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign):
@@ -544,7 +548,7 @@ def _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
             handle = None
             try:
-                pid = pool.submit(_broker_child_pid, process.stdout).result(timeout=8)
+                pid = int(pool.submit(_attestation, process.stdout, "ELNOX_BROKER_CHILD pid=").result(timeout=8))
                 kernel = c.WinDLL("kernel32", use_last_error=True)
                 kernel.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
                 kernel.OpenProcess.restype = w.HANDLE
@@ -565,6 +569,40 @@ def _verify_supervisor_withdrawal(launcher, worker, generation, windows, foreign
                     process.kill()
                     process.wait(timeout=8)
     print("Terminating the broker supervisor closed the provider socket and signaled the exact native worker.")
+
+
+def _verify_confined_listener(launcher, worker, generation, windows, foreign):
+    scratch = generation / "confined-listener"
+    scratch.mkdir(mode=0o700)
+    command = [launcher, worker, scratch, foreign, "0", f"elnox.fixture.{uuid4().hex}", "0", uuid4().hex, "13"]
+    with (windows.checked(scratch, directory=True, share_write=True),
+          subprocess.Popen(command, cwd=launcher.parent, env=_environment(), text=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process,
+          ThreadPoolExecutor(max_workers=1) as pool):
+        try:
+            ready = pool.submit(_attestation, process.stdout, "ELNOX_CONFINED_LISTENER ")
+            pid, port = (int(field.split("=", 1)[1]) for field in ready.result(timeout=10).split())
+            address = "127.0.0.1", port
+            with socket.create_connection(address, timeout=2) as peer:
+                peer.sendall(b"Q")
+                peer.shutdown(socket.SHUT_WR)
+                if peer.recv(2) != b"A" or peer.recv(1):
+                    raise RuntimeError("the imported listener returned invalid probe bytes")
+            if process.wait(timeout=5):
+                raise RuntimeError("the confined listener did not close after serving its probe")
+            try:
+                with socket.create_connection(address, timeout=1):
+                    raise RuntimeError("the transferred listener survived worker shutdown")
+            except (ConnectionRefusedError, TimeoutError):
+                pass
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            trace = scratch / "worker-trace"
+            native = trace.read_text(encoding="ascii") if trace.is_file() else ""
+            raise RuntimeError(f"confined listener transfer failed: {exc}\n{process.stderr.read()}{native}") from exc
+    print(f"Confined worker {pid} imported, served and withdrew the original Windows loopback listener.")
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):

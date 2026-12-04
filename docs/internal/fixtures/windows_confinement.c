@@ -27,7 +27,7 @@ enum frame_type { BEGIN_REQUEST = 1, CANCEL_REQUEST, STREAM_CHUNK, STREAM_END, S
 enum fixture_mode {
     DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
     DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE,
-    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE
+    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE
 };
 enum stream_failure { PEER_CLOSED = 1, PEER_TIMEOUT, RESPONSE_LIMIT, BAD_FRAME, BAD_PROVIDER_PROOF, PROVIDER_UNAVAILABLE };
 
@@ -103,7 +103,7 @@ static int finish_connect(SOCKET client, int *ready, int *pending_error)
 
 enum worker_check {
     DLL_SEARCH = 1, SCRATCH_WRITE, FOREIGN_READ, FOREIGN_WRITE,
-    HANDLE_INHERITANCE, SUPERVISOR_HANDLE, CHILD_PROCESS, LOOPBACK_TCP, BROKER_EXCHANGE
+    HANDLE_INHERITANCE, SUPERVISOR_HANDLE, CHILD_PROCESS, LOOPBACK_TCP, BROKER_EXCHANGE, LISTENER_TRANSFER
 };
 
 static int denial(enum worker_check check, DWORD error)
@@ -281,6 +281,69 @@ static DWORD broker_exchange(HANDLE request, HANDLE reply, const char *generatio
     return ERROR_SUCCESS;
 }
 
+static DWORD accept_transferred(SOCKET listener)
+{
+    fd_set pending;
+    FD_ZERO(&pending);
+    FD_SET(listener, &pending);
+    struct timeval timeout = {5, 0};
+    int ready = select(0, &pending, NULL, NULL, &timeout);
+    if (ready != 1)
+        return ready == SOCKET_ERROR ? (DWORD)WSAGetLastError() : WAIT_TIMEOUT;
+    SOCKET peer = accept(listener, NULL, NULL);
+    if (peer == INVALID_SOCKET)
+        return (DWORD)WSAGetLastError();
+    DWORD error = ERROR_SUCCESS;
+    DWORD budget = 2000;
+    if (setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, (char *)&budget, sizeof(budget)) == SOCKET_ERROR
+        || setsockopt(peer, SOL_SOCKET, SO_SNDTIMEO, (char *)&budget, sizeof(budget)) == SOCKET_ERROR) {
+        error = (DWORD)WSAGetLastError();
+    } else {
+        char marker;
+        int count = recv(peer, &marker, 1, 0);
+        if (count == SOCKET_ERROR)
+            error = (DWORD)WSAGetLastError();
+        else if (count != 1 || marker != 'Q' || send(peer, "A", 1, 0) != 1)
+            error = ERROR_INVALID_DATA;
+    }
+    closesocket(peer);
+    return error;
+}
+
+static DWORD transferred_listener(HANDLE request, HANDLE reply)
+{
+    WSAPROTOCOL_INFOW info;
+    DWORD error = read_exact(reply, &info, sizeof(info));
+    if (error)
+        return error;
+    WSADATA data;
+    error = (DWORD)WSAStartup(MAKEWORD(2, 2), &data);
+    if (error)
+        return error;
+    SOCKET listener = WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &info, 0,
+                                 WSA_FLAG_NO_HANDLE_INHERIT | WSA_FLAG_OVERLAPPED);
+    if (listener == INVALID_SOCKET) {
+        error = (DWORD)WSAGetLastError();
+    } else {
+        struct sockaddr_in address;
+        int accepting, size = sizeof(address), accepting_size = sizeof(accepting);
+        DWORD sent = 0;
+        if (getsockname(listener, (struct sockaddr *)&address, &size) == SOCKET_ERROR
+            || getsockopt(listener, SOL_SOCKET, SO_ACCEPTCONN, (char *)&accepting, &accepting_size) == SOCKET_ERROR)
+            error = (DWORD)WSAGetLastError();
+        else if (address.sin_family != AF_INET || address.sin_addr.s_addr != htonl(INADDR_LOOPBACK)
+                 || !address.sin_port || !accepting)
+            error = ERROR_INVALID_DATA;
+        else if (!WriteFile(request, "R", 1, &sent, NULL) || sent != 1)
+            error = ERROR_WRITE_FAULT;
+        else
+            error = accept_transferred(listener);
+        closesocket(listener);
+    }
+    WSACleanup();
+    return error;
+}
+
 static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short port,
                   DWORD supervisor_pid, HANDLE unlisted, HANDLE request, HANDLE reply,
                   const char *generation, enum fixture_mode mode)
@@ -338,6 +401,17 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     if (error != ERROR_ACCESS_DENIED && error != ERROR_CHILD_PROCESS_BLOCKED)
         return denial(CHILD_PROCESS, error);
     trace_step("child process creation denied\n");
+    if (mode == LISTENER_TRANSFER_PROBE) {
+        error = transferred_listener(request, reply);
+        if (!error) {
+            trace_step("verified confined worker accepted on the original transferred listener\n");
+        } else {
+            char report[96];
+            sprintf_s(report, LENGTH(report), "confined listener did not accept: native result %lu\n", error);
+            trace_step(report);
+        }
+        return error ? denial(LISTENER_TRANSFER, error) : 0;
+    }
     result = (int)broker_exchange(request, reply, generation, mode);
     if (result)
         return denial(BROKER_EXCHANGE, (DWORD)result);
@@ -673,6 +747,62 @@ static DWORD serve_provider(const ProviderChannel *channel, unsigned short port,
     return error ? error : ERROR_INVALID_DATA;
 }
 
+static DWORD wait_listener_ack(const ProviderChannel *channel)
+{
+    for (;;) {
+        DWORD error = live_channel(channel);
+        if (error)
+            return error;
+        DWORD pending;
+        if (!PeekNamedPipe(channel->request, NULL, 0, NULL, &pending, NULL))
+            return GetLastError();
+        if (pending) {
+            char ack;
+            error = read_exact(channel->request, &ack, 1);
+            return error ? error : pending == 1 && ack == 'R' ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+        }
+        Sleep(5);
+    }
+}
+
+static DWORD publish_confined_listener(const ProviderChannel *channel, DWORD worker)
+{
+    WSADATA data;
+    DWORD error = (DWORD)WSAStartup(MAKEWORD(2, 2), &data);
+    if (error)
+        return error;
+    SOCKET listener = WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, NULL, 0,
+                                 WSA_FLAG_NO_HANDLE_INHERIT | WSA_FLAG_OVERLAPPED);
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int address_size = sizeof(address), exclusive = 1;
+    WSAPROTOCOL_INFOW info;
+    DWORD written;
+    if (listener == INVALID_SOCKET
+        || setsockopt(listener, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, sizeof(exclusive)) == SOCKET_ERROR
+        || bind(listener, (const struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
+        || listen(listener, 1) == SOCKET_ERROR
+        || getsockname(listener, (struct sockaddr *)&address, &address_size) == SOCKET_ERROR
+        || WSADuplicateSocketW(listener, worker, &info) == SOCKET_ERROR) {
+        error = (DWORD)WSAGetLastError();
+    } else if (!WriteFile(channel->reply, &info, sizeof(info), &written, NULL)) {
+        error = GetLastError();
+    } else if (written != sizeof(info)) {
+        error = ERROR_WRITE_FAULT;
+    } else {
+        error = wait_listener_ack(channel);
+    }
+    if (listener != INVALID_SOCKET)
+        closesocket(listener);
+    WSACleanup();
+    if (!error) {
+        wprintf(L"ELNOX_CONFINED_LISTENER pid=%lu port=%hu\n", worker, ntohs(address.sin_port));
+        fflush(stdout);
+    }
+    return error;
+}
+
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
                   wchar_t *python_root, enum fixture_mode mode)
@@ -837,9 +967,14 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (ResumeThread(child.hThread) != 1)
         goto failed;
     if (broker) {
-        phase = L"serve the authenticated streaming provider probe";
         ProviderChannel channel = {request_read, reply_write, child.hProcess, generation, GetTickCount64() + BROKER_WAIT_MS};
-        error = serve_provider(&channel, provider_port, proof, mode);
+        if (mode == LISTENER_TRANSFER_PROBE) {
+            phase = L"transfer the confined worker listener";
+            error = publish_confined_listener(&channel, child.dwProcessId);
+        } else {
+            phase = L"serve the authenticated streaming provider probe";
+            error = serve_provider(&channel, provider_port, proof, mode);
+        }
         CloseHandle(reply_write);
         reply_write = NULL;
         if (error)
@@ -930,7 +1065,7 @@ int wmain(int argc, wchar_t **argv)
     if (argc == 9) {
         wchar_t *end;
         unsigned long selected = wcstoul(argv[8], &end, 10);
-        if (!selected || *end || selected > SUPERVISOR_EXIT_PROBE)
+        if (!selected || *end || selected == PYTHON_STREAM_PROBE || selected > LISTENER_TRANSFER_PROBE)
             return 1;
         mode = (enum fixture_mode)selected;
     }
