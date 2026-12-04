@@ -35,14 +35,16 @@ def _windows_path(path: Path, label: str) -> Path:
 
 
 def _peer_roots(paths: list[Path]) -> list[str]:
-    peers = [*paths, Path.home() / ".hermes"]
-    for key in ("APPDATA", "LOCALAPPDATA"):
-        if os.environ.get(key):
-            peers.append(Path(os.environ[key]) / "hermes")
-    for key in ("HERMES_HOME", "HERMES_INSTALL_DIR", "HERMES_RUNTIME_DIR", "HERMES_GATEWAY_LOCK_DIR"):
+    home = Path.home()
+    roaming = Path(os.environ.get("APPDATA") or home / "AppData/Roaming")
+    local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+    peers = [*paths, home / ".hermes", local / "hermes"]
+    peers.extend(roaming / name for name in ("Hermes", "Hermes Agent", "Hermes Light", "HermesBundled", "HermesLight"))
+    for key in ("HERMES_HOME", "HERMES_INSTALL_DIR", "HERMES_RUNTIME_DIR", "HERMES_GATEWAY_LOCK_DIR",
+                "HERMES_DESKTOP_USER_DATA_DIR", "HERMES_SHARED_AUTH_DIR"):
         if os.environ.get(key):
             peers.append(Path(os.environ[key]))
-    return sorted({str(_windows_path(path, "foreign root")) for path in peers}, key=str.casefold)
+    return [str(path) for path in sorted({_windows_path(path, "foreign root") for path in peers})]
 
 
 def _check_prefix(windows, prefix, source, peers):

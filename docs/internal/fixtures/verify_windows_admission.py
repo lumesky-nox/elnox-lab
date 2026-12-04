@@ -87,7 +87,7 @@ def verify(root):
         raise RuntimeError("Windows admission modified the peer or created runtime state")
 
 
-def _setup(root, prefix, *arguments, interrupted=False):
+def _setup(root, prefix, *arguments, interrupted=False, environment=None):
     script = SOURCE / "scripts/install_elnox.py"
     if interrupted:
         command = ("import os, pathlib, runpy, sys; "
@@ -98,7 +98,7 @@ def _setup(root, prefix, *arguments, interrupted=False):
         entry = [script]
     return subprocess.run(
         [sys.executable, "-I", "-S", "-B", *entry, "--prefix", prefix, *arguments],
-        cwd=root, capture_output=True, text=True, check=False, timeout=30,
+        cwd=root, env=environment, capture_output=True, text=True, check=False, timeout=30,
     )
 
 
@@ -160,6 +160,10 @@ def verify_source_install(root):
     survivor.write_bytes(sentinel)
     prefix = root / "Private elnox"
     peer_arg = ("--foreign-root", peer)
+    attempted_peer = peer / "blocked elnox"
+    conflict = _setup(root, attempted_peer, environment={**os.environ, "HERMES_DESKTOP_USER_DATA_DIR": str(peer)})
+    if conflict.returncode != 1 or "overlaps a foreign root" not in conflict.stderr or attempted_peer.exists():
+        raise RuntimeError(f"Windows setup accepted the stock desktop override: {conflict.stderr}")
     interrupted = _setup(root, prefix, *peer_arg, interrupted=True)
     if interrupted.returncode != 73 or prefix.exists():
         raise RuntimeError(f"interrupted installation published a prefix: {interrupted.stderr}")
