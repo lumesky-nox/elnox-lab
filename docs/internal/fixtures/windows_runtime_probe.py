@@ -162,6 +162,22 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign):
     finally:
         bootstrap.write_bytes(approved)
 
+    executable = runtime / "pythonw.exe"
+    original = generation / "original-pythonw.exe"
+    executable.rename(original)
+    try:
+        shutil.copyfile(original, executable)
+        try:
+            with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
+                raise AssertionError("replaced Python interpreter passed the runtime gate")
+        except RuntimeError as exc:
+            if "runtime file changed after enrollment: pythonw.exe" not in str(exc):
+                raise
+            print("Runtime gate refused an identical-byte interpreter with a different NTFS identity.")
+    finally:
+        executable.unlink(missing_ok=True)
+        original.rename(executable)
+
     unexpected = runtime / "unapproved.dll"
     unexpected.write_bytes(b"synthetic unexpected dependency")
     try:

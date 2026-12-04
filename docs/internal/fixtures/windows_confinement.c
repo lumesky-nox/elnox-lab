@@ -455,9 +455,13 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
 
     error = grant_path(image, sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
-    if (!error)
-        error = grant_path(scratch, sid, FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE,
-                           SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    if (!error) {
+        DWORD scratch_rights = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE;
+        /* SQLite must delete its own journals and sidecars within the disposable scratch tree. */
+        if (python_root)
+            scratch_rights |= FILE_DELETE_CHILD;
+        error = grant_path(scratch, sid, scratch_rights, SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    }
     if (!error && python_root)
         error = grant_path(python_root, sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
                            SUB_CONTAINERS_AND_OBJECTS_INHERIT);
