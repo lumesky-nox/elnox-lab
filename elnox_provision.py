@@ -12,6 +12,7 @@ import stat
 import sys
 from uuid import uuid4
 
+from elnox_agents import initial_config
 from elnox_bootstrap import (
     BootstrapRefusal,
     MAX_RECEIPT_BYTES,
@@ -102,12 +103,7 @@ def _stage_agents(stage: int, code: int, uid: int) -> None:
             with ExitStack() as profile_stack:
                 profile = _open_probe_directory(agent, uid, parent=profiles)
                 profile_stack.callback(os.close, profile)
-                config = {
-                    "model": {"provider": "auto", "default": ""},
-                    "platform_toolsets": {"cli": [], "acp": []},
-                    "agent": {"coding_context": "off", "disabled_toolsets": ["project", "x_search"]},
-                    "gateway": {"standalone": True},
-                }
+                config = initial_config()
                 if agent == "scout":
                     config["elnox"] = {"research_modes": {"quick": {}, "deep": {}}}
                 _write_new(profile, "config.yaml", _json(config))

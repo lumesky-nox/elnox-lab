@@ -117,7 +117,7 @@ def test_seeded_morphy_main_preserves_explicit_sticky_and_supervised_selection(i
     (data / "active_profile").write_text("echo\n", encoding="utf-8")
     _assert_profile(launch, "cli", profile="echo", home=profiles / "echo")
     _assert_profile(launch, "cli", "--profile", "forge", profile="forge", home=profiles / "forge")
-    _assert_profile(launch, "acp", profile="morphy", home=profiles / "morphy")
+    _assert_profile(launch, "acp", profile="echo", home=profiles / "echo")
     _assert_profile(launch, "gateway", profile="pinned", home=profiles / "pinned")
     assert marker.read_bytes() == before
 

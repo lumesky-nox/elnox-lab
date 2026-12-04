@@ -322,6 +322,11 @@ def test_owned_gateway_stops_when_packaged_launcher_is_killed_mid_turn(
         terminal.wait_for("─ ready │")
         terminal.submit(_PROMPTS[0])
         wait_until(lambda: len(provider.requests) == 1, what="active model request", timeout=20)
+        refused = subprocess.run(
+            [bundle / "bin" / "elnox", "agent", "delete", "worker"],
+            cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=10,
+        )
+        assert refused.returncode == 1 and "active session" in refused.stderr
         if stream_prefix is not None:
             terminal.wait_for(stream_prefix)
         fd = os.pidfd_open(_owned_gateway_pid(terminal.proc.pid, bundle))

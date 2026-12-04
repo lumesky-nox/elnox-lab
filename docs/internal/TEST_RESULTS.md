@@ -218,3 +218,13 @@ scripts/run_tests.sh -j 2 tests/scripts/install/test_install_elnox.py tests/test
 ```
 
 There were 23 actual installer-command cases and 13 provisioning regressions, with zero failures or skips. The tests verify both orders relative to a synthetic Hermes installation, CLI/ACP/desktop admission before stateful work, concurrent setup, recovery, tampered receipt and inode refusal, and preservation of user profiles on repeat setup. The test runner's private-home fixture adds a sibling in the test parent. The initial concurrency assertion counted that sibling and was corrected to compare against the pre-install inventory. An archived index snapshot gave the final results without later implementation changes.
+
+New/source-version 2 installations also pin and copy the upstream LICENSE. The follow-up installer run passed 39 tests (26 command cases and 13 provisioning cases), with zero failures or skips. A changed LICENSE or missing digest in a version 2 installation refuses verification. Version 1 receipts without the license entry retain their existing repair behavior.
+
+## Installed agent lifecycle
+
+The canonical isolated Linux runner passed five installed lifecycle cases, 41 bootstrap cases and six product-command cases. The lifecycle runs covered the complete create, edit, rename, disable, enable, duplicate and delete sequence, followed by a repeat installation. Conflicting writes with the same file digest admitted one edit and refused the other. An edit killed while waiting for input left the previous document intact. The busy-profile and stale-service checks refused mutations without targeting a process or touching the peer.
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_agents.py tests/test_elnox_bootstrap.py tests/test_elnox_product_commands.py
+```

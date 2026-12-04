@@ -19,7 +19,7 @@ import re
 import stat
 import subprocess
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 
 RECEIPT = ".elnox-install.json"
@@ -649,10 +649,10 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
             pass
         return replace(evidence, owner=identity)
 
-    def resolve(selected=profile, *, sticky=None):
+    def resolve(selected=profile):
         return resolver.resolve_ownership(
             descriptor, principal=principal, mode=modes[surface], observe=observe,
-            foreign_roots=tuple(foreign), explicit_profile=selected, sticky_profile=sticky,
+            foreign_roots=tuple(foreign), explicit_profile=selected,
             pinned_profile=_optional_text(record, "gateway_profile") if surface == "gateway" else None,
         )
 
@@ -667,7 +667,7 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
             if raw is not None:
                 _verify_default_agents(raw, root, root_id, identity)
                 seeded = True
-            if surface == "cli" and profile is None:
+            if profile is None and (surface == "cli" or (seeded and surface != "gateway")):
                 raw = optional_record(root, fd, "active_profile", 256)
                 if raw is not None:
                     sticky = raw.decode("utf-8-sig").strip()
@@ -688,17 +688,18 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
 
     def select_profile(context):
         seeded, sticky = read_preferences(context)
-        main = _MAIN_AGENT if seeded and profile is None and surface != "gateway" else None
-        selected = sticky or main
+        implicit_agent = seeded and profile is None and surface != "gateway"
+        selected = sticky or (_MAIN_AGENT if implicit_agent else None)
         if selected:
             try:
-                context = resolve(sticky=sticky) if sticky else resolve(selected)
+                context = resolve(selected)
             except resolver.OwnershipRefusal as exc:
                 # An inaccessible or redirected profile still refuses admission.
-                if not (selected == main and exc.selector == "profile" and exc.reason == "required directory is missing"):
+                if not (implicit_agent and exc.selector == "profile" and exc.reason == "required directory is missing"):
                     raise
-        if seeded and context.profile != "default" and profile_disabled(context):
-            if context.profile != main:
+        managed = seeded or record.get("agent_management_sha256") is not None
+        if managed and context.profile != "default" and profile_disabled(context):
+            if not implicit_agent:
                 raise BootstrapRefusal(f"profile {context.profile!r} is disabled")
             context = resolve("default")
         return context
@@ -727,6 +728,49 @@ def _load_session_module(code, fd, uid, receipt, module_name, digest_name):
     sys.modules[module_name] = module
     exec(compile(source, str(path), "exec"), module.__dict__)
     return module
+
+
+@contextmanager
+def _leased_profile(code, context, surface):
+    import fcntl
+
+    ids = dict(context["directory_ids"])
+    profile = Path(context["profile_home"])
+    profile_id = ids.get("profile_home")
+    if profile_id is None:
+        raise BootstrapRefusal("disposable session profile must be enrolled")
+    fd = _open_probe_directory(profile, os.getuid(), tuple(profile_id))
+    try:
+        if context["profile"] != "default":
+            try:
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise BootstrapRefusal("profile is being changed. Retry after the operation completes") from exc
+        checked = _admit(code, surface, context["profile"])
+        if dict(checked["directory_ids"]).get("profile_home") != profile_id:
+            raise BootstrapRefusal("profile changed before the session acquired its lease")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _agent_command(code, argv):
+    if sys.platform != "linux":
+        raise BootstrapRefusal("agent management requires the verified Linux installation")
+    context = _admit(code, "cli", "default")
+    uid = os.getuid()
+    fd = _open_probe_directory(code, uid, dict(context["directory_ids"])["code_root"])
+    try:
+        _refuse_pending_recovery(fd, uid)
+        record, _ = _parse_installation(_read_record(fd, RECEIPT, uid, MAX_RECEIPT_BYTES),
+                                        code, f"uid:{uid}", _file_id(os.fstat(fd)))
+        worker = _load_session_module(code, fd, uid, record, "elnox_agents", "agent_management_sha256")
+        api = SimpleNamespace(open_directory=_open_probe_directory, read_record=_read_record,
+                              file_id=_file_id, entry_stat=_entry_stat, rename_exclusive=_rename_exclusive,
+                              current_profile=lambda: _admit(code, "cli", None)["profile"])
+        return worker.run(argv, context, api)
+    finally:
+        os.close(fd)
 
 
 def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None):
@@ -763,36 +807,27 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
                     os.close(tui)
                 if hashlib.sha256(entry).hexdigest() != session.get("tui_sha256"):
                     raise BootstrapRefusal("TUI bundle differs from the installation receipt")
-            profile = Path(context["profile_home"])
-            profile_id = ids.get("profile_home")
-            if profile_id is None and profile == Path(context["data_root"]):
-                profile_id = ids.get("data_root")
-            if profile_id is None:
-                raise BootstrapRefusal("disposable session profile must be enrolled")
-            profile_fd = _open_probe_directory(profile, uid, tuple(profile_id))
-            try:
+            with _leased_profile(code, context, surface) as profile_fd:
                 try:
                     soul = _read_record(profile_fd, "SOUL.md", uid, MAX_RECEIPT_BYTES)
                 except FileNotFoundError:
                     soul = None
-            finally:
-                os.close(profile_fd)
-            root = Path(context["runtime_root"])
-            root_fd = _open_probe_directory(root, uid, tuple(ids["runtime_root"]))
-            try:
-                _refuse_pending_recovery(fd, uid)
-                _load_session_module(code, fd, uid, session, "elnox_gateway", "gateway_sha256")
-                worker = _load_session_module(code, fd, uid, session, "elnox_session", "worker_sha256")
-                installation = _text(record, "installation_id")
-                if child is not None:
-                    home_fd, listener_fd, lifetime_fd, generation = child
-                    return worker.run_gateway_child(code, worker_root, root_fd,
-                                                    int(home_fd), int(listener_fd), int(lifetime_fd), generation,
-                                                    port, model, soul, installation)
-                return worker.run(code, worker_root, root_fd, operation, prompt, str(profile),
-                                  surface=surface, profile_name=context["profile"], installation=installation)
-            finally:
-                os.close(root_fd)
+                root = Path(context["runtime_root"])
+                root_fd = _open_probe_directory(root, uid, tuple(ids["runtime_root"]))
+                try:
+                    _refuse_pending_recovery(fd, uid)
+                    _load_session_module(code, fd, uid, session, "elnox_gateway", "gateway_sha256")
+                    worker = _load_session_module(code, fd, uid, session, "elnox_session", "worker_sha256")
+                    installation = _text(record, "installation_id")
+                    if child is not None:
+                        home_fd, listener_fd, lifetime_fd, generation = child
+                        return worker.run_gateway_child(code, worker_root, root_fd,
+                                                        int(home_fd), int(listener_fd), int(lifetime_fd), generation,
+                                                        port, model, soul, installation)
+                    return worker.run(code, worker_root, root_fd, operation, prompt, str(context["profile_home"]),
+                                      surface=surface, profile_name=context["profile"], installation=installation)
+                finally:
+                    os.close(root_fd)
         finally:
             os.close(runtime)
     finally:
@@ -801,10 +836,13 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
 
 def _product_command(code: Path, surface: str, argv: list[str]) -> int:
     """Run launcher-owned commands without entering inherited startup."""
+    if surface == "cli" and argv[:1] == ["agent"]:
+        return _agent_command(code, argv[1:])
     prog = "elnox-acp" if surface == "acp" else "elnox"
     parser = argparse.ArgumentParser(
         prog=prog, description="Inspect a verified elnox installation.",
-        epilog="Interactive operations require an enrolled disposable Linux session.",
+        epilog=("Use 'elnox agent --help' for profile management. " if surface == "cli" else "")
+        + "Interactive operations require an enrolled disposable Linux session.",
         add_help=False, allow_abbrev=False,
     )
     parser.add_argument("-p", "--profile", help="Select an installed profile")

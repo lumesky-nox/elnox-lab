@@ -155,6 +155,8 @@ def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_
     shutil.copyfile(source / worker.name, worker)
     gateway = code / "elnox_gateway.py"
     shutil.copyfile(source / gateway.name, gateway)
+    agents = code / "elnox_agents.py"
+    shutil.copyfile(source / agents.name, agents)
     runtime = code / "session-runtime"
     tui = runtime / "tui"
     tui.mkdir(parents=True, mode=0o700)
@@ -171,6 +173,7 @@ def provision_session(parent: Path, *, node: Path, dependencies: Path, provider_
     scratch.mkdir(mode=0o700)
     receipt = code / ".elnox-install.json"
     record = json.loads(receipt.read_text(encoding="utf-8"))
+    record["agent_management_sha256"] = hashlib.sha256(agents.read_bytes()).hexdigest()
     record["disposable_session"] = {"provider_port": provider_port, "model": model}
     for name, path in (("worker", worker), ("gateway", gateway), ("node", executable), ("tui", entry)):
         with path.open("rb") as stream:
