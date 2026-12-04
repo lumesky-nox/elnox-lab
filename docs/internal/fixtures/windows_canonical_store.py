@@ -60,8 +60,10 @@ def verify(prefix, source, mode, identity):
     sys.path[:0] = [str(source), str(source / "dependencies")]
     runtime = Path(context["runtime_root"]) / "canonical-store-fixture"
     runtime.mkdir(mode=0o700, exist_ok=True)
-    os.environ.update(HERMES_HOME=str(home), HERMES_RUNTIME_DIR=str(runtime),
-                      HERMES_SHARED_AUTH_DIR=str(runtime), HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_SKIP_PIP="1")
+    os.environ.update(USERPROFILE=str(runtime), APPDATA=str(runtime / "Roaming"),
+                      LOCALAPPDATA=str(runtime / "Local"), TEMP=str(runtime), TMP=str(runtime),
+                      HERMES_HOME=str(home), HERMES_RUNTIME_DIR=str(runtime), HERMES_SHARED_AUTH_DIR=str(runtime),
+                      HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_SKIP_PIP="1")
     from persistence import SessionId
 
     with store["open_store"](windows, context, api["_unique_record"], admit) as database:

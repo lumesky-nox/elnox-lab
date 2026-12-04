@@ -82,6 +82,9 @@ static DWORD read_exact(HANDLE pipe, void *data, DWORD size)
     return ERROR_SUCCESS;
 }
 
+#ifdef ELNOX_PROBE_WORKER
+#include <iphlpapi.h>
+
 static int finish_connect(SOCKET client, int *ready, int *pending_error)
 {
     fd_set writable, exceptional;
@@ -97,9 +100,6 @@ static int finish_connect(SOCKET client, int *ready, int *pending_error)
         return WSAGetLastError();
     return *pending_error || *ready ? *pending_error : WSAETIMEDOUT;
 }
-
-#ifdef ELNOX_PROBE_WORKER
-#include <iphlpapi.h>
 
 enum worker_check {
     DLL_SEARCH = 1, SCRATCH_WRITE, FOREIGN_READ, FOREIGN_WRITE,
@@ -553,7 +553,7 @@ static DWORD provider_io(const ProviderChannel *channel, SOCKET peer, void *buff
     return ERROR_SUCCESS;
 }
 
-static DWORD connect_provider(SOCKET peer, unsigned short port)
+static DWORD connect_provider(const ProviderChannel *channel, SOCKET peer, unsigned short port)
 {
     u_long nonblocking = 1;
     if (ioctlsocket(peer, FIONBIO, &nonblocking) == SOCKET_ERROR)
@@ -564,9 +564,29 @@ static DWORD connect_provider(SOCKET peer, unsigned short port)
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(peer, (struct sockaddr *)&address, sizeof(address)) != SOCKET_ERROR)
         return ERROR_SUCCESS;
-    int ready, pending_error;
     DWORD error = (DWORD)WSAGetLastError();
-    return error == WSAEWOULDBLOCK ? (DWORD)finish_connect(peer, &ready, &pending_error) : error;
+    if (error != WSAEWOULDBLOCK)
+        return error;
+    for (;;) {
+        error = check_cancel(channel);
+        if (error)
+            return error;
+        fd_set writable, exceptional;
+        FD_ZERO(&writable);
+        FD_ZERO(&exceptional);
+        FD_SET(peer, &writable);
+        FD_SET(peer, &exceptional);
+        struct timeval interval = {0, 20000};
+        int ready = select(0, NULL, &writable, &exceptional, &interval);
+        if (ready == SOCKET_ERROR)
+            return (DWORD)WSAGetLastError();
+        if (ready) {
+            int pending = 0, length = sizeof(pending);
+            if (getsockopt(peer, SOL_SOCKET, SO_ERROR, (char *)&pending, &length) == SOCKET_ERROR)
+                return (DWORD)WSAGetLastError();
+            return (DWORD)pending;
+        }
+    }
 }
 
 static DWORD relay_provider_stream(const ProviderChannel *channel, SOCKET peer)
@@ -621,7 +641,7 @@ static DWORD serve_provider(const ProviderChannel *channel, unsigned short port,
     if (error)
         return error;
     SOCKET peer = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    error = peer == INVALID_SOCKET ? (DWORD)WSAGetLastError() : connect_provider(peer, port);
+    error = peer == INVALID_SOCKET ? (DWORD)WSAGetLastError() : connect_provider(channel, peer, port);
     char observed[PROVIDER_PROOF_SIZE];
     if (!error)
         error = provider_io(channel, peer, observed, sizeof(observed), FALSE);
