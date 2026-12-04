@@ -24,7 +24,11 @@
 #define BROKER_WAIT_MS 2500
 
 enum frame_type { BEGIN_REQUEST = 1, CANCEL_REQUEST, STREAM_CHUNK, STREAM_END, STREAM_ERROR, STREAM_CANCELLED };
-enum fixture_mode { DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE, ERROR_PROBE };
+enum fixture_mode {
+    DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
+    DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE
+};
+enum stream_failure { PEER_CLOSED = 1, PEER_TIMEOUT, RESPONSE_LIMIT, BAD_FRAME, BAD_PROVIDER_PROOF, PROVIDER_UNAVAILABLE };
 
 typedef struct {
     BYTE type;
@@ -213,6 +217,18 @@ static DWORD receive_reply(HANDLE pipe, const char *generation, BrokerFrame *fra
     return error ? error : read_exact(pipe, frame->body, frame->length);
 }
 
+static BYTE expected_failure(enum fixture_mode mode)
+{
+    switch (mode) {
+    case DISCONNECT_PROBE: return PEER_CLOSED;
+    case HUNG_PROBE: return PEER_TIMEOUT;
+    case LIMIT_PROBE: return RESPONSE_LIMIT;
+    case DUPLICATE_END_PROBE:
+    case STALE_CANCEL_PROBE: return BAD_FRAME;
+    default: return 0;
+    }
+}
+
 static DWORD broker_exchange(HANDLE request, HANDLE reply, const char *generation, enum fixture_mode mode)
 {
     static const char prompt[] = "Fenko streaming fixture";
@@ -228,21 +244,28 @@ static DWORD broker_exchange(HANDLE request, HANDLE reply, const char *generatio
 
     BrokerFrame frame;
     unsigned chunk = 0;
-    BYTE terminal = mode == CANCEL_PROBE ? STREAM_CANCELLED : mode == ERROR_PROBE ? STREAM_ERROR : STREAM_END;
+    BYTE reason = expected_failure(mode);
+    BYTE terminal = mode == CANCEL_PROBE ? STREAM_CANCELLED : reason ? STREAM_ERROR : STREAM_END;
     while ((error = receive_reply(reply, generation, &frame)) == ERROR_SUCCESS && frame.type == STREAM_CHUNK) {
         if (chunk >= LENGTH(chunks) || frame.length != strlen(chunks[chunk])
             || memcmp(frame.body, chunks[chunk], frame.length))
             return ERROR_INVALID_DATA;
-        if (++chunk == 1 && mode == CANCEL_PROBE) {
-            error = send_request(request, BROKER_VERSION, CANCEL_REQUEST, generation, NULL, 0);
+        chunk++;
+        if (chunk == 1 && mode == WORKER_EXIT_PROBE)
+            ExitProcess(42);
+        if (chunk == 1 && (mode == CANCEL_PROBE || mode == STALE_CANCEL_PROBE)) {
+            if (mode == STALE_CANCEL_PROBE)
+                requested[0] = requested[0] == '0' ? '1' : '0';
+            error = send_request(request, BROKER_VERSION, CANCEL_REQUEST, requested, NULL, 0);
             if (error)
                 return error;
         }
     }
     if (error)
         return error;
-    unsigned required = mode == CANCEL_PROBE ? 1 : mode == ERROR_PROBE ? 0 : (unsigned)LENGTH(chunks);
-    if (frame.type != terminal || frame.length || (mode != ERROR_PROBE && chunk != required))
+    unsigned required = mode == CANCEL_PROBE || mode == STALE_CANCEL_PROBE ? 1 : reason ? 0 : (unsigned)LENGTH(chunks);
+    if (frame.type != terminal || frame.length != (reason ? 1 : 0) || (reason && frame.body[0] != reason)
+        || chunk != required)
         return ERROR_INVALID_DATA;
     CloseHandle(request);
     DWORD count;
@@ -550,6 +573,19 @@ static DWORD relay_provider_stream(const ProviderChannel *channel, SOCKET peer)
     return ERROR_INVALID_DATA;
 }
 
+static BYTE stream_failure_reason(DWORD error)
+{
+    switch (error) {
+    case ERROR_HANDLE_EOF: return PEER_CLOSED;
+    case WAIT_TIMEOUT:
+    case WSAETIMEDOUT: return PEER_TIMEOUT;
+    case ERROR_BUFFER_OVERFLOW: return RESPONSE_LIMIT;
+    case ERROR_INVALID_DATA: return BAD_FRAME;
+    case ERROR_ACCESS_DENIED: return BAD_PROVIDER_PROOF;
+    default: return PROVIDER_UNAVAILABLE;
+    }
+}
+
 static DWORD serve_provider(const ProviderChannel *channel, unsigned short port, const char *proof,
                             enum fixture_mode mode)
 {
@@ -583,12 +619,13 @@ static DWORD serve_provider(const ProviderChannel *channel, unsigned short port,
     ProviderChannel terminal = *channel;
     terminal.deadline = GetTickCount64() + 500;
     BYTE state = error == ERROR_CANCELLED ? STREAM_CANCELLED : error ? STREAM_ERROR : STREAM_END;
-    DWORD report = send_reply(&terminal, state, NULL, 0);
+    BYTE reason = state == STREAM_ERROR ? stream_failure_reason(error) : 0;
+    DWORD report = send_reply(&terminal, state, reason ? &reason : NULL, reason ? 1 : 0);
     if (report)
         return report;
-    if ((!error && mode != ERROR_PROBE && mode != CANCEL_PROBE)
+    if ((!error && mode != CANCEL_PROBE)
         || (error == ERROR_CANCELLED && mode == CANCEL_PROBE)
-        || (error && error != ERROR_ACCESS_DENIED && mode == ERROR_PROBE))
+        || (reason && mode >= DISCONNECT_PROBE && mode <= STALE_CANCEL_PROBE))
         return ERROR_SUCCESS;
     return error ? error : ERROR_INVALID_DATA;
 }
@@ -833,7 +870,7 @@ int wmain(int argc, wchar_t **argv)
     if (argc == 9) {
         wchar_t *end;
         unsigned long selected = wcstoul(argv[8], &end, 10);
-        if (!selected || *end || selected > ERROR_PROBE)
+        if (!selected || *end || selected > WORKER_EXIT_PROBE)
             return 1;
         mode = (enum fixture_mode)selected;
     }

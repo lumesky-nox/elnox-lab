@@ -456,16 +456,20 @@ def _exercise_stream(listener, proof, scenario):
             _send_provider_stream(connection, (b"", b""))
         elif scenario == "oversized":
             connection.sendall((129).to_bytes(2, "big"))
-        elif scenario == "cancel":
+        elif scenario in {"cancel", "stale-cancel", "worker-exit"}:
             _send_provider_stream(connection, _STREAM[:1])
         # For the hung provider, send no bytes and observe bounded withdrawal.
-        if connection.recv(1):
-            raise RuntimeError(f"provider socket for {scenario} carried data after the request")
+        try:
+            if connection.recv(1):
+                raise RuntimeError(f"provider socket for {scenario} carried data after the request")
+        except ConnectionResetError:
+            if scenario != "duplicate-end":
+                raise
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):
     scenarios = {"stream": 1, "cancel": 2, "stale": 3, "malformed": 4, "disconnect": 5,
-                 "hung": 5, "oversized": 5, "duplicate-end": 5}
+                 "hung": 6, "oversized": 7, "duplicate-end": 8, "stale-cancel": 9, "worker-exit": 10}
     for scenario, mode in scenarios.items():
         scratch = generation / ("provider-" + scenario)
         scratch.mkdir(mode=0o700)
@@ -495,7 +499,10 @@ def _verify_provider_streams(launcher, worker, generation, windows, foreign):
                     raise RuntimeError(f"{scenario} channel reached the provider")
             else:
                 serving.result()
-                if result.returncode or "bounded broker stream reached its expected terminal frame" not in (
+                if scenario == "worker-exit":
+                    if result.returncode != 1 or "streaming provider probe failed (Win32 result 109)" not in result.stderr:
+                        raise RuntimeError(f"broker did not withdraw after its worker exited: {result.stderr}")
+                elif result.returncode or "bounded broker stream reached its expected terminal frame" not in (
                         scratch / "worker-trace").read_text(encoding="ascii"):
                     raise RuntimeError(f"{scenario} stream did not settle: {result.stderr}")
         print(f"Confined provider stream verified: {scenario}.", flush=True)
