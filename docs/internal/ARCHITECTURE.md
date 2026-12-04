@@ -30,7 +30,7 @@ The cross-product ownership decision and its limits are recorded in COINSTALL_AR
 
 ## Implemented elnox presentation boundaries
 
-`elnox_bootstrap.py:_product_command` selects a fixture command name and admits a checked Linux receipt before returning help, version or status. The full runtime handoff remains pending. `apps/desktop/electron/product-identity.ts:desktopPresentationName` supplies window and menu labels separately from application and storage identifiers. In Python, `hermes_cli/default_soul.py` supplies Fenko for first-run seeding and the home prompt fallback. `agent/system_prompt.py:_identity_parts` prefers the active profile's SOUL and uses a neutral fallback for unconfigured subagents. Existing session prompt restoration remains upstream behavior. See TEST_RESULTS.md for runtime and snapshot verification.
+`elnox_bootstrap.py:_product_command` admits the checked Linux receipt before returning help, version or status. A source prefix with an enrolled mock runtime can continue to the owned gateway for retained CLI, Ink and ACP sessions. `apps/desktop/electron/product-identity.ts:desktopPresentationName` supplies window and menu labels separately from application and storage identifiers. In Python, `hermes_cli/default_soul.py` supplies Fenko for first-run seeding and the home prompt fallback. `agent/system_prompt.py:_identity_parts` prefers the active profile's SOUL and uses a neutral fallback for unconfigured subagents. Existing session prompt restoration remains upstream behavior. See TEST_RESULTS.md for runtime and snapshot verification.
 
 ## Managed agent identity
 
