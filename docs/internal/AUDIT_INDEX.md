@@ -53,6 +53,8 @@ Inspected `elnox-entry.ts`, `elnox-startup.ts`, `main.ts` pre-ready identity/sin
 
 The repeat follow-up covers controlled broker timeout and EOF, fixed failure diagnostics, retained state and the namespace prerequisite for native Electron. The isolated flag adapter covers the admitted `config.yaml`, conflicting ambient paths and profile selection, linked files, bounded reads and display-only projection. The full inherited ready chain and renderer transport remain separate. [Repeat evidence](TEST_RESULTS.md#native-repeat-diagnostics-and-host-regression) · [Configuration tests](TEST_RESULTS.md#isolated-early-launch-configuration)
 
+The isolated chat bridge audit follows the broker grant through canonical socket attestation, the main-process sender guard, preload events and retained transcript replay. It covers launcher and gateway identity on Linux without activating the inherited renderer. The Windows preparation audit identifies where the current bootstrap, packaging and signing paths still depend on inherited identity. [Chat evidence](TEST_RESULTS.md#owned-desktop-chat-and-windows-admission-preparation) · [Windows packaging](DISTRIBUTION.md#private-windows-alpha-preparation)
+
 ## Default-agent identity coverage
 
 | Boundary | Reviewed implementation and verification |

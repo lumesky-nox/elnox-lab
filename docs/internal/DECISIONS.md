@@ -27,3 +27,7 @@ Report the last fixed gateway startup phase and distinguish a rendezvous timeout
 ## Isolate the early display configuration read
 
 Use the installed bootstrap's profile lease and checked file reader for `desktop.electron_flags`. The pre-ready diagnostic returns an Ozone platform and hint limited to x11 and wayland. Apply either setting only in a future verified owned launch. The existing renderer can reach a private alpha after the owned main-process connection and narrow transcript reads are available. [Alpha acceptance](NEXT_SESSION.md#private-desktop-alpha)
+
+## Keep desktop chat tickets in the owning process
+
+The isolated client uses a one-use grant from the parent-checked broker. The main process checks the canonical authority on its own direct socket and forwards only admitted text operations and canonical events to the scoped renderer interface. The previous URL-based renderer connection won't be used to hand over an ownership grant. Native renderer activation, product identity selection and external credentials retain separate acceptance requirements. [IPC contract](INTERFACES.md#isolated-owned-chat-ipc)

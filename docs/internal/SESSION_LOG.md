@@ -128,3 +128,7 @@ Alt 1 resumed from `303ca306e989fd6a677beb454cd9e2489a24398c` and added startup 
 ## 2026-12-04 — Isolated early desktop configuration
 
 Main resumed at `7aad730e388f1d2782c2412048658550cd81d4b8`. The host was unchanged, so the recorded namespace failure was carried forward. At `36d31dd8b8ef452808bb4ab00b2f03176d877f80`, the build-bound probe reads only the admitted profile's launch flag stanza and returns typed Linux display choices. The tests exercise hostile ambient selection, unsafe files and the existing installed broker entry. The handoff defines the remaining connection and native installer boundaries for a private desktop alpha. [Tests](TEST_RESULTS.md#isolated-early-launch-configuration) · [Handoff](NEXT_SESSION.md#private-desktop-alpha)
+
+## 2026-12-04 — Owned desktop chat and Windows receipt preparation
+
+Started from `a01928426efb89edda1bddba0321129a9fc36f4c`. Pushed the native Windows receipt harness and private packaging checklist at `676b7c3d88dac13ab2090e42d3f3b5fb5840b4ab`. Pushed the isolated chat bridge at `3d64ca8e0ec4f007f3484cb726466e4ace6e2e2f`. The installed fixture streamed a mock reply and restored the same Fenko conversation across two independent gateway generations through an IPC shim. The earlier evidence for one integrated native Electron launch still applies. The next native rerun remains blocked by environment availability. [Test ledger](TEST_RESULTS.md#owned-desktop-chat-and-windows-admission-preparation) · [Handoff](NEXT_SESSION.md#owned-desktop-chat-bridge)

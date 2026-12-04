@@ -94,6 +94,8 @@ The explicit source installer publishes an installation/principal/inode-bound st
 
 For integrated restart and crash acceptance, require a sandbox-capable native host and independently verified fresh generations. A startup milestone in child stderr is diagnostic only. It cannot redeem a ticket, attest the generation, or authorize removal of a singleton artifact.
 
+For the owned chat path, retain the one-use grant in the verified main process and keep attachment tied to one admitted profile and gateway epoch. Scope IPC by the originating web contents, its active top-level frame and admitted document. Do not reuse the inherited renderer's URL-bearing connection exchange for this path. The isolated bridge uses normal canonical session IDs and events. [Transport scope](BOOTSTRAP_OWNERSHIP.md#isolated-owned-chat-transport)
+
 ## Owned Linux roster migration
 
 Agent identity is inside the existing verified elnox installation boundary. The explicit v1-to-v2 transaction uses the source receipt, resolver, peer exclusion, installation and profile leases before moving directory entries. It refuses live gateways and keeps the inherited data-root namespace and the session-store identities intact. The v2 bootstrap verifies Fenko before granting managed startup authority. Native service ownership and credential-store contracts continue to apply independently. See [offline roster migration](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration) and [blocked cases](BLOCKERS.md#roster-collisions-and-production-surfaces).

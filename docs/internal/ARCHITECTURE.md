@@ -42,7 +42,7 @@ The explicit source installer transaction enrolls the desktop state inode. `elno
 
 The supervisor distinguishes startup rendezvous timeout, early EOF and malformed proof. The controlled Electron broker also distinguishes a status timeout from child exit. Fixed startup milestones may reach local stderr after failure. They are excluded from the renderer, checked status and proof of ownership.
 
-The isolated display configuration probe uses the build-pinned bootstrap, the admitted profile lease and the existing directory-relative file checks. It projects two typed Ozone settings through the current launch parser. The managed window and broker have no dependency on the inherited flag reader. For an existing-renderer alpha, the next ownership boundary is a main-process connection pinned to the broker's admitted generation. [Configuration probe](BOOTSTRAP_OWNERSHIP.md#isolated-early-launch-configuration) · [Alpha scope](NEXT_SESSION.md#private-desktop-alpha)
+The isolated display configuration probe uses the build-pinned bootstrap, the admitted profile lease and the existing directory-relative file checks. It projects two typed Ozone settings through the current launch parser. The managed window and broker have no dependency on the inherited flag reader. The isolated chat transport provides a main-process connection pinned to the broker's admitted generation. Its IPC is attached to one exact top-level file renderer, with no connection URL, profile switch or ticket in the renderer contract. Native application wiring still needs the verified window and restricted preload. [Configuration probe](BOOTSTRAP_OWNERSHIP.md#isolated-early-launch-configuration) · [Chat IPC](INTERFACES.md#isolated-owned-chat-ipc)
 
 ## Managed agent identity
 

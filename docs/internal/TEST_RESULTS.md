@@ -396,3 +396,37 @@ node --check scripts/elnox-desktop-admission.test.mjs
 ```
 
 Electron TypeScript, ESLint with zero warnings after correcting a spacing warning, the bundle test's Node syntax check, changed-file Ruff, staged `health,blob-size,shims` and Git whitespace checks passed. No renderer or startup switch activation, inherited main, real credentials or Windows packaging was exercised.
+
+## Owned desktop chat and Windows admission preparation
+
+Started at `a01928426efb89edda1bddba0321129a9fc36f4c`. The managed cloud environment was unchanged. The prior native repeat investigation already established the read-only UID map on the host and the namespace refusal in its standard offline container. No identical native attempt was repeated. One prior real combined launch and the storage-only repeat/crash evidence stand. Combined native repeat, contention and crash remain open.
+
+The isolated bridge at `3d64ca8e0ec4f007f3484cb726466e4ace6e2e2f` was tested with the installed Linux source prefix, the real gateway, an enrolled mock provider, SQLite and an Electron IPC shim. It created a conversation, received ordered text deltas and completion, closed the broker, listed and opened the retained conversation on the next launch, and delivered the earlier user/assistant exchange to the mock provider on the follow-up. The two gateway instances differed and the installed Fenko session ID remained the same. The fixture confirmed clean owned scratch withdrawal, preserved the synthetic Hermes root and rejected unrelated frames and unsupported requests. The inherited renderer and real Electron did not run.
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_bootstrap.py tests/test_elnox_bootstrap_platform.py \
+  tests/test_elnox_desktop_admission.py tests/test_elnox_owned_gateway.py tests/test_product_ownership.py \
+  tests/test_elnox_agents.py tests/test_elnox_session_store.py --file-retries 0 --file-timeout 240
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 280 \
+  -k owned_desktop_chat_ipc
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 280 \
+  -k overlapping_turns
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 300 \
+  -k 'desktop_backend_broker or desktop_window_bundle'
+```
+
+The offline Debian runner used CPython 3.14.10 and Node 26.12.1. The seven-file regression recorded 221 passes and six Windows/macOS skips. The new IPC case, live Hermes coexistence case, broker lifetime case and repeat window-bundle case all passed. This is 225 distinct Python passes. Initial IPC attempts failed at ESM bundle loading, then at prompt admission without a canonical input ID. The final bundle includes the existing Node require shim, and the main adapter supplies an input ID when the caller omits it. The final live fixture passed.
+
+```sh
+cd apps/desktop
+HERMES_PYTHON=/tmp/elnox-acp-fixture/venv/bin/python ./node_modules/.bin/vitest run --project electron \
+  electron/elnox-window-backend.test.ts scripts/elnox-desktop-admission.test.mjs \
+  scripts/bundle-electron-main.test.mjs --maxWorkers 1
+./node_modules/.bin/tsc -p tsconfig.electron.json --noEmit --tsBuildInfoFile /tmp/elnox-owned-chat.tsbuildinfo
+../../node_modules/.bin/eslint electron/elnox-chat-bridge.ts electron/elnox-owned-chat.ts \
+  electron/elnox-window-backend.ts electron/elnox-window-backend.test.ts --max-warnings 0
+```
+
+The Electron/Node suite passed 39 tests with zero failures or skips. Changed-file Ruff, Node fixture syntax, Electron TypeScript and ESLint, staged `health,blob-size,shims` and Git whitespace checks passed. TypeScript had initially rejected a supplemental check that called an undocumented WebContents method. The final adapter binds the exact file frame, and sandbox construction remains the responsibility of the verified window path.
+
+The Windows harness at `676b7c3d88dac13ab2090e42d3f3b5fb5840b4ab` passed Linux syntax, help and the non-Windows refusal check (exit 2). There was no unelevated native Windows runner to execute the positive and refusal cases. No Windows application or installer was generated. [Windows readiness](DISTRIBUTION.md#private-windows-alpha-preparation)

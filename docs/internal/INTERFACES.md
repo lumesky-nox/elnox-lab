@@ -62,4 +62,8 @@ The startup diagnostic for the native probe goes to local stderr and identifies 
 
 The separate opt-in `--elnox-probe-launch-config` diagnostic returns `profile` and `launch_config.platform` / `launch_config.hint`. Each choice is `x11`, `wayland` or null. It applies no Electron switches and starts no backend. [Administration boundary](BOOTSTRAP_OWNERSHIP.md#isolated-early-launch-configuration)
 
+## Isolated owned chat IPC
+
+`createElnoxChatBridge` requests canonical create, list, resume, detach, event replay, interrupt and text submit methods. The main handler sets the disposable launch source and stored list scope and supplies canonical request IDs when absent. Stream events retain the gateway's existing event parameters and sequence. The only additional notification reports transport closure. The bridge is exercised in an IPC shim, with the real owned gateway. It is separate from the inherited `hermes:connection` URL exchange until native renderer integration. [Transport ownership](BOOTSTRAP_OWNERSHIP.md#isolated-owned-chat-transport)
+
 The owned probe adds `backend.status` beside its existing `health` and `active_profile` results. The private, selector-free `GET /api/status` returns `version`, `auth_required`, `gateway_running`, `gateway_state`, `install_id`, `profile` and `instance_id`. Reuse the native GET path only after the app can obtain a fresh grant from the verified child. This subset is intentionally smaller than the normal renderer's dashboard status type. The renderer IPC and Alt 2 chat response contracts retain their current fields and IDs. Retained sessions use the existing canonical `session.list` reader.
