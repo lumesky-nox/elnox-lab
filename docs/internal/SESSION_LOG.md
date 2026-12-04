@@ -91,3 +91,9 @@ Recovered `elnox-development` at `f260b130` and configured the owner-approved Gi
 ## 2026-12-04 — installed Linux lifecycle
 
 Integrated the retained Linux installer, license verification, ownership-checked agent management, retained SQLite storage and read-only desktop admission. Commits and verification scopes are in [NEXT_SESSION.md](NEXT_SESSION.md) and [TEST_RESULTS.md](TEST_RESULTS.md). The Linux source install exposes management and storage diagnostics. Persisted runtime attachment, Electron main and native OS integration remain separate gates. See [OWNER_ACTIONS.md](OWNER_ACTIONS.md) for release decisions.
+
+## 2026-12-04 — Installed retained runtime and Desktop backend probe
+
+Resumed Main work from `7711eb5f17`. Pushed installed mock-runtime SQLite attachment at `b9d3d35ae9` and the build-bound Desktop backend probe at `9b69c84e20`. The runtime keeps scratch isolated and chooses a working directory that survives gateway generations. Installed CLI, Ink and ACP preserved transcripts across restart. The tests covered profile rename and resume, configuration edits, cancellation, terminal cleanup and concurrent stock Hermes and elnox turns.
+
+Five distinct installed end-to-end cases passed across scoped runs, including the Desktop bundle with an app shim and the guarded native HTTP profile read. Twelve Desktop admission, 66 gateway/bootstrap, 17 storage and two scratch runtime regressions passed. See TEST_RESULTS.md for retries and exact scope. Alt 1 should start from the checked Desktop probe and map the next required startup reads before enabling inherited main. The UI audit branches, `main` and the reserved release repository were outside the work.
