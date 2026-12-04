@@ -345,7 +345,23 @@ def _verify_pinned_sidecar_commit(windows, database, connection):
     print("NTFS pins refused live WAL and SHM replacement through the SQLite commit.")
 
 
-def _verify_confinement(prefix, native_assets, foreign, canonical):
+def _verify_canonical_store(prefix, source):
+    identity = "elnox-windows-" + uuid4().hex
+    script = Path(__file__).with_name("windows_canonical_store.py")
+    command = [sys.executable, "-I", "-S", "-B", script, prefix, source]
+    expectations = {
+        "write": {"session_id": identity, "rows": 2, "pinned_sidecars": ["state.db-wal", "state.db-shm"]},
+        "restore": {"session_id": identity, "profile": "fenko", "rows": 2},
+    }
+    for mode, expected in expectations.items():
+        result = subprocess.run([*command, mode, identity], cwd=prefix, env=_environment(),
+                                capture_output=True, text=True, timeout=35, check=False)
+        if result.returncode or json.loads(result.stdout) != expected:
+            raise RuntimeError(f"trusted Windows canonical store {mode} failed: {result.stderr.strip()}")
+    print("Trusted Windows canonical writer pinned WAL/SHM through commit; a fresh process restored Fenko's exact transcript.")
+
+
+def _verify_confinement(prefix, native_assets, foreign, canonical, storage_source):
     code = prefix / "code"
     api = runpy.run_path(str(code / "elnox_bootstrap.py"))
     context = api["_admit"](code, "desktop", "fenko")
@@ -390,6 +406,11 @@ def _verify_confinement(prefix, native_assets, foreign, canonical):
                                                 canonical)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
+            if storage_source:
+                try:
+                    _verify_canonical_store(prefix, storage_source)
+                except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                    failures.append(exc)
             if failures:
                 raise ExceptionGroup("Native confinement verification failed", failures)
 
@@ -579,7 +600,7 @@ def _run_confinement(launcher, worker, scratch, foreign):
     print(evidence.strip())
 
 
-def verify_source_install(root, *, native_assets=None, canonical=None):
+def verify_source_install(root, *, native_assets=None, canonical=None, storage_source=None):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
     survivor = peer / "config.yaml"
@@ -622,7 +643,7 @@ def verify_source_install(root, *, native_assets=None, canonical=None):
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)
     if native_assets is not None:
-        _verify_confinement(prefix, native_assets, survivor, canonical)
+        _verify_confinement(prefix, native_assets, survivor, canonical, storage_source)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')
@@ -748,6 +769,7 @@ def main():
     parser.add_argument("--launcher-digest")
     parser.add_argument("--canonical-archive", type=Path)
     parser.add_argument("--canonical-digest")
+    parser.add_argument("--storage-source", type=Path)
     parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -764,12 +786,14 @@ def main():
     canonical = (args.canonical_archive, args.canonical_digest)
     if bool(native_assets) != all(canonical) or (any(canonical) and not all(canonical)):
         parser.error("native confinement requires a canonical source archive and its SHA-256 digest")
+    if args.storage_source and not native_assets:
+        parser.error("canonical storage verification requires the native fixture")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
-        verify_source_install(root, native_assets=native_assets, canonical=canonical)
+        verify_source_install(root, native_assets=native_assets, canonical=canonical, storage_source=args.storage_source)
     print("Windows receipt admission and source installation checks passed")
 
 
