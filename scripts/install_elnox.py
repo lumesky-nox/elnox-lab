@@ -37,7 +37,7 @@ from product_ownership import observe_directory
 
 _STAGED_BIN = ".elnox-bin"
 _PAYLOADS = {"elnox_bootstrap.py": "bootstrap_sha256", "product_ownership.py": "resolver_sha256",
-             "SOUL.md": "soul_sha256"}
+             "SOUL.md": "soul_sha256", "LICENSE": "license_sha256"}
 _OPTIONAL_PAYLOADS = {"elnox_agents.py": "agent_management_sha256",
                       "elnox_session_store.py": "session_store_sha256"}
 
@@ -127,7 +127,7 @@ def _initial_receipt(stage: int, prefix: Path, uid: int, foreign: list[str]) -> 
             "account_data_base": str(prefix), "runtime_root": str(prefix / "runtime"),
             "data_root": str(prefix / ".elnox"), "desktop_user_data": str(prefix / "desktop-state"),
             "directories": directories, "foreign_roots": foreign,
-            "source_install_version": 1, "launcher_interpreter": str(interpreter),
+            "source_install_version": 2, "launcher_interpreter": str(interpreter),
             **_stage_payload(code, uid),
         }
         raw = _json(record)
@@ -163,7 +163,13 @@ def _read_installation(prefix: Path, package: int, uid: int) -> tuple[dict, dict
             raw = _read_record(code, RECEIPT, uid, MAX_RECEIPT_BYTES, private=True)
             record, inventory = _parse_installation(raw, prefix / "code", f"uid:{uid}", _identity(code))
             _refuse_pending_recovery(code, uid)
-            for name, key in {**_PAYLOADS, **_OPTIONAL_PAYLOADS}.items():
+            source_version = record.get("source_install_version")
+            if type(source_version) is not int or source_version not in {1, 2}:
+                raise BootstrapRefusal("unsupported source installation version")
+            payloads = {**_PAYLOADS, **_OPTIONAL_PAYLOADS}
+            if source_version == 1 and "license_sha256" not in record:
+                del payloads["LICENSE"]
+            for name, key in payloads.items():
                 if name in _OPTIONAL_PAYLOADS and key not in record and _entry_stat(code, name) is None:
                     continue
                 content = _read_record(code, name, uid, MAX_RESOLVER_BYTES, private=True)
@@ -171,8 +177,7 @@ def _read_installation(prefix: Path, package: int, uid: int) -> tuple[dict, dict
                     raise BootstrapRefusal(f"installed file does not match its receipt: {name}")
     except FileNotFoundError as exc:
         raise BootstrapRefusal(f"{prefix} lacks an intact source installation; choose an unused prefix") from exc
-    if (type(record.get("source_install_version")) is not int or record["source_install_version"] != 1
-            or inventory.get(prefix) != _identity(package) or prefix / "bin" not in inventory):
+    if inventory.get(prefix) != _identity(package) or prefix / "bin" not in inventory:
         raise BootstrapRefusal("source installation receipt does not match this prefix and launcher directory")
     for key, path in (("account_data_base", prefix), ("data_root", prefix / ".elnox"),
                       ("runtime_root", prefix / "runtime"), ("desktop_user_data", prefix / "desktop-state")):

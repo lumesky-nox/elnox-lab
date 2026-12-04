@@ -1,6 +1,7 @@
 """Run the retained Linux installer and its published command files."""
 
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -89,6 +90,9 @@ def test_source_install_and_admitted_launch_preserve_synthetic_hermes_in_both_or
 
     receipt = json.loads((prefix / _RECEIPT).read_bytes())
     assert receipt["principal"] == f"uid:{os.getuid()}"
+    license_bytes = (prefix / "code/LICENSE").read_bytes()
+    assert license_bytes == (_REPO / "LICENSE").read_bytes()
+    assert receipt["license_sha256"] == hashlib.sha256(license_bytes).hexdigest()
     assert all(receipt["directories"][str(prefix / name)] == _identity(prefix / name)
                for name in (".", ".elnox", "code", "runtime", "bin"))
     profiles = prefix / ".elnox/profiles"
@@ -128,6 +132,44 @@ def test_repeat_install_preserves_renamed_deleted_and_edited_profiles(tmp_path):
     assert _snapshot(prefix) == before
     assert _status(prefix)["profile"] == "default"
     assert _status(prefix, "--profile", "my-assistant")["profile"] == "my-assistant"
+
+
+def test_repeat_install_accepts_version_one_source_receipt_without_license(tmp_path):
+    prefix = tmp_path / "elnox"
+    installed = _install(prefix)
+    assert installed.returncode == 0, installed.stderr
+    receipt = prefix / _RECEIPT
+    record = json.loads(receipt.read_bytes())
+    record["source_install_version"] = 1
+    del record["license_sha256"]
+    receipt.write_text(json.dumps(record), encoding="utf-8")
+    (prefix / "code/LICENSE").unlink()
+    before = _snapshot(prefix)
+
+    repeated = _install(prefix)
+    assert repeated.returncode == 0, repeated.stderr
+    assert _snapshot(prefix) == before
+    assert _status(prefix)["profile"] == "morphy"
+
+
+@pytest.mark.parametrize("removed_digest", [True, False], ids=["missing-digest", "damaged-license"])
+def test_repeat_install_refuses_invalid_enrolled_license(tmp_path, removed_digest):
+    prefix = tmp_path / "elnox"
+    installed = _install(prefix)
+    assert installed.returncode == 0, installed.stderr
+    if removed_digest:
+        receipt = prefix / _RECEIPT
+        record = json.loads(receipt.read_bytes())
+        del record["license_sha256"]
+        receipt.write_text(json.dumps(record), encoding="utf-8")
+    else:
+        (prefix / "code/LICENSE").write_text("corrupted license\n", encoding="utf-8")
+    before = _snapshot(prefix)
+
+    refused = _install(prefix)
+    assert refused.returncode == 1
+    assert ("license_sha256" if removed_digest else "installed file does not match its receipt: LICENSE") in refused.stderr
+    assert _snapshot(prefix) == before
 
 
 def test_concurrent_installers_publish_only_one_installation(tmp_path):
