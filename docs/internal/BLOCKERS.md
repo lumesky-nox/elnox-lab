@@ -59,7 +59,7 @@ Desktop bundles pin the installation receipt and must be rebuilt and verified ag
 
 ## Native Desktop startup boundary
 
-The inherited main applies user data and obtains a singleton at module initialization. Its ready chain can use legacy safeStorage and persistent partitions. Backend startup can read saved remote routes, invoke the ordinary gateway resolver or run installer and restart paths. Keep that import gated pending an admitted early-config adapter and separation of persistent writers. The outer cloud host's `/proc/self/uid_map` is read-only. Use the [offline native fixture](BOOTSTRAP_OWNERSHIP.md#native-window-and-gateway-handoff) for Chromium acceptance. A leftover singleton after abnormal native exit remains quarantined pending an ownership-aware recovery design. [Ordered dependencies](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary)
+The inherited main applies user data and obtains a singleton at module initialization. Its ready chain can use legacy safeStorage and persistent partitions. Backend startup can read saved remote routes, invoke the ordinary gateway resolver or run installer and restart paths. The admitted early-config read is verified in an isolated probe. Keep inherited main gated until native repeat acceptance and separation of persistent writers, credentials and backend selection. A leftover singleton after abnormal native exit remains quarantined pending an ownership-aware recovery design. [Ordered dependencies](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary)
 
 ## Native desktop repeat acceptance
 

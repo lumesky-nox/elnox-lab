@@ -368,3 +368,31 @@ HERMES_PYTHON=/tmp/elnox-acp-fixture/venv/bin/python ./node_modules/.bin/vitest 
 ```
 
 Node 26.12.1 recorded 22 passes across the two files, with zero failures or skips. The suite covers generation pinning, an early exit with a known gateway diagnostic, rejection of unrelated stderr and deadline expiry. Electron TypeScript, targeted ESLint, changed-file Ruff, Git whitespace and the staged `health,blob-size,shims` checks passed. No inherited main, real accounts, production services, Windows or macOS were run.
+
+## Isolated early launch configuration
+
+Main started at `7aad730e388f1d2782c2412048658550cd81d4b8` and added the admitted launch-config adapter at `36d31dd8b8ef452808bb4ab00b2f03176d877f80`. The environment status confirmed the same host as the prior native repeat investigation. The namespace prerequisite remained blocked there and the same preflight was not repeated. The first prior native integrated launch, separate storage-only crash refusal and later shim results retain their original scope. Integrated native repeat, contention and crash are still unverified.
+
+CPython 3.14.10 ran the focused tests in the disposable offline Debian container. The first command passed 109 tests and skipped five native-platform cases. The second passed one installed-bundle case against the live retained gateway. It ran the bundle twice with the Electron shim, kept Fenko's session, and confirmed distinct gateways and cleanup.
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_desktop_admission.py tests/test_elnox_bootstrap.py \
+  tests/test_elnox_bootstrap_platform.py tests/test_elnox_agents.py tests/test_elnox_session_store.py \
+  --file-timeout 240 --file-retries 0
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-timeout 240 --file-retries 0 \
+  -k desktop_window_bundle
+```
+
+The Electron suite passed 47 tests with zero failures or skips on Node 26.12.1. The installed entry read Fenko even with conflicting Hermes paths, an ambient agent, a CLI sticky profile and a competing argv selector. The explicit admitted Python operation returned only scout's flags when asked for scout. The bundle projected only x11 or wayland choices. It completed with FIFO fixtures in place of dotenv and auth files, left both installations untouched, used defaults for missing configuration and refused a symlink, hard link, writable-by-peers or oversized config. The ordinary bundle and WSLg tests continued to pass.
+
+```sh
+cd apps/desktop
+HERMES_PYTHON=/tmp/elnox-acp-fixture/venv/bin/python ./node_modules/.bin/vitest run --project electron \
+  scripts/elnox-desktop-admission.test.mjs scripts/bundle-electron-main.test.mjs \
+  electron/elnox-window-backend.test.ts electron/wslg-launch.test.ts electron/renderer-heap-flags.test.ts --maxWorkers 1
+./node_modules/.bin/tsc -p tsconfig.electron.json --noEmit --tsBuildInfoFile /tmp/elnox-main-preconfig.tsbuildinfo
+../../node_modules/.bin/eslint electron/elnox-entry.ts electron/elnox-startup.ts electron/wslg-launch.ts --max-warnings 0
+node --check scripts/elnox-desktop-admission.test.mjs
+```
+
+Electron TypeScript, ESLint with zero warnings after correcting a spacing warning, the bundle test's Node syntax check, changed-file Ruff, staged `health,blob-size,shims` and Git whitespace checks passed. No renderer or startup switch activation, inherited main, real credentials or Windows packaging was exercised.

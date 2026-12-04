@@ -23,3 +23,7 @@ Serve the existing `/api/status` path on the restricted gateway. Project the enr
 ## Diagnose native startup within the existing deadlines
 
 Report the last fixed gateway startup phase and distinguish a rendezvous timeout, early EOF and Electron broker timeout. Treat diagnostics as local evidence only. The gateway still requires the same startup marker, private peer and generation proof. Leave the inherited configuration reader and main gated until the integrated native run verifies clean restart and safe crash refusal. [Repeat acceptance](BLOCKERS.md#native-desktop-repeat-acceptance)
+
+## Isolate the early display configuration read
+
+Use the installed bootstrap's profile lease and checked file reader for `desktop.electron_flags`. The pre-ready diagnostic returns an Ozone platform and hint limited to x11 and wayland. Apply either setting only in a future verified owned launch. The existing renderer can reach a private alpha after the owned main-process connection and narrow transcript reads are available. [Alpha acceptance](NEXT_SESSION.md#private-desktop-alpha)

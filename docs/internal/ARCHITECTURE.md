@@ -42,6 +42,8 @@ The explicit source installer transaction enrolls the desktop state inode. `elno
 
 The supervisor distinguishes startup rendezvous timeout, early EOF and malformed proof. The controlled Electron broker also distinguishes a status timeout from child exit. Fixed startup milestones may reach local stderr after failure. They are excluded from the renderer, checked status and proof of ownership.
 
+The isolated display configuration probe uses the build-pinned bootstrap, the admitted profile lease and the existing directory-relative file checks. It projects two typed Ozone settings through the current launch parser. The managed window and broker have no dependency on the inherited flag reader. For an existing-renderer alpha, the next ownership boundary is a main-process connection pinned to the broker's admitted generation. [Configuration probe](BOOTSTRAP_OWNERSHIP.md#isolated-early-launch-configuration) · [Alpha scope](NEXT_SESSION.md#private-desktop-alpha)
+
 ## Managed agent identity
 
 `elnox_bootstrap.py:AGENT_ROSTER` sets the order and role metadata for Fenko, scout, echo and null. `elnox_provision.py` seeds their normal named-profile directories. The receipt requires a v2 seed that binds Fenko's directory identity. Explicit specialist selection changes the admitted profile for that invocation and preserves `home_agent`. The managed gateway inherits the verified profile through its existing lease and rendezvous. Stored sessions remain bound to profile and database identity. The independent inherited `default` layout remains available to Hermes source paths. See [agent management and migration](BOOTSTRAP_OWNERSHIP.md#installed-agent-management).
