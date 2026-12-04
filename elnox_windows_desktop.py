@@ -1,6 +1,6 @@
 """Start the receipt-bound Windows desktop probe without inherited startup."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import hashlib
@@ -8,8 +8,10 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
-import sys
+import time
+from uuid import uuid4
 
 
 class _BasicLimits(c.Structure):
@@ -25,6 +27,77 @@ class _JobLimits(c.Structure):
         ("basic", _BasicLimits), ("io", c.c_ulonglong * 6), ("process_memory", c.c_size_t),
         ("job_memory", c.c_size_t), ("peak_process_memory", c.c_size_t), ("peak_job_memory", c.c_size_t),
     ]
+
+
+class _SecurityAttributes(c.Structure):
+    _fields_ = [("size", w.DWORD), ("descriptor", c.c_void_p), ("inherit", w.BOOL)]
+
+
+@contextmanager
+def _handoff_pipe(principal):
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    security = c.WinDLL("advapi32", use_last_error=True)
+    sddl = security.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    sddl.argtypes = [w.LPCWSTR, w.DWORD, c.POINTER(c.c_void_p), c.c_void_p]
+    sddl.restype = w.BOOL
+    kernel.LocalFree.argtypes = [c.c_void_p]
+    kernel.LocalFree.restype = c.c_void_p
+    kernel.CreateNamedPipeW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.DWORD, w.DWORD, w.DWORD,
+                                        w.DWORD, c.POINTER(_SecurityAttributes)]
+    kernel.CreateNamedPipeW.restype = w.HANDLE
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    kernel.CloseHandle.restype = w.BOOL
+    descriptor = c.c_void_p()
+    if not sddl(f"D:P(A;;GA;;;{principal})", 1, c.byref(descriptor), None):
+        raise c.WinError(c.get_last_error())
+    name = uuid4().hex
+    attributes = _SecurityAttributes(c.sizeof(_SecurityAttributes), descriptor, False)
+    try:
+        # Outbound, first instance, nonblocking, local clients only.
+        pipe = kernel.CreateNamedPipeW(r"\\.\pipe\elnox-window-" + name, 0x80002, 9, 1,
+                                       65540, 0, 0, c.byref(attributes))
+        if pipe in {None, c.c_void_p(-1).value}:
+            raise c.WinError(c.get_last_error())
+        try:
+            yield kernel, pipe, name
+        finally:
+            kernel.CloseHandle(pipe)
+    finally:
+        kernel.LocalFree(descriptor)
+
+
+def _send_handoff(kernel, pipe, child, attestation):
+    kernel.ConnectNamedPipe.argtypes = [w.HANDLE, c.c_void_p]
+    kernel.ConnectNamedPipe.restype = w.BOOL
+    kernel.GetNamedPipeClientProcessId.argtypes = [w.HANDLE, c.POINTER(w.DWORD)]
+    kernel.GetNamedPipeClientProcessId.restype = w.BOOL
+    kernel.WriteFile.argtypes = [w.HANDLE, c.c_void_p, w.DWORD, c.POINTER(w.DWORD), c.c_void_p]
+    kernel.WriteFile.restype = w.BOOL
+    deadline = time.monotonic() + 15
+    while not kernel.ConnectNamedPipe(pipe, None):
+        error = c.get_last_error()
+        if error == 535:  # ERROR_PIPE_CONNECTED
+            break
+        if error != 536:  # ERROR_PIPE_LISTENING
+            raise c.WinError(error)
+        if child.poll() is not None or time.monotonic() >= deadline:
+            raise ValueError("Windows Electron did not connect to its private launcher pipe")
+        time.sleep(0.05)
+
+    pid = w.DWORD()
+    if not kernel.GetNamedPipeClientProcessId(pipe, c.byref(pid)):
+        raise c.WinError(c.get_last_error())
+    if pid.value != child.pid or child.poll() is not None:
+        raise ValueError("Windows launcher pipe was opened by a foreign process")
+    payload = json.dumps(attestation, default=str).encode("ascii")
+    if not 0 < len(payload) <= 65536:
+        raise ValueError("Windows desktop handoff exceeds its size limit")
+    frame = struct.pack("<I", len(payload)) + payload
+    written = w.DWORD()
+    if not kernel.WriteFile(pipe, frame, len(frame), c.byref(written), None):
+        raise c.WinError(c.get_last_error())
+    if written.value != len(frame):
+        raise ValueError("Windows desktop handoff was truncated")
 
 
 def _contain_launcher():
@@ -93,17 +166,18 @@ def launch(windows, code, context, receipt_digest, digests, hold):
         # Avoid real home, Electron debugging and inherited Hermes overrides.
         env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
         env.update({key: str(state) for key in ("USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")})
-        # Keep the private inherited standard handles. Electron's default
-        # console attachment can redirect them on Windows.
+        # Keep standard output and diagnostics on the launcher's streams.
         env["ELECTRON_NO_ATTACH_CONSOLE"] = "1"
         _contain_launcher()
-        with subprocess.Popen([executable], stdin=subprocess.PIPE, cwd=executable.parent, env=env) as child:
-            attestation = {"context": context, "receipt_sha256": receipt_digest, "hold": hold,
-                           "parent_pid": os.getpid(), "child_pid": child.pid}
+        with (_handoff_pipe(windows.principal) as (kernel, pipe, name),
+              subprocess.Popen([executable, f"--elnox-native-handoff={name}"], stdin=subprocess.DEVNULL,
+                               cwd=executable.parent, env=env) as child):
             try:
-                child.communicate(json.dumps(attestation, default=str).encode("ascii"), timeout=40)
+                attestation = {"context": context, "receipt_sha256": receipt_digest, "hold": hold,
+                               "parent_pid": os.getpid(), "child_pid": child.pid}
+                _send_handoff(kernel, pipe, child, attestation)
+                return child.wait(timeout=40)
             finally:
                 if child.poll() is None:
                     child.kill()
                     child.wait(timeout=10)
-            return child.returncode

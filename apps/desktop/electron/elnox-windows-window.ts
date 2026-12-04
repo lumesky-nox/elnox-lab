@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { fstatSync, readFileSync, readSync, writeSync } from 'node:fs'
+import { closeSync, openSync, readFileSync, readSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -11,20 +11,36 @@ const MAX_HANDOFF = 64 * 1024
 const SANDBOX_CHECK = 'elnox-windows-window:sandbox'
 const TITLE = 'elnox desktop'
 
-function readHandoff() {
-  const bytes = Buffer.alloc(MAX_HANDOFF + 1)
-  let length = 0
+function readExact(fd: number, length: number) {
+  const bytes = Buffer.alloc(length)
+  let offset = 0
 
-  while (length < bytes.length) {
-    const count = readSync(0, bytes, length, bytes.length - length, null)
+  while (offset < length) {
+    const count = readSync(fd, bytes, offset, length - offset, null)
 
-    if (count === 0) { break }
-    length += count
+    if (count === 0) { throw new Error('Windows launcher pipe closed before its handoff') }
+    offset += count
   }
 
-  if (!length || length > MAX_HANDOFF) { throw new Error('invalid Windows desktop handoff size') }
+  return bytes
+}
 
-  return JSON.parse(bytes.subarray(0, length).toString('utf8'))
+function readHandoff() {
+  const name = app.commandLine.getSwitchValue('elnox-native-handoff')
+
+  if (!/^[0-9a-f]{32}$/.test(name)) { throw new Error('missing Windows launcher pipe') }
+
+  const fd = openSync(`\\\\.\\pipe\\elnox-window-${name}`, 'r')
+
+  try {
+    const size = readExact(fd, 4).readUInt32LE()
+
+    if (!size || size > MAX_HANDOFF) { throw new Error('invalid Windows desktop handoff size') }
+
+    return JSON.parse(readExact(fd, size).toString('utf8'))
+  } finally {
+    closeSync(fd)
+  }
 }
 
 function admittedWindowsState() {
@@ -33,8 +49,6 @@ function admittedWindowsState() {
   if (['no-sandbox', 'disable-setuid-sandbox', 'user-data-dir'].some(flag => app.commandLine.hasSwitch(flag))) {
     throw new Error('unexpected Chromium sandbox or storage switch')
   }
-
-  if (!fstatSync(0).isFIFO()) { throw new Error('missing Windows launcher pipe') }
 
   const handoff = readHandoff()
   const context: DesktopContext = handoff.context
