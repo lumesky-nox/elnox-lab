@@ -45,15 +45,18 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         try:
             sqlite3.connect(outside).close()
         except sqlite3.OperationalError as error:
-            if error.sqlite_errorcode != sqlite3.SQLITE_CANTOPEN:
+            record(f"foreign database refused: {error.sqlite_errorname} ({error.sqlite_errorcode})")
+            if error.sqlite_errorcode not in {sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR_ACCESS}:
                 raise
         else:
             raise RuntimeError("SQLite opened a database outside the scratch generation")
         database = "probe.db"
+        record("opening database in admitted scratch")
         connection = sqlite3.connect(database)
         try:
             if connection.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
                 raise RuntimeError("sandboxed SQLite did not use WAL")
+            record("scratch database entered WAL mode")
             connection.execute("CREATE TABLE probe (id TEXT PRIMARY KEY)")
             connection.execute("INSERT INTO probe VALUES (?)", ("owned-windows-probe",))
             connection.commit()
@@ -70,7 +73,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
             connection.close()
         record(f"runtime accepts CPython {sys.version.split()[0]} and SQLite {sqlite3.sqlite_version}")
     except BaseException as exc:
-        record(f"{type(exc).__name__}: {exc}")
+        record(f"{type(exc).__name__}: {exc} {getattr(exc, 'sqlite_errorname', '')}")
         raise
 """
 
@@ -158,6 +161,18 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign):
         print("Runtime gate refused changed bootstrap bytes before process creation.")
     finally:
         bootstrap.write_bytes(approved)
+
+    unexpected = runtime / "unapproved.dll"
+    unexpected.write_bytes(b"synthetic unexpected dependency")
+    try:
+        with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
+            raise AssertionError("unexpected DLL passed the runtime gate")
+    except RuntimeError as exc:
+        if "runtime files differ from the admitted generation inventory" not in str(exc):
+            raise
+        print("Runtime gate refused an unlisted DLL before process creation.")
+    finally:
+        unexpected.unlink()
 
     (scratch / "sitecustomize.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
     with (windows.checked(scratch, directory=True, share_write=True),
