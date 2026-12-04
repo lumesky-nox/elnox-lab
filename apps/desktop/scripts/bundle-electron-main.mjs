@@ -32,6 +32,7 @@ function productIdentity(source, stamp) {
 export const electronOutputs = Object.freeze({
   main: 'electron-main.mjs', preload: 'electron-preload.js', previewGuestPreload: 'preview-guest-preload.js',
 })
+export const elnoxChatPreload = 'electron-elnox-chat-preload.cjs'
 
 function installedDesktopReceipt(code, uid) {
   const codeStat = statSync(code)
@@ -124,7 +125,15 @@ export async function bundleElectronMain({ source, out, stamp, dev = false, elno
     outfile: join(out, electronOutputs.main),
     banner: { js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" + envBanner },
   })
-  if (elnoxBuild) return { stampClock: bakedStamp }
+  if (elnoxBuild) {
+    await build({
+      ...common,
+      entryPoints: [join(source, 'apps/desktop/electron/elnox-chat-preload.ts')],
+      format: 'cjs',
+      outfile: join(out, elnoxChatPreload),
+    })
+    return { stampClock: bakedStamp }
+  }
 
   await build({
     ...common,

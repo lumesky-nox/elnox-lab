@@ -519,23 +519,26 @@ def test_owned_desktop_chat_ipc_streams_and_resumes_against_installed_gateways(i
     _enroll_desktop(prefix, peer, env)
     node = shutil.which("node")
     driver = peer.parent / "owned-chat.mjs"
+    output = peer.parent / "desktop-output"
     fixture = _SOURCE / "docs/internal/fixtures/owned_desktop_chat.mjs"
     build = f"""
-import {{ elnoxDesktopBuild }} from {json.dumps((_SOURCE / 'apps/desktop/scripts/bundle-electron-main.mjs').as_uri())};
+import {{ bundleElectronMain, elnoxDesktopBuild }} from {json.dumps((_SOURCE / 'apps/desktop/scripts/bundle-electron-main.mjs').as_uri())};
 import {{ workspaceTool }} from {json.dumps((_SOURCE / 'scripts/build/frontend-common.mjs').as_uri())};
 import {{ pathToFileURL }} from 'node:url';
-const [source, out, prefix, python, fixture] = process.argv.slice(1);
+const [source, driver, out, prefix, python, fixture] = process.argv.slice(1);
 const {{ build }} = await import(pathToFileURL(workspaceTool(source, 'apps/desktop', 'esbuild')).href);
-await build({{ platform: 'node', format: 'esm', bundle: true, outfile: out, entryPoints: [fixture],
+await bundleElectronMain({{ source, out, elnoxInstall: prefix, elnoxPython: python }});
+await build({{ platform: 'node', format: 'esm', bundle: true, outfile: driver, entryPoints: [fixture],
   banner: {{ js: "import {{ createRequire }} from 'node:module'; const require = createRequire(import.meta.url);" }},
   define: {{ __ELNOX_DESKTOP_BUILD__: JSON.stringify(elnoxDesktopBuild(source, prefix, python)) }} }});
 """
-    subprocess.run([node, "--input-type=module", "-e", build, str(_SOURCE), str(driver), str(prefix),
-                    str(Path(sys.executable).resolve()), str(fixture)],
+    subprocess.run([node, "--input-type=module", "-e", build, str(_SOURCE), str(driver), str(output),
+                    str(prefix), str(Path(sys.executable).resolve()), str(fixture)],
                    cwd=_SOURCE, check=True, capture_output=True, text=True, timeout=30)
 
     def run(*args):
-        result = subprocess.run([node, driver, *args], cwd=peer, env=env, capture_output=True,
+        result = subprocess.run([node, driver, output / "electron-elnox-chat-preload.cjs", *args],
+                                cwd=peer, env=env, capture_output=True,
                                 text=True, check=False, timeout=90)
         assert result.returncode == 0, result.stderr
         assert not list((prefix / "runtime").iterdir())

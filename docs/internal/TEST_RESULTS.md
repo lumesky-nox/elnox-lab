@@ -430,3 +430,7 @@ HERMES_PYTHON=/tmp/elnox-acp-fixture/venv/bin/python ./node_modules/.bin/vitest 
 The Electron/Node suite passed 39 tests with zero failures or skips. Changed-file Ruff, Node fixture syntax, Electron TypeScript and ESLint, staged `health,blob-size,shims` and Git whitespace checks passed. TypeScript had initially rejected a supplemental check that called an undocumented WebContents method. The final adapter binds the exact file frame, and sandbox construction remains the responsibility of the verified window path.
 
 The Windows harness at `676b7c3d88dac13ab2090e42d3f3b5fb5840b4ab` passed Linux syntax, help and the non-Windows refusal check (exit 2). There was no unelevated native Windows runner to execute the positive and refusal cases. No Windows application or installer was generated. [Windows readiness](DISTRIBUTION.md#private-windows-alpha-preparation)
+
+## Restricted chat preload checkpoint
+
+The installed Linux `-k owned_desktop_chat_ipc` case passed with the built CommonJS preload executed in the Electron IPC shim. It verified top-level-only API exposure and the same Fenko conversation after a fresh gateway generation. Three isolated bridge tests passed, covering request validation before IPC, ordered notifications, and unsubscribe behavior. The case used the enrolled mock provider. Native Electron did not load the preload. Electron TypeScript, ESLint, Ruff and Node syntax checks passed for the changed files.

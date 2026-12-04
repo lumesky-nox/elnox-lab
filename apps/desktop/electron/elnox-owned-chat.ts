@@ -6,29 +6,10 @@ import { JsonRpcRequestChannel } from '@hermes/shared/json-rpc-channel'
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import WebSocket from 'ws'
 
-import { chatChannels } from './elnox-chat-bridge'
+import { chatChannels, type ElnoxChatMethod, validateElnoxChatRequest } from './elnox-chat-bridge'
 import { type startElnoxWindowBackend } from './elnox-window-backend'
 
-const fields = new Map<string, readonly string[]>([
-  ['session.create', ['request_id']],
-  ['session.list', ['cursor', 'limit', 'query']],
-  ['session.resume', ['session_id']],
-  ['session.detach', ['session_id', 'subscription_id']],
-  ['session.events.since', ['session_id', 'last_sequence', 'replay_epoch']],
-  ['prompt.submit', ['session_id', 'text', 'input_id']],
-  ['session.interrupt', ['session_id', 'execution_generation']]
-])
-
-function sessionParams(method: string, value: unknown): Record<string, unknown> {
-  const allowed = fields.get(method)
-
-  if (!allowed || !value || typeof value !== 'object' || Array.isArray(value)
-      || Object.keys(value).some(key => !allowed.includes(key))) {
-    throw new Error('unsupported owned desktop chat request')
-  }
-
-  const params = value as Record<string, unknown>
-
+function sessionParams(method: ElnoxChatMethod, params: Record<string, unknown>): Record<string, unknown> {
   if (method === 'session.create') {
     // Use the existing disposable text-only policy. The renderer cannot
     // select a provider, workspace, toolset or privileged client posture.
@@ -128,11 +109,12 @@ export async function bindElnoxOwnedChat(
 
   try {
     if (!ownsFrame()) { throw new Error('the desktop renderer changed while opening chat') }
-    ipc.handle(chatChannels.request, async (event: IpcMainInvokeEvent, method: unknown, value: unknown = {}) => {
-      if (!ownsFrame() || event.sender !== owner || event.senderFrame !== frame || typeof method !== 'string') {
+    ipc.handle(chatChannels.request, async (event: IpcMainInvokeEvent, method: unknown, value: Record<string, unknown> = {}) => {
+      if (!ownsFrame() || event.sender !== owner || event.senderFrame !== frame) {
         throw new Error('the renderer does not own this desktop chat connection')
       }
 
+      validateElnoxChatRequest(method, value)
       const params = sessionParams(method, value)
 
       try {

@@ -2,11 +2,12 @@
 // while running the installed bootstrap, broker, gateway and SQLite for real.
 import assert from 'node:assert/strict'
 import { EventEmitter, once } from 'node:events'
-import { symlinkSync, unlinkSync } from 'node:fs'
+import { readFileSync, symlinkSync, unlinkSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
+import { compileFunction } from 'node:vm'
 
-import { chatChannels, createElnoxChatBridge } from '../../../apps/desktop/electron/elnox-chat-bridge'
+import { chatChannels } from '../../../apps/desktop/electron/elnox-chat-bridge'
 import { bindElnoxOwnedChat } from '../../../apps/desktop/electron/elnox-owned-chat'
 import { leaseElnoxDesktopState } from '../../../apps/desktop/electron/elnox-startup'
 import { startElnoxWindowBackend } from '../../../apps/desktop/electron/elnox-window-backend'
@@ -24,14 +25,26 @@ const ipc = {
 }
 const invoke = (method, params, sender = { sender: owner, senderFrame: owner.mainFrame }) =>
   callbacks.get(chatChannels.request)(sender, method, params)
-const chat = createElnoxChatBridge({
+const ipcRenderer = {
   invoke: (channel, method, params) => {
     assert.equal(channel, chatChannels.request)
     return invoke(method, params)
   },
   on: (channel, listener) => wire.on(channel, listener),
   removeListener: (channel, listener) => wire.removeListener(channel, listener)
-})
+}
+const preload = compileFunction(readFileSync(process.argv[2], 'utf8'), ['require', 'process'])
+const exposed = new Map()
+const requireSandboxModule = name => {
+  assert.equal(name, 'electron')
+  return { contextBridge: { exposeInMainWorld: (key, value) => exposed.set(key, value) }, ipcRenderer }
+}
+preload(requireSandboxModule, { isMainFrame: false })
+assert.equal(exposed.size, 0)
+preload(requireSandboxModule, { isMainFrame: true })
+assert.deepEqual([...exposed.keys()], ['elnoxChat'])
+const chat = exposed.get('elnoxChat')
+assert.deepEqual(Object.keys(chat).sort(), ['onClosed', 'onEvent', 'request'])
 
 const lease = leaseElnoxDesktopState(__ELNOX_DESKTOP_BUILD__)
 const singleton = []
@@ -55,10 +68,13 @@ try {
 
   await assert.rejects(invoke('session.list', {}, { sender: owner, senderFrame: { url } }), /does not own/)
   await assert.rejects(invoke('session.list', {}, { sender: {}, senderFrame: owner.mainFrame }), /does not own/)
+  await assert.rejects(invoke('session.list', { limit: '200' }), /unsupported/)
+  await assert.rejects(invoke('session.resume', { session_id: 'session', profile: 'echo' }), /unsupported/)
+  await assert.rejects(invoke('prompt.submit', { text: 'missing session' }), /unsupported/)
   await assert.rejects(chat.request('session.create', { source: 'tool' }), /unsupported/)
   await assert.rejects(chat.request('config.get'), /unsupported/)
 
-  const saved = process.argv[2]
+  const saved = process.argv[3]
   let session
   if (saved) {
     const listed = await chat.request('session.list')
