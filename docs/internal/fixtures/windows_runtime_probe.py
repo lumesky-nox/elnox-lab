@@ -52,7 +52,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         # Restrict default DLL resolution to the admitted application directory and System32.
         if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
             raise ctypes.WinError(ctypes.get_last_error())
-        if len(sys.argv) == 6 and sys.argv[5] == "listener":
+        if len(sys.argv) == 6 and sys.argv[5] in {"listener", "iocp"}:
             import msvcrt
             import windows_listener_probe
 
@@ -62,7 +62,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
             writer = msvcrt.open_osfhandle(int(sys.argv[2]), os.O_WRONLY | os.O_BINARY)
             reader = msvcrt.open_osfhandle(int(sys.argv[3]), os.O_RDONLY | os.O_BINARY)
             with os.fdopen(writer, "wb", buffering=0) as request, os.fdopen(reader, "rb", buffering=0) as reply:
-                windows_listener_probe.verify(request, reply, sys.argv[4], record)
+                windows_listener_probe.verify(request, reply, sys.argv[4], record, asynchronous=sys.argv[5] == "iocp")
             raise SystemExit(0)
         if len(sys.argv) != 5:
             raise RuntimeError("confined Python did not receive the two inherited provider handles")
@@ -247,7 +247,8 @@ def _stage_runtime(runtime, resolver, canonical):
     search = [f"{python_tag}.zip", ".", _CANONICAL_ARCHIVE, *sorted(wheels.values())]
     (runtime / f"{python_tag}._pth").write_text("\n".join(search) + "\n", encoding="ascii")
     (runtime / "bootstrap.py").write_text(f"APPROVED_HTTP_WHEELS = {wheels!r}\n" + _ENTRY, encoding="utf-8")
-    shutil.copyfile(Path(__file__).resolve().with_name("windows_listener_probe.py"), runtime / "windows_listener_probe.py")
+    for name in ("windows_listener_probe.py", "windows_iocp_probe.py"):
+        shutil.copyfile(Path(__file__).resolve().with_name(name), runtime / name)
     shutil.copyfile(resolver, runtime / "product_ownership.py")
 
 

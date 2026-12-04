@@ -59,9 +59,14 @@ def acknowledge(pipe: BinaryIO, generation: str, port: int) -> None:
     pipe.flush()
 
 
-def verify(request: BinaryIO, reply: BinaryIO, generation: str, record) -> None:
+def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, asynchronous=False) -> None:
     port, shared = read_offer(reply, generation)
     with import_listener(shared, port) as listener:
+        if asynchronous:
+            import windows_iocp_probe
+
+            windows_iocp_probe.verify(listener, lambda: acknowledge(request, generation, port), record)
+            return
         listener.settimeout(5)
         acknowledge(request, generation, port)
         record(f"CPython imported the supervisor's exclusive listener port={port}")

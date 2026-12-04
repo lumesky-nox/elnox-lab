@@ -27,7 +27,7 @@ enum frame_type { BEGIN_REQUEST = 1, CANCEL_REQUEST, STREAM_CHUNK, STREAM_END, S
 enum fixture_mode {
     DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
     DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE,
-    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE, PYTHON_LISTENER_PROBE
+    SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE, PYTHON_LISTENER_PROBE, PYTHON_IOCP_PROBE
 };
 enum listener_offer { OWNED_OFFER, STALE_OFFER, SHORT_OFFER, REPLAY_OFFER, WRONG_PORT_OFFER,
                       NO_LISTEN_OFFER, WRONG_PROCESS_OFFER, INVALID_SHARE_OFFER, WRONG_ADDRESS_OFFER };
@@ -789,7 +789,7 @@ static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_I
     message[header] = (BYTE)(offered >> 8);
     message[header + 1] = (BYTE)offered;
     message[header + 2] = (BYTE)(sizeof(*info) >> 8);
-    message[header + 3] = (BYTE)sizeof(*info);
+    message[header + 3] = (BYTE)(sizeof(*info) & 0xffu);
     if (scenario != INVALID_SHARE_OFFER)
         memcpy(message + header + 4, info, sizeof(*info));
     DWORD length = (DWORD)sizeof(message) - (scenario == SHORT_OFFER ? 1u : 0u);
@@ -848,7 +848,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
                   wchar_t *python_root, enum fixture_mode mode)
 {
-    BOOL python_listener = mode == PYTHON_LISTENER_PROBE;
+    BOOL python_listener = mode == PYTHON_LISTENER_PROBE || mode == PYTHON_IOCP_PROBE;
     BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE || python_listener;
     char generation[GENERATION_SIZE];
     const wchar_t *generation_text = wcsrchr(profile, L'.');
@@ -962,7 +962,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                                     L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls%ls",
                                     image, python_root, foreign, (unsigned long long)(uintptr_t)request_write,
                                     (unsigned long long)(uintptr_t)reply_read, generation_text,
-                                    python_listener ? L" listener" : L"");
+                                    mode == PYTHON_IOCP_PROBE ? L" iocp" : python_listener ? L" listener" : L"");
     } else if (broker) {
         command_length = swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %ls %u",
                                     image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
@@ -1094,13 +1094,13 @@ int wmain(int argc, wchar_t **argv)
 {
     if (argc == 7 && !wcscmp(argv[1], L"--python"))
         return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE);
-    if (argc == 8 && !wcscmp(argv[1], L"--python-listener")) {
+    if (argc == 8 && (!wcscmp(argv[1], L"--python-listener") || !wcscmp(argv[1], L"--python-iocp"))) {
         wchar_t *end;
         unsigned long scenario = wcstoul(argv[7], &end, 10);
         if (!*argv[7] || *end || scenario > WRONG_ADDRESS_OFFER)
             return 1;
         return launch(argv[2], argv[4], argv[5], (unsigned short)scenario, argv[6], 0, NULL,
-                      argv[3], PYTHON_LISTENER_PROBE);
+                      argv[3], !wcscmp(argv[1], L"--python-iocp") ? PYTHON_IOCP_PROBE : PYTHON_LISTENER_PROBE);
     }
     if (argc == 9 && !wcscmp(argv[1], L"--python-stream")) {
         char proof[PROVIDER_PROOF_SIZE];

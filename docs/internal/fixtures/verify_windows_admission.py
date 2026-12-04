@@ -615,8 +615,8 @@ def _listener_worker_report(scratch):
 
 
 def _verify_python_listener(launcher, runtime, generation, windows, foreign):
-    def command(scratch, scenario):
-        return [launcher, "--python-listener", runtime / "pythonw.exe", runtime, scratch, foreign,
+    def command(scratch, scenario, mode="listener"):
+        return [launcher, f"--python-{mode}", runtime / "pythonw.exe", runtime, scratch, foreign,
                 f"elnox.listener.{uuid4().hex}", str(scenario)]
 
     scratch = generation / "python-listener"
@@ -648,6 +648,16 @@ def _verify_python_listener(launcher, runtime, generation, windows, foreign):
                 or expected not in report or "CPython imported" in report):
             raise RuntimeError(f"Python listener did not refuse {name}\n{result.stdout}{result.stderr}{report}")
         print(f"Confined CPython refused a {name} listener offer before custody acknowledgement.", flush=True)
+
+    for attempt in (1, 2):
+        scratch = generation / f"python-iocp-{attempt}"
+        scratch.mkdir(mode=0o700)
+        pid = _exchange_confined_listener(command(scratch, 0, "iocp"), scratch, windows)
+        report = _listener_worker_report(scratch)
+        if ("IOCP woke repeatedly from an idle native wait" not in report
+                or "IOCP cancelled a pending accept and served the original listener with AcceptEx" not in report):
+            raise RuntimeError(f"missing Windows asynchronous listener proof: {report}")
+        print(f"Confined Python worker {pid} verified IOCP wakeup, AcceptEx cancellation, response and withdrawal.")
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):
