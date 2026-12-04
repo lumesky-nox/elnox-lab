@@ -333,3 +333,38 @@ The cold integrated guest missed the 35-second gateway rendezvous deadline durin
 The follow-up diagnostic guest used the same checked-hash preparation and kept the sandbox and deadlines. It again stopped at the CLI seed with `owned gateway did not publish its rendezvous`, before Electron could report the restart phase. The guest returned 1. Repeat the complete integration harness on a faster isolated Linux fixture with user namespaces. Preserve the single native success, the separate storage-only crash test and the host gateway lifecycle evidence as distinct results.
 
 The Linux host's `desktop_window_bundle` case passed, then passed again alongside `desktop_owned` after the shared bundle helper was finalized. The Electron shim published singleton metadata, and the real bundled entry passed the checked Python executable, source, state lease and control socket to the actual owned gateway. The test reached the window constructor with the broker live, exited at that boundary, then confirmed clean scratch withdrawal, the same retained session ID and no additional provider calls. Bootstrap platform and launch-probe suites passed 40 tests with six native-platform or optional-fixture skips.
+
+## Native repeat diagnostics and host regression
+
+Alt 1 started from `303ca306e989fd6a677beb454cd9e2489a24398c` and committed the diagnostic preparation at `65588102c4eb8afa7cd362d17e327d34adefbf1a`. The supervisor now distinguishes rendezvous timeout, readiness-channel EOF and an invalid proof marker. The controlled window distinguishes those failures from its own deadline. It exposes only recognized, fixed gateway phases on stderr. The fixture labels the seed, both native launches and retained-session verification before reporting success. Gateway and Electron startup deadlines were preserved.
+
+The host's `unshare --user --map-root-user true` failed with `cannot open /proc/self/uid_map: Read-only file system`. The same command as UID 1000 in the managed Debian container with `--network none` failed with `Operation not permitted`. No accelerated guest device was available. The complete native command with `--dependencies --abrupt` was therefore not run in this environment. The previous native integrated first launch still stands. Its second launch, concurrent launch and abrupt recovery with a gateway remain unverified. The earlier native storage-only repeat, contention and stale refusal are separate successful evidence.
+
+### Host commands and results
+
+Python checks used CPython 3.14.10 and the pinned dependency tree in a disposable Debian container. The installed retained fixtures used Node 26.12.1 and an existing Ink build from the same TUI source.
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_owned_gateway.py tests/test_elnox_desktop_admission.py \
+  tests/test_elnox_session_store.py tests/test_elnox_agents.py tests/gateway/test_native_http_auth.py \
+  --file-retries 0 --file-timeout 240
+scripts/run_tests.sh -j 2 tests/gateway/test_native_http_auth.py --file-retries 0 --file-timeout 180
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 300 \
+  -k desktop_window_bundle
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 540 \
+  -k 'desktop_owned or desktop_backend_broker or desktop_window_bundle or overlapping_turns'
+```
+
+The first run recorded 63 passes and one failure. Testing actual socket peer admission requires a non-loopback interface, which an offline container lacks. The three native HTTP tests then passed in a disposable bridged container; two of those passes overlap the offline run. The net ownership and HTTP result is 64 distinct passes. The repeat bundle test passed, staging the actual installed engine and gateway twice and reaching the window constructor with distinct live generations. The Electron shim supplied and removed its own singleton fixtures. After each launch, the fixture confirmed a clean runtime directory and kept the original Fenko session. This test exercises the broker and the real retained store. Chromium and its native singleton were not exercised in this run.
+
+The four-case installed selection passed, including overlapping turns with the ordinary Hermes gateway, native HTTP ownership, broker replacement and launcher-death cleanup, and the bundle probe. The bundle result overlaps the focused repeat check. The combined total is 68 distinct Python passes with zero remaining failures or skips in the tested cases.
+
+```sh
+cd apps/desktop
+HERMES_PYTHON=/tmp/elnox-acp-fixture/venv/bin/python ./node_modules/.bin/vitest run --project electron \
+  electron/elnox-window-backend.test.ts scripts/elnox-desktop-admission.test.mjs --maxWorkers 1
+./node_modules/.bin/tsc -p tsconfig.electron.json --noEmit --tsBuildInfoFile /tmp/elnox-alt1-electron.tsbuildinfo
+../../node_modules/.bin/eslint electron/elnox-window-backend.ts electron/elnox-window-backend.test.ts --max-warnings 0
+```
+
+Node 26.12.1 recorded 22 passes across the two files, with zero failures or skips. The suite covers generation pinning, an early exit with a known gateway diagnostic, rejection of unrelated stderr and deadline expiry. Electron TypeScript, targeted ESLint, changed-file Ruff, Git whitespace and the staged `health,blob-size,shims` checks passed. No inherited main, real accounts, production services, Windows or macOS were run.

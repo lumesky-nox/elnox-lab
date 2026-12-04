@@ -64,3 +64,5 @@ The inherited main applies user data and obtains a singleton at module initializ
 ## Native desktop repeat acceptance
 
 The offline Linux guest passed one combined sandboxed Electron and Fenko gateway launch. Further attempts missed the gateway rendezvous deadline during the CLI seed, or refused the second Electron launch before a second success could be recorded. Repeat the integrated fixture on a faster isolated Linux host with working user namespaces. [Evidence](TEST_RESULTS.md#native-window-and-gateway-verification)
+
+Alt 1 verified that the current host reports a read-only `/proc/self/uid_map` and the standard offline container returns `Operation not permitted` from the same unprivileged namespace probe. There is no KVM device on this host. The prior slow guest failure may involve imports or another startup phase. The new bounded diagnostics identify the last confirmed phase and distinguish an early child exit. Full native repeat and crash results remain pending. [Latest evidence](TEST_RESULTS.md#native-repeat-diagnostics-and-host-regression)

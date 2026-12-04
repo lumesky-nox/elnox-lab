@@ -76,3 +76,5 @@ Main verified that the native agent payload staging path can preserve the root n
 The renderer baseline and High architecture review have both concluded. The pending release and notice actions still apply to their respective channels.
 
 The retained Linux source install and agent commands require no new service account. The Linux desktop launcher is an admission entry point. Independent native distribution still requires the release destinations, signing and hardware verification above. See [NEXT_SESSION.md](NEXT_SESSION.md#retained-linux-integration-checkpoint).
+
+The native repeat fixture needs an isolated Linux host with working unprivileged user namespaces. It requires no repository duplication, release credentials or external service. Keep the current desktop startup approval and release actions scoped to their existing triggers. [Native repeat blocker](BLOCKERS.md#native-desktop-repeat-acceptance)

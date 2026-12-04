@@ -51,6 +51,8 @@ Reviewed `scripts/install_elnox.py:_enroll_desktop_state`, `elnox_bootstrap.py:_
 
 Inspected `elnox-entry.ts`, `elnox-startup.ts`, `main.ts` pre-ready identity/singleton and ready hooks, `primary-backend-startup.ts`, `local-gateway.ts` discovery and native grants, and the inherited status/config/session route boundaries. The next smallest safe read is the existing `/api/status` path with an owned readiness projection. Installed execution and Electron shim tests cover authorization and response identity. GUI storage ownership and a persistent gateway broker remain prerequisites to inherited startup. See [trace](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary) and [test scope](TEST_RESULTS.md#owned-desktop-startup-status).
 
+The repeat follow-up covers controlled broker timeout and EOF, fixed failure diagnostics, retained state and the namespace prerequisite for native Electron. The next read-only boundary remains `entry.ts:configuredElectronFlags` through the admitted profile. [Repeat evidence](TEST_RESULTS.md#native-repeat-diagnostics-and-host-regression)
+
 ## Default-agent identity coverage
 
 | Boundary | Reviewed implementation and verification |

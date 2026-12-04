@@ -213,7 +213,7 @@ To exercise both runs and crash refusal with the same enrolled state in an offli
 
 Omit `--dependencies` for the storage-only native window. Both modes refuse a root or mismatched real/effective user.
 
-The software-emulated guest needed a warm import cache to reach the first combined launch. Before the fixture's CLI seed, the test copied standard `__pycache__` entries built with the pinned CPython and `py_compile.PycInvalidationMode.CHECKED_HASH` from the identical staged source and dependency bytes. The cache was confined to the disposable prefix. On this guest, preparation still did not make repeat startup reliable within the gateway's 35-second deadline.
+The software-emulated guest needed a warm import cache to reach the first combined launch. Before the fixture's CLI seed, the test copied standard `__pycache__` entries built with the pinned CPython and `py_compile.PycInvalidationMode.CHECKED_HASH` from the identical staged source and dependency bytes. The cache was confined to the disposable prefix. On this guest, preparation still did not make repeat startup reliable within the gateway's 35-second deadline. On the next run, use the named fixture phase and the last gateway phase to distinguish admission or storage failure from slow imports, authority initialization, and listener readiness.
 
 #### Next inherited startup boundary
 

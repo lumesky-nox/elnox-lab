@@ -19,3 +19,7 @@ Migrate owned v1 names offline with an inode-preserving staged transaction and a
 ## Project only owned readiness for Desktop pre-main status
 
 Serve the existing `/api/status` path on the restricted gateway. Project the enrolled installation, verified profile, live instance and readiness. The inherited dashboard handler probes machine-wide topology, potentially creates an installation ID and reads account/configuration state; using it would exceed the verified startup scope. Reuse the existing native HTTP issuer and redemption gate, with a fresh grant per private GET. Keep the main-process broker and account storage decisions separate. See [the startup trace](BOOTSTRAP_OWNERSHIP.md#desktop-main-adoption-boundary).
+
+## Diagnose native startup within the existing deadlines
+
+Report the last fixed gateway startup phase and distinguish a rendezvous timeout, early EOF and Electron broker timeout. Treat diagnostics as local evidence only. The gateway still requires the same startup marker, private peer and generation proof. Leave the inherited configuration reader and main gated until the integrated native run verifies clean restart and safe crash refusal. [Repeat acceptance](BLOCKERS.md#native-desktop-repeat-acceptance)
