@@ -34,7 +34,7 @@ class _SecurityAttributes(c.Structure):
 
 
 @contextmanager
-def _handoff_pipe(principal):
+def _handoff_pipe(principal, *, duplex=False):
     kernel = c.WinDLL("kernel32", use_last_error=True)
     security = c.WinDLL("advapi32", use_last_error=True)
     sddl = security.ConvertStringSecurityDescriptorToSecurityDescriptorW
@@ -53,9 +53,9 @@ def _handoff_pipe(principal):
     name = uuid4().hex
     attributes = _SecurityAttributes(c.sizeof(_SecurityAttributes), descriptor, False)
     try:
-        # Outbound, first instance, nonblocking, local clients only.
-        pipe = kernel.CreateNamedPipeW(r"\\.\pipe\elnox-window-" + name, 0x80002, 9, 1,
-                                       65540, 0, 0, c.byref(attributes))
+        # First instance, nonblocking, local clients only.
+        pipe = kernel.CreateNamedPipeW(r"\\.\pipe\elnox-window-" + name, 0x80003 if duplex else 0x80002,
+                                       9, 1, 65540, 65540 if duplex else 0, 0, c.byref(attributes))
         if pipe in {None, c.c_void_p(-1).value}:
             raise c.WinError(c.get_last_error())
         try:
@@ -66,13 +66,11 @@ def _handoff_pipe(principal):
         kernel.LocalFree(descriptor)
 
 
-def _send_handoff(kernel, pipe, child, attestation):
+def _connected_client(kernel, pipe, child):
     kernel.ConnectNamedPipe.argtypes = [w.HANDLE, c.c_void_p]
     kernel.ConnectNamedPipe.restype = w.BOOL
     kernel.GetNamedPipeClientProcessId.argtypes = [w.HANDLE, c.POINTER(w.DWORD)]
     kernel.GetNamedPipeClientProcessId.restype = w.BOOL
-    kernel.WriteFile.argtypes = [w.HANDLE, c.c_void_p, w.DWORD, c.POINTER(w.DWORD), c.c_void_p]
-    kernel.WriteFile.restype = w.BOOL
     deadline = time.monotonic() + 15
     while not kernel.ConnectNamedPipe(pipe, None):
         error = c.get_last_error()
@@ -89,6 +87,12 @@ def _send_handoff(kernel, pipe, child, attestation):
         raise c.WinError(c.get_last_error())
     if pid.value != child.pid or child.poll() is not None:
         raise ValueError("Windows launcher pipe was opened by a foreign process")
+
+
+def _send_handoff(kernel, pipe, child, attestation):
+    _connected_client(kernel, pipe, child)
+    kernel.WriteFile.argtypes = [w.HANDLE, c.c_void_p, w.DWORD, c.POINTER(w.DWORD), c.c_void_p]
+    kernel.WriteFile.restype = w.BOOL
     payload = json.dumps(attestation, default=str).encode("ascii")
     if not 0 < len(payload) <= 65536:
         raise ValueError("Windows desktop handoff exceeds its size limit")

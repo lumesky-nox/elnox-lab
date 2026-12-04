@@ -156,6 +156,33 @@ def _verify_lease(prefix, context):
             raise RuntimeError(f"Windows desktop lease did not reopen after termination: {process.stderr.read()}")
 
 
+def _verify_gateway_transport(prefix, context):
+    result = _run(prefix, "desktop", "--probe-windows-gateway-transport")
+    identity = context["identity"]
+    if result.returncode or json.loads(result.stdout) != {
+        "installation_id": identity["installation_id"], "profile": "fenko", "transport": "verified",
+    }:
+        raise RuntimeError(f"Windows gateway listener transfer failed: {result.stderr.strip()}")
+
+    desktop = runpy.run_path(str(SOURCE / "elnox_windows_desktop.py"))
+    command = [sys.executable, "-I", "-S", "-B", "-c", "import sys; sys.stdin.buffer.read()"]
+    with (desktop["_handoff_pipe"](identity["principal"], duplex=True) as (kernel, pipe, name),
+          subprocess.Popen(command, stdin=subprocess.PIPE, env=_environment()) as expected):
+        try:
+            with open(r"\\.\pipe\elnox-window-" + name, "r+b", buffering=0):
+                try:
+                    desktop["_connected_client"](kernel, pipe, expected)
+                except ValueError as error:
+                    if "foreign process" not in str(error):
+                        raise
+                else:
+                    raise RuntimeError("Windows gateway pipe accepted an unrelated same-user client")
+        finally:
+            expected.stdin.close()
+            expected.wait(timeout=10)
+    print("Windows PID-checked duplex pipe and Winsock listener transfer passed")
+
+
 def verify_source_install(root):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
@@ -189,6 +216,7 @@ def verify_source_install(root):
             or any((profiles / name / ".env").read_bytes() for name in expected)):
         raise RuntimeError("Windows source setup did not install the protected Fenko roster and desktop scope")
     _verify_lease(prefix, context)
+    _verify_gateway_transport(prefix, context)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')

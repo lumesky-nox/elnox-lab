@@ -757,18 +757,42 @@ def _hold_windows_desktop_lease(code, context):
     return 0
 
 
+def _checked_windows_module(windows, code, record, name):
+    filename = f"elnox_windows_{name}.py"
+    key = {"desktop": "windows_desktop_launcher_sha256", "gateway": "windows_gateway_transport_sha256"}[name]
+    source = windows.read_record(code / filename, MAX_RESOLVER_BYTES)
+    if hashlib.sha256(source).hexdigest() != _text(record, key):
+        raise BootstrapRefusal(f"Windows {name} differs from the installation receipt")
+    module = ModuleType(f"_elnox_windows_{name}")
+    exec(compile(source, str(code / filename), "exec"), module.__dict__)
+    return module
+
+
 def _launch_windows_desktop_window(code, digests, hold):
     context = _admit(code, "desktop", None)
     with (_windows_desktop_lease(code, context) as windows,
           windows.checked(code / RECEIPT, directory=False)):
         raw = windows.read_record(code / RECEIPT, MAX_RECEIPT_BYTES)
-        digest = _text(json.loads(raw), "windows_desktop_launcher_sha256")
-        source = windows.read_record(code / "elnox_windows_desktop.py", MAX_RESOLVER_BYTES)
-        if hashlib.sha256(source).hexdigest() != digest:
-            raise BootstrapRefusal("Windows desktop launcher differs from the installation receipt")
-        module = ModuleType("_elnox_windows_desktop")
-        exec(compile(source, str(code / "elnox_windows_desktop.py"), "exec"), module.__dict__)
+        module = _checked_windows_module(windows, code, json.loads(raw), "desktop")
         return module.launch(windows, code, context, hashlib.sha256(raw).hexdigest(), digests, hold)
+
+
+def _probe_windows_gateway_transport(code, args):
+    child = args.windows_gateway_transport_child
+    surface = "gateway" if child else "desktop"
+    if sys.platform != "win32" or args.surface != surface or args.profile is not None:
+        raise BootstrapRefusal("gateway transport probe needs native Windows home admission")
+    context = _admit(code, surface, HOME_AGENT)
+    if child:
+        windows = WindowsReceipt()
+        with windows.checked(code / RECEIPT, directory=False):
+            record, _, _ = _load_windows_installation(code, windows, windows.principal)
+            return _checked_windows_module(windows, code, record, "gateway").probe_child(context, child)
+    with (_windows_desktop_lease(code, context) as windows,
+          windows.checked(code / RECEIPT, directory=False)):
+        record, _, _ = _load_windows_installation(code, windows, windows.principal)
+        desktop = _checked_windows_module(windows, code, record, "desktop")
+        return _checked_windows_module(windows, code, record, "gateway").probe_supervisor(code, context, desktop)
 
 
 def _windows_desktop_command(code, args):
@@ -1257,6 +1281,8 @@ def main() -> int:
     mode.add_argument("--hold-desktop-window-backend", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-windows-desktop-lease", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--launch-windows-desktop-window", nargs=3, metavar="SHA256", help=argparse.SUPPRESS)
+    mode.add_argument("--probe-windows-gateway-transport", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--windows-gateway-transport-child", metavar="PIPE", help=argparse.SUPPRESS)
     parser.add_argument("--windows-desktop-window-hold", action="store_true", help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
@@ -1287,6 +1313,8 @@ def main() -> int:
                                               child=args.owned_gateway)
         if any((args.hold_windows_desktop_lease, args.launch_windows_desktop_window, args.windows_desktop_window_hold)):
             return _windows_desktop_command(code, args)
+        if any((args.probe_windows_gateway_transport, args.windows_gateway_transport_child)):
+            return _probe_windows_gateway_transport(code, args)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
         if args.read_desktop_launch_config:
             result["desktop_launch_yaml"] = _desktop_launch_config(code, result)

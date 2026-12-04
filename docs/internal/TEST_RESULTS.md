@@ -525,3 +525,9 @@ The same Windows checks passed again after the Darwin shared-bootstrap changes i
 The Intel [source and lease job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47364916212/job/145151975774) passed at `0c4e015cc17e408b01a3054b5711444fd1cf0004`. The test covers atomic source setup, the protected roster, desktop-state enrollment, repeat preservation, concurrent lease refusal, reopen and a foreign ACL in owned state. Apple Silicon remains unconfirmed. Its [macOS 26 job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47364916212/job/145151975858) was queued at review. No macOS Electron or gateway process was started.
 
 The final local Linux installer, roster migration, desktop admission, launch-probe, platform bootstrap and gateway checks passed 121 cases with six native-platform or optional-fixture skips. The 121 includes the prior 105 cases and 16 roster migration cases. Code health and Ruff passed for the Darwin changes. The [Linux native desktop regression](https://github.com/lumesky-nox/elnox-lab/actions/runs/47364916212/job/145151975383) on the same revision passed repeat, contention and crash handling and the visible Fenko retained-chat fixture.
+
+## Windows gateway transport
+
+Resumed from clean remote and local `98ce007e7c9a6950d7f746192b259d39dab5d7d9`. The prior Windows window and Linux desktop CI passed. Intel macOS passed the source install and lease. Apple Silicon was still queued.
+
+The Windows native fixture now exercises a receipt-bound process pair on a duplex SID-restricted pipe. Both ends verify the OS-reported peer process. The supervisor binds the loopback listener first and transfers it to the authenticated child via Winsock. The fixture challenges the child through the transferred listener and separately checks wrong-PID refusal. Native CI is pending. This fixture exercises transport and process custody before starting the canonical authority.

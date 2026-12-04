@@ -26,7 +26,8 @@ from product_ownership import Platform, _absolute, observe_directory
 
 _PAYLOADS = {"elnox_bootstrap.py": "bootstrap_sha256", "product_ownership.py": "resolver_sha256",
              "SOUL.md": "soul_sha256", "LICENSE": "license_sha256"}
-_DESKTOP_LAUNCHER = {"elnox_windows_desktop.py": "windows_desktop_launcher_sha256"}
+_DESKTOP_LAUNCHER = {"elnox_windows_desktop.py": "windows_desktop_launcher_sha256",
+                     "elnox_windows_gateway.py": "windows_gateway_transport_sha256"}
 _STAGE_PREFIX = ".elnox-windows-stage-"
 _DIRECTORIES = ("code", "elnox", "runtime", "desktop-state")
 
