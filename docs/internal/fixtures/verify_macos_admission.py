@@ -10,11 +10,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+SOURCE = Path(__file__).resolve().parents[3]
 
-def _run(bundle, *arguments):
+
+def _run(bundle, *arguments, descriptors=()):
     return subprocess.run(
         [sys.executable, "-I", "-S", "-B", bundle / "code/elnox_bootstrap.py", "desktop", *arguments],
-        cwd=bundle, env={}, capture_output=True, text=True, check=False, timeout=20,
+        cwd=bundle, env={}, pass_fds=descriptors, capture_output=True, text=True, check=False, timeout=20,
     )
 
 
@@ -50,6 +52,62 @@ def verify(root):
         raise RuntimeError("read-only macOS admission created runtime state")
 
 
+def verify_source_install(root):
+    peer = root / "stock-hermes"
+    sentinel = peer / "settings"
+    original = sentinel.read_bytes()
+    prefix = root / "installed"
+    installer = [sys.executable, "-I", "-S", "-B", SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
+                 "--foreign-root", peer]
+
+    def setup(*options):
+        return subprocess.run([*installer, *options], cwd=root, env={}, check=True,
+                              capture_output=True, text=True, timeout=35)
+
+    setup()
+    setup("--enroll-desktop-state")
+    state = prefix / "desktop-state"
+    saved = state / "retained"
+    saved.write_bytes(b"macOS fixture preference")
+    before = json.loads((prefix / "code/.elnox-install.json").read_bytes())
+    setup()
+    setup("--enroll-desktop-state")
+    after = json.loads((prefix / "code/.elnox-install.json").read_bytes())
+    profiles = (prefix / ".elnox/profiles").iterdir()
+    if (before != after or saved.read_bytes() != b"macOS fixture preference"
+            or {path.name for path in profiles} != {"fenko", "scout", "echo", "null"}):
+        raise RuntimeError("macOS source setup changed the roster, receipt or desktop state")
+
+    first = os.open(state, os.O_DIRECTORY | os.O_RDONLY)
+    contender = os.open(state, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        lease = _run(prefix, "--lease-desktop-state", str(first), descriptors=(first,))
+        if lease.returncode or json.loads(lease.stdout)["profile"] != "fenko":
+            raise RuntimeError(f"macOS lease did not bind Fenko: {lease.stderr}")
+        rejected = _run(prefix, "--lease-desktop-state", str(contender), descriptors=(contender,))
+        if rejected.returncode != 1 or "already leased" not in rejected.stderr:
+            raise RuntimeError(f"macOS accepted a competing state lease: {rejected.stderr}")
+    finally:
+        os.close(first)
+        os.close(contender)
+
+    retry = os.open(state, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        reopened = _run(prefix, "--lease-desktop-state", str(retry), descriptors=(retry,))
+        if reopened.returncode:
+            raise RuntimeError(f"macOS lease could not be reacquired: {reopened.stderr}")
+        subprocess.run(["/bin/chmod", "+a", "everyone allow write", saved], check=True, timeout=15)
+        rejected = _run(prefix, "--lease-desktop-state", str(retry), descriptors=(retry,))
+        if rejected.returncode != 1 or "extended ACL" not in rejected.stderr:
+            raise RuntimeError(f"macOS lease accepted a foreign-writable desktop entry: {rejected.stderr}")
+    finally:
+        os.close(retry)
+
+    if list(peer.iterdir()) != [sentinel] or sentinel.read_bytes() != original:
+        raise RuntimeError("macOS source setup modified the Hermes peer")
+    print("macOS source installation, protected roster, enrolled lease and ACL refusal passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=("arm64", "x86_64"), required=True)
@@ -59,7 +117,9 @@ def main():
     if platform.machine() != args.arch or os.uname().machine != args.arch:
         parser.error(f"expected native {args.arch} macOS, got {platform.machine()}")
     with TemporaryDirectory(prefix="elnox-macos-receipt-") as scratch:
-        verify(Path(scratch).resolve(strict=True))
+        root = Path(scratch).resolve(strict=True)
+        verify(root)
+        verify_source_install(root)
     print(f"macOS {args.arch} receipt admission checks passed")
 
 

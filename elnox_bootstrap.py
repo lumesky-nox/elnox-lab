@@ -336,12 +336,13 @@ def _verify_darwin_acl(fd: int) -> None:
 
 def _rename_exclusive(parent, source, target):
     """Atomically publish an entry without replacing any existing name."""
+    symbol, flags = ("renameatx_np", 4) if sys.platform == "darwin" else ("renameat2", 1)
     try:
-        rename = _bind(c.CDLL(None, use_errno=True), "renameat2", c.c_int,
+        rename = _bind(c.CDLL(None, use_errno=True), symbol, c.c_int,
                        c.c_int, c.c_char_p, c.c_int, c.c_char_p, c.c_uint)
     except AttributeError as exc:
         raise BootstrapRefusal("this platform does not support no-replace publication") from exc
-    if rename(parent, os.fsencode(source), parent, os.fsencode(target), 1):
+    if rename(parent, os.fsencode(source), parent, os.fsencode(target), flags):
         error = c.get_errno()
         raise OSError(error, os.strerror(error), target)
 
@@ -540,6 +541,7 @@ def _open_probe_directory(location, uid, expected=None, *, parent=None):
     try:
         info = os.fstat(fd)
         _verify_owner(info, uid, "launch probe directory")
+        _verify_darwin_acl(fd)
         if expected is not None and _file_id(info) != expected:
             raise BootstrapRefusal("code root changed before the launch probe")
         return fd
@@ -648,6 +650,14 @@ def _check_desktop_contents(parent, uid, device):
                     os.close(child)
             elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise BootstrapRefusal("desktop state contains a linked or non-regular entry")
+            elif sys.platform == "darwin":
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                with os.fdopen(os.open(entry.name, flags, dir_fd=parent), "rb") as handle:
+                    current = os.fstat(handle.fileno())
+                    _verify_owner(current, uid, "desktop state entry")
+                    if _file_id(current) != _file_id(info) or current.st_nlink != 1:
+                        raise BootstrapRefusal("desktop state file changed before inspection")
+                    _verify_darwin_acl(handle.fileno())
 
 
 def _check_window_singleton(fd, uid):
@@ -769,6 +779,30 @@ def _windows_desktop_command(code, args):
     if args.windows_desktop_window_hold:
         raise BootstrapRefusal("Windows probe hold requires a Windows desktop window")
     return _hold_windows_desktop_lease(code, _admit(code, "desktop", None))
+
+
+def _desktop_state_command(code, context, args):
+    broker_fd = (args.hold_desktop_window_backend if args.hold_desktop_window_backend is not None
+                 else args.hold_desktop_backend)
+    state_fd = args.lease_desktop_state if broker_fd is None else broker_fd
+    if state_fd is None:
+        return None
+    minimum_fd = 3 if sys.platform == "darwin" else 4
+    if (sys.platform not in {"linux", "darwin"} or args.surface != "desktop" or state_fd < minimum_fd
+            or (broker_fd is not None and sys.platform != "linux")):
+        raise BootstrapRefusal("desktop state leases require an admitted platform and desktop descriptor")
+    from_window = args.hold_desktop_window_backend is not None
+    _lease_desktop_state(context, state_fd, from_window=from_window)
+    if broker_fd is None:
+        return None
+    if from_window:
+        _check_window_channel()
+        operation = "desktop-window-broker"
+    else:
+        if not stat.S_ISFIFO(os.fstat(0).st_mode):
+            raise BootstrapRefusal("the owned desktop backend requires a private supervisor pipe")
+        operation = "desktop-broker"
+    return _launch_disposable_session(code, context, operation, None, surface="desktop")
 
 
 def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool = False) -> dict:
@@ -1256,22 +1290,9 @@ def main() -> int:
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
         if args.read_desktop_launch_config:
             result["desktop_launch_yaml"] = _desktop_launch_config(code, result)
-        broker_fd = (args.hold_desktop_window_backend if args.hold_desktop_window_backend is not None
-                     else args.hold_desktop_backend)
-        state_fd = args.lease_desktop_state if broker_fd is None else broker_fd
-        if state_fd is not None:
-            if sys.platform != "linux" or args.surface != "desktop" or state_fd < 4:
-                raise BootstrapRefusal("desktop state leases require an admitted Linux desktop descriptor")
-            _lease_desktop_state(result, state_fd, from_window=args.hold_desktop_window_backend is not None)
-            if broker_fd is not None:
-                if args.hold_desktop_window_backend is not None:
-                    _check_window_channel()
-                    operation = "desktop-window-broker"
-                elif not stat.S_ISFIFO(os.fstat(0).st_mode):
-                    raise BootstrapRefusal("the owned desktop backend requires a private supervisor pipe")
-                else:
-                    operation = "desktop-broker"
-                return _launch_disposable_session(code, result, operation, None, surface="desktop")
+        desktop = _desktop_state_command(code, result, args)
+        if desktop is not None:
+            return desktop
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)
         return 1

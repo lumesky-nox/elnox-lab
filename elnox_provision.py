@@ -171,7 +171,7 @@ def _check_layout(code: Path, root: Path, record: dict, identities: dict) -> Non
     if record.get("account_data_base") != str(code.parent) or record.get("data_root", str(root)) != str(root):
         raise BootstrapRefusal("agent provisioning requires the package's canonical sibling data root")
     descriptor = InstallDescriptor(
-        identity, Platform.LINUX, str(code.parent), str(code), _text(record, "runtime_root"),
+        identity, Platform(sys.platform), str(code.parent), str(code), _text(record, "runtime_root"),
         record.get("desktop_user_data"), str(root), record.get("shared_auth_dir"),
     )
     foreign = record.get("foreign_roots")
@@ -219,13 +219,13 @@ def _discard_stages(parent: int, uid: int, root: Path, record: dict) -> None:
 
 
 def provision_default_agents(code: Path) -> str:
-    """Seed a fresh Linux package or resume its enrollment, preserving enrolled roots.
+    """Seed a fresh POSIX package or resume its enrollment, preserving enrolled roots.
 
     The caller supplies the trusted package code directory after writing its
     install receipt. Call during setup, before exposing the product launcher.
     """
-    if sys.platform != "linux":
-        raise BootstrapRefusal("default agent provisioning requires the verified Linux package layout")
+    if sys.platform not in {"linux", "darwin"}:
+        raise BootstrapRefusal("default agent provisioning requires a supported POSIX package layout")
     import fcntl
 
     uid = os.getuid()

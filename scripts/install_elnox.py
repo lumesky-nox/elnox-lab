@@ -72,10 +72,18 @@ def _read_only_peer_roots(uid: int, requested: list[Path]) -> list[str]:
     except KeyError as exc:
         raise BootstrapRefusal(f"cannot resolve a home directory for installation owner UID {uid}") from exc
     locations = [*requested, account_home / ".hermes"]
+    selectors = ("HERMES_HOME", "HERMES_INSTALL_DIR", "HERMES_RUNTIME_DIR", "HERMES_GATEWAY_LOCK_DIR")
     ambient_home = os.environ.get("HOME")
     if ambient_home and Path(ambient_home).is_absolute():
         locations.append(Path(ambient_home) / ".hermes")
-    for key in ("HERMES_HOME", "HERMES_INSTALL_DIR", "HERMES_RUNTIME_DIR", "HERMES_GATEWAY_LOCK_DIR"):
+    if sys.platform == "darwin":
+        homes = [account_home]
+        if ambient_home and Path(ambient_home).is_absolute():
+            homes.append(Path(ambient_home))
+        locations.extend(home / "Library/Application Support" / name for home in homes
+                         for name in ("Hermes", "Hermes Agent", "Hermes Light", "HermesBundled", "HermesLight"))
+        selectors += ("HERMES_DESKTOP_USER_DATA_DIR", "HERMES_SHARED_AUTH_DIR")
+    for key in selectors:
         if os.environ.get(key):
             locations.append(Path(os.environ[key]))
     for path in locations:
@@ -85,14 +93,16 @@ def _read_only_peer_roots(uid: int, requested: list[Path]) -> list[str]:
 
 
 def _check_peer_boundaries(prefix: Path, foreign: list[str]) -> None:
-    if ".hermes" in prefix.parts:
+    comparison = Path(str(prefix).casefold()) if sys.platform == "darwin" else prefix
+    if ".hermes" in comparison.parts:
         raise BootstrapRefusal(f"installation prefix uses the reserved Hermes home name: {prefix}")
     ancestors = set(prefix.parents)
     identities = {_file_id(path.lstat()) for path in ancestors}
     for path in (*foreign, str(SOURCE)):
         observed = observe_directory(Path(path))
         excluded = Path(observed.canonical)
-        if (prefix.is_relative_to(excluded) or excluded.is_relative_to(prefix)
+        peer = Path(str(excluded).casefold()) if sys.platform == "darwin" else excluded
+        if (comparison.is_relative_to(peer) or peer.is_relative_to(comparison)
                 or observed.file_id in identities):
             raise BootstrapRefusal(f"installation prefix overlaps a foreign root: {excluded}")
     for path in ancestors:
@@ -409,8 +419,10 @@ def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, en
         from scripts.install_elnox_windows import install_windows
 
         return install_windows(prefix, foreign_roots, SOURCE)
-    if sys.platform != "linux":
-        raise BootstrapRefusal("the retained source installer requires Linux or Windows")
+    if sys.platform not in {"linux", "darwin"}:
+        raise BootstrapRefusal("the source installer requires Linux, macOS or Windows")
+    if sys.platform == "darwin" and (migrate_roster or enroll_mock_provider):
+        raise BootstrapRefusal("macOS source setup supports installation and desktop enrollment only")
     import fcntl
 
     uid = os.getuid()
