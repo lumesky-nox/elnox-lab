@@ -29,6 +29,7 @@ on:
       - gateway/windows_proactor_accept.py
       - persistence/**
       - persistence_assembly.py
+      - uv.lock
       - elnox_agents.py
       - product_ownership.py
       - scripts/install_elnox.py
@@ -110,6 +111,9 @@ jobs:
           git archive --format=zip -0 "--output=$canonical" HEAD -- elnox_gateway.py gateway/__init__.py gateway/run_api.py gateway/run_runtime.py gateway/runtime_bootstrap.py gateway/windows_proactor_accept.py
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical gateway import inventory.' }
           $canonicalDigest = (Get-FileHash -Algorithm SHA256 $canonical).Hash.ToLowerInvariant()
+          $wheels = Join-Path $env:RUNNER_TEMP 'canonical-wheels'
+          & $python -I -S -B docs/internal/fixtures/windows_runtime_probe.py uv.lock $wheels
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the locked HTTP wheels.' }
           $storageArchive = Join-Path $env:RUNNER_TEMP 'canonical-storage.zip'
           git archive --format=zip "--output=$storageArchive" HEAD -- persistence persistence_assembly.py hermes_platform hermes_cli agent pm session_rules utils hermes_constants.py hermes_dir_acl.py hermes_scope.py hermes_startup_watchdog.py hermes_yaml.py process_identity.py session_retention.py sqlite_support.py storage_errors.py storage_user_copy.py
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical persistence sources.' }
@@ -126,7 +130,7 @@ jobs:
             New-Item -ItemType Directory -Path $fixtures -Force | Out-Null
             icacls.exe $lane /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($user.SID):(OI)(CI)M"
             if ($LASTEXITCODE -ne 0) { throw 'Could not scope the disposable NTFS test directory.' }
-            Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,elnox_windows_gateway.py,elnox_windows_store.py,SOUL.md,LICENSE -Destination $source
+            Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,elnox_windows_gateway.py,elnox_windows_store.py,SOUL.md,LICENSE,uv.lock -Destination $source
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
             Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_canonical_store.py -Destination $fixtures
@@ -134,10 +138,11 @@ jobs:
             Expand-Archive -LiteralPath $storageArchive -DestinationPath $storage
             Expand-Archive -LiteralPath $yamlArchive -DestinationPath (Join-Path $storage 'dependencies')
             Copy-Item -LiteralPath $launcherImage,$workerImage,$canonical -Destination $lane
+            Copy-Item -LiteralPath $wheels -Destination $lane -Recurse
             Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--storage-source', 'storage-source']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--canonical-wheelhouse', 'canonical-wheels', '--storage-source', 'storage-source']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
             $recording = $false
             if ($env:ELNOX_CAPTURE_WFP -eq 'true') {
               New-Item -ItemType Directory -Path $captureDir | Out-Null

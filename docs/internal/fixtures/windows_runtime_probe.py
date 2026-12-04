@@ -1,5 +1,6 @@
 """Stage a receipt-bound CPython diagnostic for the disposable Windows lane."""
 
+import argparse
 from contextlib import ExitStack, contextmanager
 from hashlib import file_digest, sha256
 import json
@@ -8,6 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
+from urllib.request import urlopen
 from zipfile import ZIP_STORED, ZipFile
 
 
@@ -16,6 +19,7 @@ _CANONICAL_SOURCES = frozenset({
     "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
 })
 _CANONICAL_ARCHIVE = "canonical-source.zip"
+_HTTP_PACKAGES = frozenset({"anyio", "click", "colorama", "h11", "idna", "starlette", "typing-extensions", "uvicorn"})
 
 
 _ENTRY = """
@@ -32,6 +36,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         archive = "python%d%d.zip" % sys.version_info[:2]
         source_archive = os.path.join(root, "canonical-source.zip")
         expected = [os.path.join(root, archive), root, source_archive]
+        expected.extend(os.path.join(root, wheel) for wheel in sorted(APPROVED_HTTP_WHEELS.values()))
         if [os.path.normcase(path) for path in sys.path] != [os.path.normcase(path) for path in expected]:
             raise RuntimeError("unexpected interpreter search path")
         if not sys.flags.isolated or not sys.flags.no_site or not sys.flags.dont_write_bytecode:
@@ -74,6 +79,24 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         if os.path.exists("ambient-loaded") or "site" in sys.modules:
             raise RuntimeError("canonical imports escaped the closed search path")
         record("pinned canonical gateway API, lifecycle and ticket modules imported")
+        from types import SimpleNamespace
+        import h11
+        import starlette
+        from starlette.applications import Starlette
+        import uvicorn
+
+        for module in (h11, starlette, uvicorn):
+            expected_origin = os.path.join(root, APPROVED_HTTP_WHEELS[module.__name__], module.__name__, "__init__.py")
+            if os.path.normcase(module.__spec__.origin) != os.path.normcase(expected_origin):
+                raise RuntimeError(f"unexpected origin for HTTP dependency {module.__name__}")
+        boundary = SimpleNamespace(state=SimpleNamespace())
+        application = run_api.GatewayRuntimeAPI(Starlette(), SimpleNamespace(), boundary)
+        server = uvicorn.Config(application, http="h11", ws="none", lifespan="off", log_config=None,
+                                proxy_headers=False, access_log=False)
+        server.load()
+        if not server.loaded:
+            raise RuntimeError("canonical ASGI HTTP configuration did not load")
+        record("confined canonical ASGI wrapper loaded with pinned Starlette, Uvicorn and h11")
         try:
             with open(sys.argv[1], "rb"):
                 raise RuntimeError("confined interpreter read the synthetic peer")
@@ -121,6 +144,46 @@ def _sha(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
+def _locked_wheels(lock):
+    with lock.open("rb") as stream:
+        packages = tomllib.load(stream)["package"]
+    result = {}
+    for package in packages:
+        name = package["name"]
+        if name not in _HTTP_PACKAGES:
+            continue
+        wheels = [item for item in package["wheels"] if item["url"].endswith(("-py3-none-any.whl", "-py2.py3-none-any.whl"))]
+        if name in result or len(wheels) != 1 or not wheels[0]["url"].startswith("https://files.pythonhosted.org/"):
+            raise RuntimeError(f"ambiguous HTTP wheel in uv.lock: {name}")
+        result[name] = wheels[0]
+    if result.keys() != _HTTP_PACKAGES:
+        raise RuntimeError("uv.lock does not identify the complete HTTP diagnostic wheel set")
+    return result
+
+
+def prepare_wheels(lock, output):
+    output.mkdir()
+    for wheel in _locked_wheels(lock).values():
+        filename = wheel["url"].rsplit("/", 1)[1]
+        with urlopen(wheel["url"], timeout=20) as response:
+            archive = response.read(wheel["size"] + 1)
+        if len(archive) != wheel["size"] or "sha256:" + sha256(archive).hexdigest() != wheel["hash"]:
+            raise RuntimeError(f"HTTP wheel differs from uv.lock: {filename}")
+        (output / filename).write_bytes(archive)
+
+
+def _stage_wheels(runtime, wheelhouse, lock):
+    names = {}
+    for name, wheel in _locked_wheels(lock).items():
+        filename = wheel["url"].rsplit("/", 1)[1]
+        target = runtime / filename
+        shutil.copyfile(wheelhouse / filename, target)
+        if target.stat().st_size != wheel["size"] or "sha256:" + _sha(target) != wheel["hash"]:
+            raise RuntimeError(f"staged HTTP wheel differs from uv.lock: {filename}")
+        names[name] = filename
+    return names
+
+
 def _stage_runtime(runtime, resolver, canonical):
     source = Path(sys.base_prefix)
     python_tag = f"python{sys.version_info.major}{sys.version_info.minor}"
@@ -132,7 +195,7 @@ def _stage_runtime(runtime, resolver, canonical):
     for name in ("_sqlite3.pyd", "sqlite3.dll", "_ctypes.pyd", "_socket.pyd", "select.pyd", "_overlapped.pyd"):
         shutil.copyfile(source / "DLLs" / name, runtime / name)
     for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll",
-                 "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll"):
+                 "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll", "zlib.pyd"):
         if (source / "DLLs" / name).is_file():
             shutil.copyfile(source / "DLLs" / name, runtime / name)
 
@@ -142,16 +205,19 @@ def _stage_runtime(runtime, resolver, canonical):
             relative = path.relative_to(library)
             if relative.parts[0] not in {"site-packages", "test", "idlelib", "tkinter", "ensurepip"}:
                 archive.write(path, relative.as_posix())
-    shutil.copyfile(canonical[0], runtime / _CANONICAL_ARCHIVE)
+    source_archive, source_digest, wheelhouse, lock = canonical
+    shutil.copyfile(source_archive, runtime / _CANONICAL_ARCHIVE)
     archive_path = runtime / _CANONICAL_ARCHIVE
-    if _sha(archive_path) != canonical[1]:
+    if _sha(archive_path) != source_digest:
         raise RuntimeError("canonical source archive differs from its build digest")
     with ZipFile(archive_path) as archive:
         members = [member.filename for member in archive.infolist() if not member.is_dir()]
         if len(members) != len(_CANONICAL_SOURCES) or set(members) != _CANONICAL_SOURCES:
             raise RuntimeError("canonical archive contains an unexpected source member")
-    (runtime / f"{python_tag}._pth").write_text(f"{python_tag}.zip\n.\n{_CANONICAL_ARCHIVE}\n", encoding="ascii")
-    (runtime / "bootstrap.py").write_text(_ENTRY, encoding="utf-8")
+    wheels = _stage_wheels(runtime, wheelhouse, lock)
+    search = [f"{python_tag}.zip", ".", _CANONICAL_ARCHIVE, *sorted(wheels.values())]
+    (runtime / f"{python_tag}._pth").write_text("\n".join(search) + "\n", encoding="ascii")
+    (runtime / "bootstrap.py").write_text(f"APPROVED_HTTP_WHEELS = {wheels!r}\n" + _ENTRY, encoding="utf-8")
     shutil.copyfile(resolver, runtime / "product_ownership.py")
 
 
@@ -211,7 +277,8 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
     manifest.write_bytes(raw)
     digest = sha256(raw).hexdigest()
 
-    for name in ("bootstrap.py", _CANONICAL_ARCHIVE):
+    starlette = next(runtime.glob("starlette-*.whl"))
+    for name in ("bootstrap.py", _CANONICAL_ARCHIVE, starlette.name):
         _reject_changed_file(windows, runtime, manifest, digest, receipt, generation, name)
 
     executable = runtime / "pythonw.exe"
@@ -244,6 +311,7 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
 
     (scratch / "sitecustomize.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
     (scratch / "elnox_gateway.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
+    (scratch / "starlette.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
     with (windows.checked(scratch, directory=True, share_write=True),
           _pinned_runtime(windows, runtime, manifest, digest, receipt, generation)):
         result = subprocess.run(
@@ -258,5 +326,14 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
     print(evidence.strip(), flush=True)
     if (result.returncode or "runtime accepts CPython " not in evidence
             or "pinned canonical gateway API, lifecycle and ticket modules imported" not in evidence
+            or "confined canonical ASGI wrapper loaded" not in evidence
             or (scratch / "ambient-loaded").exists() or (foreign.parent / "unapproved-runtime.db").exists()):
         raise RuntimeError(f"Confined Python runtime fixture exited {result.returncode}\n{result.stderr}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Prepare the locked pure wheels for the native ASGI import fixture.")
+    parser.add_argument("lock", type=Path)
+    parser.add_argument("output", type=Path)
+    options = parser.parse_args()
+    prepare_wheels(options.lock, options.output)

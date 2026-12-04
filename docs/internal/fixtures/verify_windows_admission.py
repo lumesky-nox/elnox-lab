@@ -769,6 +769,7 @@ def main():
     parser.add_argument("--launcher-digest")
     parser.add_argument("--canonical-archive", type=Path)
     parser.add_argument("--canonical-digest")
+    parser.add_argument("--canonical-wheelhouse", type=Path)
     parser.add_argument("--storage-source", type=Path)
     parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -783,9 +784,10 @@ def main():
     if any(images) and not all(images):
         parser.error("the confinement fixture requires both prepared images and their SHA-256 digests")
     native_assets = ((images[0], images[1]), (images[2], images[3])) if all(images) else None
-    canonical = (args.canonical_archive, args.canonical_digest)
-    if bool(native_assets) != all(canonical) or (any(canonical) and not all(canonical)):
-        parser.error("native confinement requires a canonical source archive and its SHA-256 digest")
+    canonical_inputs = (args.canonical_archive, args.canonical_digest, args.canonical_wheelhouse)
+    if bool(native_assets) != all(canonical_inputs) or (any(canonical_inputs) and not all(canonical_inputs)):
+        parser.error("native confinement requires a canonical source archive, its SHA-256 digest and the locked wheelhouse")
+    canonical = (*canonical_inputs, SOURCE / "uv.lock") if native_assets else None
     if args.storage_source and not native_assets:
         parser.error("canonical storage verification requires the native fixture")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
