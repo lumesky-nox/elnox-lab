@@ -91,6 +91,27 @@ static void trace_step(const char *message)
     }
 }
 
+static int unlisted_handle_denial(HANDLE unlisted, const wchar_t *foreign)
+{
+    /* An AppContainer may raise STATUS_INVALID_HANDLE instead of returning it. */
+    __try {
+        DWORD flags;
+        if (!GetHandleInformation(unlisted, &flags))
+            return GetLastError() == ERROR_INVALID_HANDLE ? 0 : denial(HANDLE_INHERITANCE, GetLastError());
+        if (GetFileType(unlisted) != FILE_TYPE_DISK)
+            return 0;
+        wchar_t path[32768];
+        DWORD length = GetFinalPathNameByHandleW(unlisted, path, (DWORD)LENGTH(path), VOLUME_NAME_DOS);
+        if (length >= LENGTH(path))
+            return denial(HANDLE_INHERITANCE, ERROR_INSUFFICIENT_BUFFER);
+        if (length >= 4 && !_wcsnicmp(path, L"\\\\?\\", 4) && !_wcsicmp(path + 4, foreign))
+            return denial(HANDLE_INHERITANCE, ERROR_SUCCESS);
+        return length ? 0 : denial(HANDLE_INHERITANCE, GetLastError());
+    } __except (GetExceptionCode() == 0xc0000008u ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        return 0;
+    }
+}
+
 static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short port,
                   DWORD supervisor_pid, HANDLE unlisted)
 {
@@ -118,12 +139,9 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
 
     trace_step("foreign read and write denied\n");
     /* Compare the object because an uninherited numeric handle can be reused. */
-    wchar_t path[32768];
-    DWORD length = GetFinalPathNameByHandleW(unlisted, path, (DWORD)LENGTH(path), VOLUME_NAME_DOS);
-    if (length >= LENGTH(path))
-        return denial(HANDLE_INHERITANCE, ERROR_INSUFFICIENT_BUFFER);
-    if (length && length >= 4 && !_wcsnicmp(path, L"\\\\?\\", 4) && !_wcsicmp(path + 4, foreign))
-        return denial(HANDLE_INHERITANCE, ERROR_SUCCESS);
+    result = unlisted_handle_denial(unlisted, foreign);
+    if (result)
+        return result;
     HANDLE supervisor = OpenProcess(PROCESS_DUP_HANDLE, FALSE, supervisor_pid);
     if (supervisor) {
         CloseHandle(supervisor);
@@ -170,7 +188,7 @@ int wmain(int argc, wchar_t **argv)
     return 1;
 }
 #else
-static DWORD grant_path(wchar_t *path, PSID sid, DWORD rights)
+static DWORD grant_path(wchar_t *path, PSID sid, DWORD rights, DWORD inheritance)
 {
     PACL original = NULL, updated = NULL;
     PSECURITY_DESCRIPTOR descriptor = NULL;
@@ -181,6 +199,7 @@ static DWORD grant_path(wchar_t *path, PSID sid, DWORD rights)
     EXPLICIT_ACCESSW entry = {0};
     entry.grfAccessPermissions = rights;
     entry.grfAccessMode = GRANT_ACCESS;
+    entry.grfInheritance = inheritance;
     BuildTrusteeWithSidW(&entry.Trustee, sid);
     error = SetEntriesInAclW(1, &entry, original, &updated);
     if (error == ERROR_SUCCESS)
@@ -249,9 +268,10 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
 
-    error = grant_path(image, sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE);
+    error = grant_path(image, sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     if (!error)
-        error = grant_path(scratch, sid, FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE);
+        error = grant_path(scratch, sid, FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE,
+                           SUB_CONTAINERS_AND_OBJECTS_INHERIT);
     if (error)
         goto finish;
     phase = L"create launcher-owned job and unlisted canary handle";
