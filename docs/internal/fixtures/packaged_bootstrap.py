@@ -30,8 +30,11 @@ print(json.dumps({"surface": sys.argv[1], "profile": context["profile"]}))
 """
 
 
-def provision(parent: Path, *, stage_real_targets: bool = False, electron_dist: Path | None = None) -> Path:
+def provision(parent: Path, *, stage_real_targets: bool = False, electron_dist: Path | None = None,
+              default_agents: bool = False, foreign_roots: tuple[str, ...] = ()) -> Path:
     """Create a fresh private bundle under a caller-owned scratch directory."""
+    if default_agents and sys.platform != "linux":
+        raise ValueError("default agent provisioning is currently verified on Linux")
     source = Path(__file__).resolve().parents[3]
     bundle = parent / "demo-package"
     bundle.mkdir(mode=0o700)
@@ -41,7 +44,10 @@ def provision(parent: Path, *, stage_real_targets: bool = False, electron_dist: 
     for filename in ("elnox_bootstrap.py", "product_ownership.py"):
         shutil.copyfile(source / filename, code / filename)
     data = bundle / (".elnox" if sys.platform != "win32" else "elnox")
-    (data / "profiles" / "worker").mkdir(parents=True, mode=0o700)
+    if default_agents:
+        shutil.copyfile(source / "SOUL.md", code / "SOUL.md")
+    else:
+        (data / "profiles" / "worker").mkdir(parents=True, mode=0o700)
     if sys.platform == "win32":
         # The prototype uses the same native, read-only check as admission.
         sys.path.insert(0, str(source))
@@ -57,13 +63,15 @@ def provision(parent: Path, *, stage_real_targets: bool = False, electron_dist: 
                 inventory[str(path)] = identity
     else:
         principal = f"uid:{os.getuid()}"
-        inventory = {str(path): (path.stat().st_dev, path.stat().st_ino) for path in (code, data)}
+        receipt_paths = (code,) if default_agents else (code, data)
+        inventory = {str(path): (path.stat().st_dev, path.stat().st_ino) for path in receipt_paths}
     record = {
         "version": 1, "product": "elnox", "principal": principal,
         "installation_id": "disposable-package", "code_root": str(code),
         "account_data_base": str(bundle), "runtime_root": str(bundle / "runtime"),
-        "desktop_user_data": str(bundle / "desktop-state"), "gateway_profile": "worker",
-        "directories": inventory, "foreign_roots": [],
+        "desktop_user_data": str(bundle / "desktop-state"),
+        "gateway_profile": "morphy" if default_agents else "worker",
+        "directories": inventory, "foreign_roots": list(foreign_roots),
     }
     if stage_real_targets:
         for name in ("hermes_cli/main.py", "acp_adapter/entry.py", "gateway/run.py"):
@@ -78,6 +86,13 @@ def provision(parent: Path, *, stage_real_targets: bool = False, electron_dist: 
                 record[key] = hashlib.file_digest(binary, "sha256").hexdigest()
     with (code / ".elnox-install.json").open("x", encoding="utf-8") as stream:
         json.dump(record, stream)
+    if default_agents:
+        sys.path.insert(0, str(source))
+        try:
+            from elnox_provision import provision_default_agents
+            provision_default_agents(code)
+        finally:
+            sys.path.pop(0)
     (bundle / "payload_probe.py").write_text(_PAYLOAD, encoding="utf-8")
     return bundle
 
@@ -107,19 +122,15 @@ def launch(bundle: Path, surface: str, *, launch_probe: bool = False) -> int:
     return result.returncode
 
 
-def provision_commands(parent: Path) -> Path:
+def provision_commands(parent: Path, *, default_agents: bool = False) -> Path:
     """Stage Linux command files and an inert sibling Hermes installation."""
     if sys.platform != "linux":
         raise ValueError("disposable product commands currently require Linux")
-    bundle = provision(parent)
     peer = parent / "hermes-peer"
     peer.mkdir(mode=0o700)
     (peer / "survivor").write_text("synthetic Hermes installation\n", encoding="utf-8")
+    bundle = provision(parent, default_agents=default_agents, foreign_roots=(str(peer),))
     code = bundle / "code"
-    receipt = code / ".elnox-install.json"
-    record = json.loads(receipt.read_text(encoding="utf-8"))
-    record["foreign_roots"] = [str(peer)]
-    receipt.write_text(json.dumps(record), encoding="utf-8")
     bin_dir = bundle / "bin"
     bin_dir.mkdir(mode=0o700)
     interpreter = str(Path(sys.executable).resolve(strict=True))
@@ -178,6 +189,7 @@ if __name__ == "__main__":
     mode.add_argument("--launch-probe", action="store_true")
     mode.add_argument("--product-command", action="store_true")
     parser.add_argument("--electron-dist", type=Path)
+    parser.add_argument("--default-agents", action="store_true")
     head = sys.argv[1:]
     tail = []
     if "--" in head:
@@ -186,12 +198,14 @@ if __name__ == "__main__":
     args = parser.parse_args(head)
     if args.electron_dist is not None and (not args.launch_probe or args.surface != "desktop"):
         parser.error("--electron-dist is only for the disposable desktop launch probe")
+    if args.default_agents and not args.product_command:
+        parser.error("--default-agents requires --product-command")
     surface = args.surface
     if args.product_command:
         if surface not in {"cli", "acp"} or sys.platform != "linux":
             parser.error("disposable product commands require cli or acp on Linux")
         with TemporaryDirectory(prefix="elnox-commands-") as scratch:
-            package = provision_commands(Path(scratch).resolve())
+            package = provision_commands(Path(scratch).resolve(), default_agents=args.default_agents)
             executable = "elnox-acp" if surface == "acp" else "elnox"
             raise SystemExit(subprocess.run([str(package / "bin" / executable), *tail],
                                             cwd=package, env={}, check=False, timeout=20).returncode)

@@ -190,3 +190,21 @@ A separate run of `tests/test_elnox_owned_gateway.py`, `tests/test_elnox_bootstr
 ## Starter role alignment
 
 At `2d26626400`, `tests/hermes_cli/test_elnox_starter_profiles.py`, `tests/hermes_cli/test_profile_distribution.py` and `tests/hermes_cli/test_config.py` recorded 232 passes and five skips on Linux. The starter tests checked the revised role text on installation, empty toolsets in CLI/TUI/ACP, independent model fields, duplicate-name refusal, a second profile installed under a different name and preservation of an edited model and the MORPHY home. Production installation, automatic roster provisioning and service-backed agent management were outside this run.
+
+## Four-agent provisioning
+
+Ran the canonical per-file harness with frozen CPython 3.14.10 dependencies in an external venv. The Linux Debian container ran as UID 1000, with networking disabled and private HOME and test directories. The exact command was:
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_provision.py tests/test_elnox_bootstrap.py \
+  tests/test_elnox_bootstrap_platform.py tests/test_elnox_launch_probe.py \
+  tests/test_elnox_product_commands.py tests/test_product_ownership.py \
+  tests/test_elnox_owned_gateway.py tests/hermes_cli/test_elnox_starter_profiles.py \
+  tests/hermes_cli/test_profile_distribution.py
+```
+
+Exit 0. In command order, the nine files passed 13, 41, 24, 16, 6, 94, 17, 7 and 55 tests. Total 273 passed with eight skips, including seven native-platform cases and the optional Electron probe. The new coverage includes process death during staging, just before publication and just before enrollment, three concurrent setup processes, a late empty-directory collision, and a renamed or deleted default on repeat setup. Manual edits, duplication, new profiles and a separate synthetic Hermes tree survived the tested operations. Both packaged status commands and bootstrap selection used verified product receipts. No agent inference, real installation or service registration occurred.
+
+The first harness run exposed six fixture failures, including assertions that counted the harness's private home as package data and two inconsistent ownership error expectations. Final tests scope package data to a dedicated subdirectory and use actionable ownership refusals. The main-profile regression returned `default` on the baseline bootstrap and passed after the change.
+
+The full staged lint run surfaced inherited scratch-path findings and an unchanged Ruff finding in `docs/internal/fixtures/coexistence_auth.py`. The default comparison ref was absent in this single-branch checkout. Blob-size and code-health checks passed against the verified takeover commit `f260b130`. Ruff passed on all changed Python files.

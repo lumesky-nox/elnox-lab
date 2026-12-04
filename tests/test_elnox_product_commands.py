@@ -99,3 +99,37 @@ def test_unknown_commands_cannot_fall_through_to_inherited_cli(package):
     refused = _command(package, "elnox", "uninstall")
     assert refused.returncode == 2 and refused.stdout == ""
     assert "invalid choice" in refused.stderr
+
+
+def test_four_agent_package_status_and_fallback_from_hermes_directory(tmp_path):
+    parent = tmp_path / "four agent install"
+    parent.mkdir()
+    bundle = runpy.run_path(str(_PROVISIONER))["provision_commands"](parent, default_agents=True)
+    peer = parent / "hermes-peer"
+    peer_morphy = peer / "profiles" / "morphy"
+    peer_morphy.mkdir(parents=True)
+    peer_soul = peer_morphy / "SOUL.md"
+    peer_soul.write_text("Local Hermes profile\n", encoding="utf-8")
+    root = bundle / ".elnox"
+    profiles = root / "profiles"
+
+    def selected(*args):
+        result = _command((bundle, peer), "elnox", "status", *args)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)["profile"]
+
+    assert {path.name for path in profiles.iterdir()} == {"morphy", "echo", "scout", "forge"}
+    assert selected() == "morphy"
+    assert selected("-p", "scout") == "scout"
+    assert selected("-p", "default") == "default"
+
+    marker = profiles / "morphy" / ".elnox-disabled"
+    marker.touch(mode=0o600)
+    assert selected() == "default"
+    marker.unlink()
+    assert selected() == "morphy"
+    (profiles / "morphy").rename(profiles / "my-assistant")
+    assert selected() == "default"
+    assert selected("-p", "my-assistant") == "my-assistant"
+    assert peer_soul.read_text(encoding="utf-8") == "Local Hermes profile\n"
+    assert not (bundle / "runtime").exists()

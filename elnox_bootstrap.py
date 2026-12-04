@@ -25,6 +25,10 @@ from types import ModuleType
 RECEIPT = ".elnox-install.json"
 MAX_RECEIPT_BYTES = 64 * 1024
 MAX_RESOLVER_BYTES = 128 * 1024
+_DEFAULT_AGENTS_RECORD = ".elnox-default-agents.json"
+_MAIN_AGENT = "morphy"
+_DEFAULT_AGENTS = (_MAIN_AGENT, "echo", "scout", "forge")
+_DISABLED_AGENT = ".elnox-disabled"
 
 
 class BootstrapRefusal(ValueError):
@@ -295,7 +299,7 @@ def _verify_darwin_acl(fd: int) -> None:
         free(acl)
 
 
-def _read_record(parent: int, name: str, uid: int, limit: int) -> bytes:
+def _read_record(parent: int, name: str, uid: int, limit: int, *, private: bool = False) -> bytes:
     observed = os.stat(name, dir_fd=parent, follow_symlinks=False)
     if not stat.S_ISREG(observed.st_mode) or observed.st_nlink != 1:
         raise BootstrapRefusal(f"{name} must be a regular file with one link")
@@ -310,6 +314,8 @@ def _read_record(parent: int, name: str, uid: int, limit: int) -> bytes:
         _verify_owner(info, uid, name)
         if _file_id(info) != _file_id(observed):
             raise BootstrapRefusal(f"{name} was replaced before it was opened")
+        if private and info.st_mode & 0o077:
+            raise BootstrapRefusal(f"{name} must be private to the launch principal")
         _verify_darwin_acl(handle.fileno())
         content = handle.read(limit + 1)
     if len(content) > limit:
@@ -321,7 +327,7 @@ def _unique_record(pairs: list[tuple[str, object]]) -> dict:
     result = {}
     for key, value in pairs:
         if key in result:
-            raise BootstrapRefusal("installation receipt contains duplicate fields")
+            raise BootstrapRefusal("ownership record contains duplicate fields")
         result[key] = value
     return result
 
@@ -394,6 +400,24 @@ def _parse_installation(raw, code, principal, code_id):
     return record, inventory
 
 
+def _verify_default_agents(raw, root, root_id, identity):
+    record = json.loads(raw, object_pairs_hook=_unique_record)
+    if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1:
+        raise BootstrapRefusal("unsupported default agent record version")
+    if (record.get("product") != identity.product.value
+            or record.get("installation_id") != identity.installation_id
+            or record.get("principal") != identity.principal
+            or record.get("data_root") != str(root)):
+        raise BootstrapRefusal("default agent record belongs to a different installation or data root")
+    data_id = record.get("data_identity")
+    if (data_id != list(root_id) or any(type(number) is not int for number in data_id)):
+        raise BootstrapRefusal("default agent record does not match the data directory identity")
+    defaults = record.get("defaults")
+    if (not isinstance(defaults, list) or any(not isinstance(name, str) for name in defaults)
+            or sorted(defaults) != sorted(_DEFAULT_AGENTS)):
+        raise BootstrapRefusal("default agent record has an invalid roster")
+
+
 def _windows_pending_recovery(code, windows):
     try:
         (code / ".hermes-update-zip-swap").lstat()
@@ -438,22 +462,6 @@ def _load_installation(code: Path, uid: int) -> tuple[dict, dict[Path, tuple[int
     finally:
         os.close(code_fd)
     return record, inventory, source
-
-
-def _sticky_profile(root: Path, uid: int, expected_id: tuple[int, int]) -> str | None:
-    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        info = os.fstat(root_fd)
-        _verify_owner(info, uid, "data root")
-        _verify_darwin_acl(root_fd)
-        if _file_id(info) != expected_id:
-            raise BootstrapRefusal("data root changed before reading the active profile")
-        try:
-            return _read_record(root_fd, "active_profile", uid, 256).decode("utf-8-sig").strip()
-        except FileNotFoundError:
-            return None
-    finally:
-        os.close(root_fd)
 
 
 _PYTHON_PROBE_ENTRIES = {
@@ -583,21 +591,32 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     if not isinstance(foreign, list) or any(not isinstance(path, str) for path in foreign):
         raise BootstrapRefusal("installation receipt requires a foreign root inventory")
 
-    def check_owned_directory(location, expected):
+    @contextmanager
+    def checked_directory(location, expected, *, parent=None):
         if windows is not None:
             with windows.checked(location, directory=True) as (_, live):
                 if live != expected:
                     raise BootstrapRefusal("directory changed after resolution")
+                yield None
         else:
-            fd = os.open(location, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            fd = os.open(location, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
             try:
                 info = os.fstat(fd)
-                if not stat.S_ISDIR(info.st_mode) or _file_id(info) != expected:
+                if expected is not None and _file_id(info) != expected:
                     raise BootstrapRefusal("directory changed after resolution")
                 _verify_owner(info, uid, str(location))
                 _verify_darwin_acl(fd)
+                yield fd
             finally:
                 os.close(fd)
+
+    def optional_record(location, fd, name, limit, *, private=False):
+        try:
+            if windows is not None:
+                return windows.read_record(location / name, limit)
+            return _read_record(fd, name, uid, limit, private=private)
+        except FileNotFoundError:
+            return None
 
     def observe(path):
         if windows is not None:
@@ -614,37 +633,72 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
             return evidence
         if inventory[canonical] != evidence.file_id:
             raise BootstrapRefusal("enrolled directory no longer matches the receipt")
-        check_owned_directory(canonical, evidence.file_id)
+        with checked_directory(canonical, evidence.file_id):
+            pass
         return replace(evidence, owner=identity)
 
-    def resolve(sticky=None):
+    def resolve(selected=profile, *, sticky=None):
         return resolver.resolve_ownership(
             descriptor, principal=principal, mode=modes[surface], observe=observe,
-            foreign_roots=tuple(foreign), explicit_profile=profile, sticky_profile=sticky,
+            foreign_roots=tuple(foreign), explicit_profile=selected, sticky_profile=sticky,
             pinned_profile=_optional_text(record, "gateway_profile") if surface == "gateway" else None,
         )
 
-    try:
-        context = resolve()
+    def read_preferences(context):
         root = Path(context.data_root)
-        if surface == "cli" and profile is None and root in inventory:
+        seeded, sticky = False, None
+        if root not in inventory:
+            return seeded, sticky
+        root_id = inventory[root]
+        with checked_directory(root, root_id) as fd:
+            raw = optional_record(root, fd, _DEFAULT_AGENTS_RECORD, MAX_RECEIPT_BYTES)
+            if raw is not None:
+                _verify_default_agents(raw, root, root_id, identity)
+                seeded = True
+            if surface == "cli" and profile is None:
+                raw = optional_record(root, fd, "active_profile", 256)
+                if raw is not None:
+                    sticky = raw.decode("utf-8-sig").strip()
+        return seeded, sticky
+
+    def profile_disabled(context):
+        root, home = Path(context.data_root), Path(context.profile_home)
+        profile_id = dict(context.directory_ids).get("profile_home")
+        if profile_id is None:
+            raise BootstrapRefusal("named profile has no stable directory identity")
+        with checked_directory(root, inventory[root]) as root_fd:
             if windows is not None:
-                with windows.checked(root, directory=True) as (_, live):
-                    if live != inventory[root]:
-                        raise BootstrapRefusal("data root changed before reading the active profile")
-                    try:
-                        sticky = windows.read_record(root / "active_profile", 256).decode("utf-8-sig").strip()
-                    except FileNotFoundError:
-                        sticky = None
-            else:
-                sticky = _sticky_profile(root, uid, inventory[root])
-            if sticky:
-                context = resolve(sticky)
+                with checked_directory(home, profile_id) as fd:
+                    return optional_record(home, fd, _DISABLED_AGENT, 0) is not None
+            with checked_directory("profiles", None, parent=root_fd) as profiles_fd:
+                with checked_directory(context.profile, profile_id, parent=profiles_fd) as fd:
+                    return optional_record(home, fd, _DISABLED_AGENT, 0, private=True) is not None
+
+    def select_profile(context):
+        seeded, sticky = read_preferences(context)
+        main = _MAIN_AGENT if seeded and profile is None and surface != "gateway" else None
+        selected = sticky or main
+        if selected:
+            try:
+                context = resolve(sticky=sticky) if sticky else resolve(selected)
+            except resolver.OwnershipRefusal as exc:
+                # An inaccessible or redirected profile still refuses admission.
+                if not (selected == main and exc.selector == "profile" and exc.reason == "required directory is missing"):
+                    raise
+        if seeded and context.profile != "default" and profile_disabled(context):
+            if context.profile != main:
+                raise BootstrapRefusal(f"profile {context.profile!r} is disabled")
+            context = resolve("default")
+        return context
+
+    try:
+        context = select_profile(resolve())
     except resolver.OwnershipRefusal as exc:
         raise BootstrapRefusal(str(exc)) from exc
 
     for name, expected in context.directory_ids:
-        check_owned_directory(Path(getattr(context, name)), expected)
+        with checked_directory(Path(getattr(context, name)), expected):
+            pass
     result = asdict(context)
     if launch_probe:
         result["launch_probe"] = _run_launch_probe(code, context, record, surface, uid)

@@ -4,7 +4,7 @@
 
 | When you need to act | What you need to provide |
 |---|---|
-| Before implementation | Authorize the implementation scope. High design review is complete. |
+| When ready to define the default agents' voices | Supply any new SOUL texts for MORPHY, ECHO, SCOUT and FORGE. The existing MORPHY file remains the source for the disposable fixture. |
 | Before the first public release | Publishing repository and channels, product IDs and approval of the actual artifact notices. |
 | Before binary updates | Public artifact/feed URL, release environment and native runners. Arrange Apple, Windows or Termux signing only for the selected targets. |
 | If you offer a hosted feature | Approve only its destination and access: container registry, branded site/catalog, dashboard OAuth registration or managed relay. Existing provider integrations and opt-in upstream catalogs can continue on their current contracts. |
@@ -36,6 +36,7 @@ The review covers Hermes v0.23.6, commit `a6d60eda2aa6d0bf59189a79647ca8e35600a1
 
 ## Confirmed decisions and release prerequisites
 
+
 | Priority / status | Owner action and instructions | Purpose, evidence and what Codex does afterward |
 |---|---|---|
 | Architecture review / Completed | The owner authorized High and the architecture decision is recorded. | Main can plan implementation on Medium. Production changes, native installation tests and publishing remain separate steps. [Decision and validation](COINSTALL_ARCHITECTURE.md) |
@@ -54,6 +55,7 @@ Each row is Optional / Pending unless marked otherwise. Revisit only when its tr
 
 | Trigger | Owner action and instructions | Purpose, source and dependent work |
 |---|---|---|
+| Define the four default personas | Supply the desired SOUL text when ready. | Codex can add it to fresh profiles while preserving existing SOUL files. This does not block installer development. [Four-agent handoff](NEXT_SESSION.md#four-agent-provisioning) |
 | Publish elnox-specific live docs, help or catalogs | Choose a public HTTPS base. With the inherited site, enable [GitHub Pages](https://github.com/lumesky-nox/elnox-lab/settings/pages) on the publishing repository. If using the additional [Vercel](https://vercel.com/dashboard) deployment, configure its deploy hook. If retaining hosted search, create an [Algolia](https://dashboard.algolia.com/) index and search-only key for the approved origin. | Codex will deploy generated indexes, replace primary **and fallback** URLs, test stale-cache and removal behavior, and verify public search. The site and generated artifacts can live with the source. If independently curating plugins, designate who reviews delisting and removal PRs. The [dead-repo job](../../.github/workflows/catalog-dead-repos.yml) is upstream-only and proposes changes after checking repositories and pins. A dedicated GitHub App is optional for larger crawl quotas because the [token action](../../.github/actions/get-app-token/action.yml) falls back to the repository token. [Site workflow](../../.github/workflows/deploy-site.yml) · [Site config](../../website/docusaurus.config.ts) · [Observed catalog requests](REPOSITORY_ACCESS.md) |
 | Offer an independently operated relay or remote configuration service | Decide whether to support managed hosting. If selected, arrange authorized use of a compatible connector or approve an independent implementation against the [published contract](../../website/docs/developer-guide/relay-connector-contract.md), then supply the service endpoint, instance authentication and operator. [Counterpart repository](https://github.com/NousResearch/gateway-gateway) | The outbound gateway needs a compatible connector for that mode. Its experimental contract requires coordinated breaking changes. Codex will verify handshake, version negotiation and remote configuration against synthetic fixtures before any hosted integration. The connected GitHub account returned HTTP 404 for the pinned root LICENSE. Access and redistribution rights remain unresolved. |
 | Ship independently branded provider authentication or run paid canaries | Confirm with the provider whether the inherited public client is permitted for the intended distribution; request a distinct registration only if required. The inherited Nous client is `hermes-cli` at [Nous Portal](https://portal.nousresearch.com/). For expressly authorized live CI, choose providers and supply dedicated spend-capped test keys in the selected repository's Actions settings. | Codex will preserve service contracts and verify only approved providers after the credential review. The [live workflow](../../.github/workflows/live-providers.yml) is guarded by upstream repository identity and checks for per-provider keys. Local audit uses fixtures. There is no confirmed requirement for an owner API account per provider, skill or MCP. [Auth defaults](../../hermes_cli/auth_constants.py) |

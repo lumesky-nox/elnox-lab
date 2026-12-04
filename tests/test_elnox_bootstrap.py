@@ -53,6 +53,31 @@ def installation(tmp_path):
     return base, code, receipt, record, launch
 
 
+@pytest.fixture
+def seeded_agents(installation):
+    base, _, _, receipt, _ = installation
+    data = base / ".elnox"
+    defaults = ["morphy", "echo", "scout", "forge"]
+    for name in defaults:
+        (data / "profiles" / name).mkdir()
+    (data / "active_profile").unlink()
+    marker = data / ".elnox-default-agents.json"
+    marker.write_text(json.dumps({
+        "version": 1, "product": "elnox", "principal": receipt["principal"],
+        "installation_id": receipt["installation_id"], "data_root": str(data),
+        "data_identity": _identity(data), "defaults": defaults,
+    }), encoding="utf-8")
+    return data, marker
+
+
+def _assert_profile(launch, *args, profile, home):
+    result = launch(*args)
+    assert result.returncode == 0, result.stderr
+    context = json.loads(result.stdout)
+    assert context["profile"] == profile
+    assert context["profile_home"] == str(home)
+
+
 @pytest.mark.parametrize(("args", "profile"), [
     (("cli",), "research"), (("cli", "--profile", "default"), "default"),
     (("acp",), "default"), (("acp", "--profile", "research"), "research"),
@@ -79,6 +104,96 @@ def test_gateway_pin_and_missing_profile(installation):
     _, _, _, _, launch = installation
     assert "profile pin" in launch("gateway", "--profile", "research").stderr
     assert "required directory is missing" in launch("acp", "--profile", "missing").stderr
+
+
+def test_seeded_morphy_main_preserves_explicit_sticky_and_supervised_selection(installation, seeded_agents):
+    _, _, _, _, launch = installation
+    data, marker = seeded_agents
+    profiles = data / "profiles"
+    before = marker.read_bytes()
+    for surface in ("cli", "acp", "desktop"):
+        _assert_profile(launch, surface, profile="morphy", home=profiles / "morphy")
+        _assert_profile(launch, surface, "--profile", "default", profile="default", home=data)
+    (data / "active_profile").write_text("echo\n", encoding="utf-8")
+    _assert_profile(launch, "cli", profile="echo", home=profiles / "echo")
+    _assert_profile(launch, "cli", "--profile", "forge", profile="forge", home=profiles / "forge")
+    _assert_profile(launch, "acp", profile="morphy", home=profiles / "morphy")
+    _assert_profile(launch, "gateway", profile="pinned", home=profiles / "pinned")
+    assert marker.read_bytes() == before
+
+
+@pytest.mark.parametrize("change", ["remove", "disable"])
+def test_unavailable_morphy_falls_back_only_for_implicit_main(installation, seeded_agents, change):
+    _, _, _, _, launch = installation
+    data, _ = seeded_agents
+    morphy = data / "profiles" / "morphy"
+    (data / "active_profile").write_text("morphy\n", encoding="utf-8")
+    if change == "remove":
+        morphy.rmdir()
+        error = "required directory is missing"
+    else:
+        (morphy / ".elnox-disabled").touch(mode=0o600)
+        error = "profile 'morphy' is disabled"
+    before = set(data.rglob("*"))
+    for surface in ("cli", "acp", "desktop"):
+        _assert_profile(launch, surface, profile="default", home=data)
+        result = launch(surface, "--profile", "morphy")
+        assert result.returncode == 1 and error in result.stderr
+    assert set(data.rglob("*")) == before
+    assert (data / "active_profile").read_bytes() == b"morphy\n"
+
+
+def test_disabled_profile_remains_disabled_after_rename(installation, seeded_agents):
+    _, _, receipt, install_record, launch = installation
+    data, _ = seeded_agents
+    echo = data / "profiles" / "echo"
+    marker = echo / ".elnox-disabled"
+    marker.touch(mode=0o600)
+    install_record["gateway_profile"] = "echo"
+    receipt.write_text(json.dumps(install_record), encoding="utf-8")
+    for args in (("cli", "--profile", "echo"), ("gateway",)):
+        result = launch(*args)
+        assert result.returncode == 1 and "profile 'echo' is disabled" in result.stderr
+    renamed = echo.rename(echo.with_name("personal-review"))
+    result = launch("cli", "--profile", renamed.name)
+    assert result.returncode == 1 and "profile 'personal-review' is disabled" in result.stderr
+    renamed.joinpath(marker.name).unlink()
+    _assert_profile(launch, "cli", "--profile", renamed.name, profile=renamed.name, home=renamed)
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("product", "hermes"), ("principal", "uid:foreign"), ("installation_id", "foreign"),
+    ("data_root", "/foreign"), ("data_identity", [0, 1]),
+])
+def test_default_agent_marker_is_bound_to_receipt_and_root(installation, seeded_agents, key, value):
+    _, _, _, _, launch = installation
+    _, marker = seeded_agents
+    record = json.loads(marker.read_text(encoding="utf-8"))
+    record[key] = value
+    marker.write_text(json.dumps(record), encoding="utf-8")
+    result = launch("cli")
+    assert result.returncode == 1 and "default agent record" in result.stderr
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("kind", ["redirected-profile", "dangling-profile", "linked-disable", "public-disable"])
+def test_unsafe_morphy_is_refused_instead_of_falling_back(installation, seeded_agents, kind):
+    _, _, _, _, launch = installation
+    data, _ = seeded_agents
+    morphy = data / "profiles" / "morphy"
+    disabled = morphy / ".elnox-disabled"
+    if kind.endswith("-profile"):
+        morphy.rmdir()
+        target = "research" if kind == "redirected-profile" else "absent"
+        morphy.symlink_to(morphy.with_name(target), target_is_directory=True)
+    elif kind == "linked-disable":
+        disabled.symlink_to(data / "absent")
+    else:
+        disabled.touch(mode=0o644)
+        disabled.chmod(0o644)
+    result = launch("cli")
+    assert result.returncode == 1 and "bootstrap refused" in result.stderr
+    assert result.stdout == ""
 
 
 @pytest.mark.parametrize(("key", "value", "error"), [

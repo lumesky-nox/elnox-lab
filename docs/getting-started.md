@@ -12,7 +12,14 @@ python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --
 python3 -B docs/internal/fixtures/packaged_bootstrap.py acp --product-command -- --version
 ```
 
-Each invocation stages the corresponding `elnox` or `elnox-acp` executable in a temporary directory and verifies its installation receipt before displaying help, version or status. The fixture supplies the `default` and `worker` profiles.
+Each invocation stages the corresponding `elnox` or `elnox-acp` executable in a temporary directory and verifies its installation receipt before displaying help, version or status. The basic fixture supplies the `default` and `worker` profiles. To inspect the one-time provisioning fixture, run:
+
+```sh
+python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --default-agents -- status
+python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --default-agents -- status --profile scout
+```
+
+It stages MORPHY, ECHO, SCOUT and FORGE in an isolated layout. MORPHY is initially selected and Hermes' reserved `default` profile remains available. Production installation and SCOUT mode behavior are separate milestones.
 
 The separate [Linux session fixture](internal/BOOTSTRAP_OWNERSHIP.md#disposable-linux-text-sessions) also supports `elnox tui`, `elnox chat --prompt 'text'` and `elnox-acp session` with a mock loopback provider. It uses disposable session state. For source development with your own model, use the next section.
 
@@ -32,7 +39,7 @@ Use `/help` in the TUI to see available commands. Model-backed conversations req
 
 ## Optional starter profiles
 
-Install SCOUT, VECTOR, FORGE, AXIOM or ECHO when you want a specialized assistant with its own persona and model settings. The [starter profile guide](../starter-profiles/README.md) covers each role and the local installation commands.
+The source profile installer also offers opt-in starter distributions with sample personas and independent model settings. VECTOR and AXIOM remain available through this route. The [starter profile guide](../starter-profiles/README.md) covers each role and the local installation commands.
 
 ## Give your assistant a name
 
