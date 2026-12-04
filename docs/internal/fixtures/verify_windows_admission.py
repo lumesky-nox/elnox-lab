@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import hashlib
@@ -322,32 +322,35 @@ def _verify_session_store(prefix):
     _verify_wal_crash(prefix, database, arguments)
 
 
-def _verify_confinement(prefix, native_image, digest, foreign):
+def _verify_confinement(prefix, native_assets, foreign):
     code = prefix / "code"
     api = runpy.run_path(str(code / "elnox_bootstrap.py"))
     context = api["_admit"](code, "desktop", "fenko")
     runtime = Path(context["runtime_root"])
-    generation = f"confinement-{uuid4().hex}"
-    image = runtime / generation / "elnox-confinement.exe"
-    scratch = runtime / generation / "scratch"
+    generation = runtime / f"confinement-{uuid4().hex}"
+    launcher = generation / "launcher.exe"
+    worker = generation / "worker.exe"
+    scratch = generation / "scratch"
     with (api["_windows_desktop_lease"](code, context) as windows,
           windows.checked(code / api["RECEIPT"], directory=False)):
         if api["_admit"](code, "desktop", "fenko") != context:
             raise RuntimeError("receipt changed before the confinement generation was admitted")
-        image.parent.mkdir(mode=0o700)
+        generation.mkdir(mode=0o700)
         scratch.mkdir(mode=0o700)
-        with native_image.open("rb") as source, image.open("xb") as target:
-            shutil.copyfileobj(source, target)
-        with (windows.checked(image.parent, directory=True),
-              windows.checked(image, directory=False),
-              windows.checked(scratch, directory=True, share_write=True)):
-            with image.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                    raise RuntimeError("Windows confinement fixture image differs from its build digest")
-            _run_confinement(image, scratch, foreign)
+        with ExitStack() as pins:
+            pins.enter_context(windows.checked(generation, directory=True))
+            pins.enter_context(windows.checked(scratch, directory=True, share_write=True))
+            for (native_image, digest), image in zip(native_assets, (launcher, worker), strict=True):
+                with native_image.open("rb") as source, image.open("xb") as target:
+                    shutil.copyfileobj(source, target)
+                pins.enter_context(windows.checked(image, directory=False))
+                with image.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                        raise RuntimeError(f"Windows confinement fixture {image.name} differs from its build digest")
+            _run_confinement(launcher, worker, scratch, foreign)
 
 
-def _run_confinement(image, scratch, foreign):
+def _run_confinement(launcher, worker, scratch, foreign):
     expected = foreign.read_bytes()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized:
         unauthorized.bind(("127.0.0.1", 0))
@@ -356,8 +359,8 @@ def _run_confinement(image, scratch, foreign):
             accepted, _ = unauthorized.accept()
             accepted.close()
         result = subprocess.run(
-            [image, scratch, foreign, str(unauthorized.getsockname()[1]), f"elnox.fixture.{uuid4().hex}"],
-            cwd=image.parent, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
+            [launcher, worker, scratch, foreign, str(unauthorized.getsockname()[1]), f"elnox.fixture.{uuid4().hex}"],
+            cwd=launcher.parent, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
         )
     trace = scratch / "worker-trace"
     evidence = trace.read_text(encoding="ascii") if trace.is_file() else ""
@@ -375,7 +378,7 @@ def _run_confinement(image, scratch, foreign):
     print(evidence.strip())
 
 
-def verify_source_install(root, *, native_image=None, native_digest=None):
+def verify_source_install(root, *, native_assets=None):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
     survivor = peer / "config.yaml"
@@ -417,8 +420,8 @@ def verify_source_install(root, *, native_image=None, native_digest=None):
     _verify_lease(prefix, context)
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)
-    if native_image is not None:
-        _verify_confinement(prefix, native_image, native_digest, survivor)
+    if native_assets is not None:
+        _verify_confinement(prefix, native_assets, survivor)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')
@@ -540,6 +543,8 @@ def main():
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--confined-worker", type=Path)
     parser.add_argument("--worker-digest")
+    parser.add_argument("--confinement-launcher", type=Path)
+    parser.add_argument("--launcher-digest")
     parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -549,14 +554,16 @@ def main():
         return
     if bool(args.electron_dir) != bool(args.bundle):
         parser.error("the native window fixture requires both prepared asset directories")
-    if bool(args.confined_worker) != bool(args.worker_digest):
-        parser.error("the confinement fixture requires the prepared image and its SHA-256 digest")
+    images = (args.confinement_launcher, args.launcher_digest, args.confined_worker, args.worker_digest)
+    if any(images) and not all(images):
+        parser.error("the confinement fixture requires both prepared images and their SHA-256 digests")
+    native_assets = ((images[0], images[1]), (images[2], images[3])) if all(images) else None
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
-        verify_source_install(root, native_image=args.confined_worker, native_digest=args.worker_digest)
+        verify_source_install(root, native_assets=native_assets)
     print("Windows receipt admission and source installation checks passed")
 
 

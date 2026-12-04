@@ -9,11 +9,13 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 
 #define LENGTH(array) (sizeof(array) / sizeof((array)[0]))
 #define FIXTURE_WAIT_MS 15000
 
+#ifdef ELNOX_PROBE_WORKER
 enum worker_check {
     DLL_SEARCH = 1, SCRATCH_WRITE, FOREIGN_READ, FOREIGN_WRITE,
     HANDLE_INHERITANCE, SUPERVISOR_HANDLE, CHILD_PROCESS, LOOPBACK_TCP
@@ -154,6 +156,20 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     return result;
 }
 
+int wmain(int argc, wchar_t **argv)
+{
+    wchar_t image[32768];
+    DWORD length = GetModuleFileNameW(NULL, image, (DWORD)LENGTH(image));
+    if (!length || length >= LENGTH(image))
+        return 1;
+    if (argc == 2 && !wcscmp(argv[1], L"--exit"))
+        return 0;
+    if (argc == 6 && !wcscmp(argv[1], L"--worker"))
+        return worker(image, argv[2], (unsigned short)wcstoul(argv[3], NULL, 10),
+                      wcstoul(argv[4], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[5], NULL, 10));
+    return 1;
+}
+#else
 static DWORD grant_path(wchar_t *path, PSID sid, DWORD rights)
 {
     PACL original = NULL, updated = NULL;
@@ -288,6 +304,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&started);
     phase = L"create suspended AppContainer worker";
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     if (!CreateProcessW(image, command, NULL, NULL, FALSE,
                         CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                         environment, scratch, &startup.StartupInfo, &child))
@@ -358,16 +375,8 @@ finish:
 
 int wmain(int argc, wchar_t **argv)
 {
-    wchar_t image[32768];
-    DWORD length = GetModuleFileNameW(NULL, image, (DWORD)LENGTH(image));
-    if (!length || length >= LENGTH(image))
-        return 1;
-    if (argc == 2 && !wcscmp(argv[1], L"--exit"))
-        return 0;
-    if (argc == 6 && !wcscmp(argv[1], L"--worker"))
-        return worker(image, argv[2], (unsigned short)wcstoul(argv[3], NULL, 10),
-                      wcstoul(argv[4], NULL, 10), (HANDLE)(uintptr_t)wcstoull(argv[5], NULL, 10));
-    if (argc == 5)
-        return launch(image, argv[1], argv[2], (unsigned short)wcstoul(argv[3], NULL, 10), argv[4]);
+    if (argc == 6)
+        return launch(argv[1], argv[2], argv[3], (unsigned short)wcstoul(argv[4], NULL, 10), argv[5]);
     return 1;
 }
+#endif
