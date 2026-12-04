@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import hashlib
@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -183,6 +184,55 @@ def _verify_gateway_transport(prefix, context):
     print("Windows PID-checked duplex pipe and Winsock listener transfer passed")
 
 
+def _verify_session_store(prefix):
+    api = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
+    store = runpy.run_path(str(prefix / "code/elnox_windows_store.py"))
+    windows = api["WindowsReceipt"]()
+
+    def admit():
+        return api["_admit"](prefix / "code", "gateway", "fenko")
+
+    context = admit()
+    home = Path(context["profile_home"])
+    database, lock = home / "state.db", home / ".elnox-session-store.lock"
+    lock.touch(exist_ok=False)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("PRAGMA user_version = 1")
+    ids = dict(context["directory_ids"])
+    with (windows.checked(database, directory=False) as (_, database_id),
+          windows.checked(lock, directory=False) as (_, lock_id)):
+        record = {"version": 1, **context["identity"], "data_root": str(context["data_root"]),
+                  "data_identity": list(ids["data_root"]), "profile_identity": list(ids["profile_home"]),
+                  "stage": ".elnox-session-db-" + "1" * 32, "database": list(database_id), "lock": list(lock_id)}
+        (home / ".elnox-session-store.json").write_text(json.dumps(record), encoding="utf-8")
+
+    arguments = ("gateway", "--probe-windows-session-lease")
+    displaced = home / "original.db"
+    with store["open_store"](windows, context, api["_unique_record"], admit) as owned:
+        _refused(prefix, "already leased", *arguments)
+        try:
+            database.rename(displaced)
+        except PermissionError:
+            pass
+        else:
+            raise RuntimeError("Windows allowed replacement of the leased database file")
+        with closing(sqlite3.connect(owned.as_uri() + "?mode=rw", uri=True)) as connection, connection:
+            connection.execute("PRAGMA user_version = 2")
+
+    result = _run(prefix, *arguments)
+    if result.returncode or json.loads(result.stdout) != {"profile": "fenko", "storage": "ready"}:
+        raise RuntimeError(f"retained Windows SQLite store could not reopen: {result.stderr.strip()}")
+    with closing(sqlite3.connect(database)) as connection:
+        if connection.execute("PRAGMA user_version").fetchone() != (2,):
+            raise RuntimeError("Windows SQLite dropped the committed change across lease reopen")
+    database.rename(displaced)
+    shutil.copyfile(displaced, database)
+    _refused(prefix, "database was replaced", *arguments)
+    database.unlink()
+    displaced.rename(database)
+    print("Windows retained SQLite identity, lock contention, replacement refusal and reopen passed")
+
+
 def verify_source_install(root):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
@@ -217,6 +267,7 @@ def verify_source_install(root):
         raise RuntimeError("Windows source setup did not install the protected Fenko roster and desktop scope")
     _verify_lease(prefix, context)
     _verify_gateway_transport(prefix, context)
+    _verify_session_store(prefix)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')

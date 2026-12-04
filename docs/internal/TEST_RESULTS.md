@@ -531,3 +531,9 @@ The final local Linux installer, roster migration, desktop admission, launch-pro
 Resumed from clean remote and local `98ce007e7c9a6950d7f746192b259d39dab5d7d9`. The prior Windows window and Linux desktop CI passed. Intel macOS passed the source install and lease. Apple Silicon was still queued.
 
 The Windows native fixture now exercises a receipt-bound process pair on a duplex SID-restricted pipe. Both ends verify the OS-reported peer process. The supervisor binds the loopback listener first and transfers it to the authenticated child via Winsock. The fixture challenges the child through the transferred listener and separately checks wrong-PID refusal. Native CI is pending. This fixture exercises transport and process custody before starting the canonical authority.
+
+The managed transport passed on Windows Server 2025 under the standard user in [run 47367760032](https://github.com/lumesky-nox/elnox-lab/actions/runs/47367760032). The same run passed the prior sandboxed Electron lifecycle fixture. The native matrix's earlier ARM64 macOS job was later cancelled. Its Linux and Intel macOS jobs passed.
+
+## Windows retained SQLite lease
+
+The Windows source fixture now enrolls a disposable Fenko SQLite file and a separate native lock, exercises the existing ownership record shape, and tests an actual SQLite write while the database is pinned against replacement. It checks an independent process refusing the held lock, a fresh integrity-checked open, and refusal after swapping the on-disk database. This exercises the storage boundary before starting the canonical gateway. Native CI is pending.

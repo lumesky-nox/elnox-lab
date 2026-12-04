@@ -62,6 +62,7 @@ _READ_CONTROL = 0x20000
 _GENERIC_READ = 0x80000000
 _OPEN_EXISTING = 3
 _SHARE_READ = 1
+_SHARE_WRITE = 2
 _OPEN_DIRECTORY_OR_REPARSE_POINT = 0x02200000
 _FILE_ID_INFO = 18
 _SID = re.compile(r"S-1-(?:[0-9]+-)*[0-9]+")
@@ -240,7 +241,7 @@ class WindowsReceipt:
                 raise WindowsReceiptError("reparse point in installation path")
 
     @contextmanager
-    def checked(self, path, *, directory, owned=True):
+    def checked(self, path, *, directory, owned=True, share_write=False):
         # OPEN_REPARSE_POINT protects the leaf. The normalized final path and
         # ancestor inspection also reject redirects above that leaf.
         path = Path(path)
@@ -250,7 +251,8 @@ class WindowsReceipt:
         access = _FILE_READ_ATTRIBUTES | (_READ_CONTROL if owned else 0)
         if not directory:
             access |= _GENERIC_READ
-        handle = self.create(str(path), access, _SHARE_READ, None, _OPEN_EXISTING,
+        sharing = _SHARE_READ | (_SHARE_WRITE if share_write else 0)
+        handle = self.create(str(path), access, sharing, None, _OPEN_EXISTING,
                              _OPEN_DIRECTORY_OR_REPARSE_POINT, None)
         _require(handle not in {None, c.c_void_p(-1).value})
         try:
@@ -282,16 +284,16 @@ class WindowsReceipt:
             return buffer.raw[:size.value]
 
     @contextmanager
-    def desktop_lease(self, path, expected):
+    def exclusive_lease(self, path, expected, label):
         with self.checked(path, directory=False) as (handle, identity):
             if list(identity) != expected or any(type(number) is not int for number in expected):
-                raise WindowsReceiptError("Windows desktop lease file differs from the installation receipt")
+                raise WindowsReceiptError(f"Windows {label} lease file differs from its receipt")
             offset = _Overlapped()
             flags = 3  # LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY
             if not self.lock(handle, flags, 0, 1, 0, c.byref(offset)):
                 error = c.get_last_error()
                 if error == 33:  # ERROR_LOCK_VIOLATION
-                    raise WindowsReceiptError("the enrolled Windows desktop state is already leased")
+                    raise WindowsReceiptError(f"the enrolled Windows {label} is already leased")
                 raise c.WinError(error)
             yield  # CloseHandle releases this process's byte-range lock.
 
@@ -737,7 +739,7 @@ def _windows_desktop_lease(code, context):
     state, runtime = Path(context["desktop_user_data"]), Path(context["runtime_root"])
     with (windows.checked(state, directory=True) as (_, state_id),
           windows.checked(runtime, directory=True) as (_, runtime_id),
-          windows.desktop_lease(runtime / WINDOWS_DESKTOP_LOCK, record["desktop_lease_identity"])):
+          windows.exclusive_lease(runtime / WINDOWS_DESKTOP_LOCK, record["desktop_lease_identity"], "desktop state")):
         if state_id != inventory.get(state) or runtime_id != inventory.get(runtime):
             raise BootstrapRefusal("Windows desktop or runtime directory changed before its lease")
         if _admit(code, "desktop", HOME_AGENT) != context:
@@ -759,7 +761,8 @@ def _hold_windows_desktop_lease(code, context):
 
 def _checked_windows_module(windows, code, record, name):
     filename = f"elnox_windows_{name}.py"
-    key = {"desktop": "windows_desktop_launcher_sha256", "gateway": "windows_gateway_transport_sha256"}[name]
+    key = {"desktop": "windows_desktop_launcher_sha256", "gateway": "windows_gateway_transport_sha256",
+           "store": "windows_session_store_sha256"}[name]
     source = windows.read_record(code / filename, MAX_RESOLVER_BYTES)
     if hashlib.sha256(source).hexdigest() != _text(record, key):
         raise BootstrapRefusal(f"Windows {name} differs from the installation receipt")
@@ -793,6 +796,19 @@ def _probe_windows_gateway_transport(code, args):
         record, _, _ = _load_windows_installation(code, windows, windows.principal)
         desktop = _checked_windows_module(windows, code, record, "desktop")
         return _checked_windows_module(windows, code, record, "gateway").probe_supervisor(code, context, desktop)
+
+
+def _probe_windows_session_lease(code, args):
+    if sys.platform != "win32" or args.surface != "gateway" or args.profile is not None:
+        raise BootstrapRefusal("retained store probe needs native Windows home admission")
+    context = _admit(code, "gateway", HOME_AGENT)
+    windows = WindowsReceipt()
+    with windows.checked(code / RECEIPT, directory=False):
+        record, _, _ = _load_windows_installation(code, windows, windows.principal)
+        store = _checked_windows_module(windows, code, record, "store")
+        result = store.probe(windows, context, _unique_record, lambda: _admit(code, "gateway", HOME_AGENT))
+        print(json.dumps(result))
+    return 0
 
 
 def _windows_desktop_command(code, args):
@@ -1283,6 +1299,7 @@ def main() -> int:
     mode.add_argument("--launch-windows-desktop-window", nargs=3, metavar="SHA256", help=argparse.SUPPRESS)
     mode.add_argument("--probe-windows-gateway-transport", action="store_true", help=argparse.SUPPRESS)
     mode.add_argument("--windows-gateway-transport-child", metavar="PIPE", help=argparse.SUPPRESS)
+    mode.add_argument("--probe-windows-session-lease", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--windows-desktop-window-hold", action="store_true", help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
@@ -1315,6 +1332,8 @@ def main() -> int:
             return _windows_desktop_command(code, args)
         if any((args.probe_windows_gateway_transport, args.windows_gateway_transport_child)):
             return _probe_windows_gateway_transport(code, args)
+        if args.probe_windows_session_lease:
+            return _probe_windows_session_lease(code, args)
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
         if args.read_desktop_launch_config:
             result["desktop_launch_yaml"] = _desktop_launch_config(code, result)
