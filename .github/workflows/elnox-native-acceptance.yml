@@ -1,0 +1,53 @@
+name: elnox native acceptance
+
+on:
+  push:
+    branches: [elnox-development]
+    paths:
+      - .github/workflows/elnox-native-acceptance.yml
+      - apps/desktop/electron/elnox-native-window.ts
+      - docs/internal/fixtures/verify_desktop_window.py
+
+permissions:
+  contents: read
+
+jobs:
+  linux-desktop:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the unelevated namespace prerequisite
+        run: |
+          test "$(id -u)" -ne 0
+          unshare --user --map-root-user true
+          test -w /dev/shm
+      - name: Install Electron system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2 libgbm1 libgtk-3-0 libnss3
+      - name: Prepare the locked toolchain and test dependencies
+        id: toolchain
+        uses: ./.github/actions/setup-pm
+        with:
+          toolchain: all
+          extras: '["acp"]'
+          test-environment: 'true'
+      - name: Build source inputs
+        env:
+          LEFTHOOK: '0'
+        run: |
+          pnpm install --frozen-lockfile --filter . --filter 'hermes...' --filter 'hermes-tui...'
+          pnpm --dir ui-tui run build
+          node scripts/build/electron-runtime.mjs --source .
+      - name: Verify native repeat, contention, crash and retained state
+        env:
+          ELNOX_PYTHON: ${{ steps.toolchain.outputs.python-path }}
+        run: |
+          electron="$(node --input-type=module -e 'import { prepareElectronRuntime } from "./scripts/build/electron-runtime.mjs"; console.log(prepareElectronRuntime({ source: ".", install: false }))')"
+          dependencies="$("$ELNOX_PYTHON" -I -B -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          "$ELNOX_PYTHON" -I -B docs/internal/fixtures/verify_desktop_window.py \
+            --node "$(command -v node)" --electron "$electron" \
+            --dependencies "$dependencies" --abrupt
