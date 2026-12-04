@@ -136,3 +136,7 @@ Started from `a01928426efb89edda1bddba0321129a9fc36f4c`. Pushed the native Windo
 ## 2026-12-04 — Restricted renderer connection
 
 Resumed from `14ea3c5360ebaa0255f5934b1cd6240b94733686`. Pushed the restricted preload at `600ed8ba202135215ed4698caf70fa9d39173f0f`, then added the renderer connection and retirement on navigation, renderer loss or stale authority. The installed IPC shim used the bundled preload and existing canonical projection to stream and resume a Fenko conversation. The current host cannot exercise native repeat and crash acceptance. Keep the inherited renderer gated pending that run. [Test ledger](TEST_RESULTS.md#owned-renderer-connection-verification) · [Handoff](NEXT_SESSION.md) · [Owner checklist](OWNER_ACTIONS.md)
+
+## 2026-12-04 — Fenko renderer bootstrap
+
+Recovered `8ec001b4141adcfed0ead5dfcad80f36c0770ad0` and pushed the readiness handshake at `79ac12f41cfac7c6494802630b834abc8e446781`. Prepared the renderer entry to mount the owned chat workspace with the inherited transcript. Verified the DOM flow and independently used the same conversation state across two installed mock-provider gateways. Native renderer activation remains gated on integrated repeat and crash acceptance. [Test ledger](TEST_RESULTS.md#fenko-renderer-bootstrap) · [Handoff](NEXT_SESSION.md) · [Owner checklist](OWNER_ACTIONS.md)

@@ -456,3 +456,26 @@ pnpm exec vitest run --project electron --project ui electron/elnox-chat-bridge.
 ```
 
 The focused Python run passed 225 distinct tests with six native-platform skips. This includes 221 ownership and runtime cases and four installed integration cases, covering chat, simultaneous stock Hermes and elnox turns, broker withdrawal after orderly shutdown or parent death, and repeat app-shim startup. Electron/Node and renderer-adapter tests passed 45 cases in five files. Both Electron and renderer TypeScript checks, ESLint, Ruff and Node syntax checks passed. The renderer typecheck initially identified an unsubscribe return value that exposed the underlying IPC emitter in the TypeScript boundary. The preload now returns no value from unsubscribe. The Windows harness printed its help and refused Linux with exit 2. Native Windows admission and packaging remain unverified.
+
+## Fenko renderer bootstrap
+
+Started from `8ec001b4141adcfed0ead5dfcad80f36c0770ad0`. The selected host remains the previously checked instance with a read-only UID map and no accelerated guest device. Kept the existing sandbox and deadlines. The combined native repeat, contention and crash run still needs a different host. The earlier single integrated native launch and storage-only repeat/crash evidence stand.
+
+At `79ac12f41cfac7c6494802630b834abc8e446781`, the bundled preload can receive main's readiness before or after renderer boot. Owned `connection.status` waits for that signal without attempting an early generic dial. The preload tests cover early closure, a later stale signal and the bounded wait. The installed IPC fixture requests status before main binds and resolves it only after admission.
+
+The renderer entry tests verify that the restricted preload selects the Fenko branch and skips generic boot. The jsdom workspace tests render the actual inherited Desktop transcript around the isolated connection. They show streaming text, ignore duplicate and foreign-session events, preserve user/assistant order, switch to stored history, keep the draft on an unconfirmed send and disable the composer on disconnect. No browser fetch or WebSocket dial was observed in that fixture. The installed Linux fixture drives the same `ElnoxConversation` with the compiled preload in an IPC shim and the real broker, gateway, SQLite and enrolled mock provider. It confirms a streamed reply and the same session ID in a fresh gateway, including the previous exchange on the provider wire. These two checks do not execute Electron's real renderer process together.
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_bootstrap.py tests/test_elnox_bootstrap_platform.py \
+  tests/test_elnox_desktop_admission.py tests/test_elnox_owned_gateway.py tests/test_product_ownership.py \
+  tests/test_elnox_agents.py tests/test_elnox_session_store.py --file-retries 0 --file-timeout 240
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 340 \
+  -k 'owned_desktop_chat_ipc or overlapping_turns'
+cd apps/desktop
+pnpm exec vitest run --project ui --project electron src/elnox-entry.test.tsx src/entry.test.ts \
+  src/api/elnox-chat-connection.test.ts electron/elnox-chat-bridge.test.ts electron/elnox-window-backend.test.ts \
+  scripts/elnox-desktop-admission.test.mjs scripts/bundle-electron-main.test.mjs --maxWorkers 1
+pnpm exec vite build --outDir /tmp/elnox-first-visible-final-renderer
+```
+
+The scoped Python runs passed 223 distinct cases with six native-platform skips, including simultaneous independent Hermes and elnox turns. The Electron/Node and renderer suite passed 51 tests in seven files. Both TypeScript projects, changed-file ESLint, Ruff, Node fixture syntax and staged code health passed. The production Vite build emitted the owned renderer chunk and manifest. Earlier test attempts exposed a slow dynamic-import test setup and fake snapshots shaped like display rows. The final coverage exercises entry routing and actual transcript rendering separately and supplies canonical stored rows. The Windows fixture correctly refused Linux. Native Windows admission, an installed Windows application and a visible sandboxed Fenko conversation remain unverified.

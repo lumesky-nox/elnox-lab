@@ -11,7 +11,7 @@ import { chatChannels } from '../../../apps/desktop/electron/elnox-chat-bridge'
 import { bindElnoxOwnedChat } from '../../../apps/desktop/electron/elnox-owned-chat'
 import { leaseElnoxDesktopState } from '../../../apps/desktop/electron/elnox-startup'
 import { startElnoxWindowBackend } from '../../../apps/desktop/electron/elnox-window-backend'
-import { ElnoxChatConnection } from '../../../apps/desktop/src/api/elnox-chat-connection'
+import { ElnoxConversation } from '../../../apps/desktop/src/api/elnox-conversation'
 
 const url = 'file:///owned-renderer/index.html'
 const wire = new EventEmitter()
@@ -52,7 +52,7 @@ assert.deepEqual(Object.keys(chat).sort(), ['onClosed', 'onEvent', 'request'])
 
 const lease = leaseElnoxDesktopState(__ELNOX_DESKTOP_BUILD__)
 const singleton = []
-let dispose, broker, connection
+let dispose, broker, conversation
 try {
   for (const [name, target] of [
     ['SingletonLock', hostname() + '-' + process.pid],
@@ -75,6 +75,7 @@ try {
     }
   }), /verified desktop chat connection could not be opened/)
   assert.equal(callbacks.size, 0)
+  const readyRequest = chat.request('connection.status')
   dispose = await bindElnoxOwnedChat(ipc, owner, url, broker)
 
   await assert.rejects(invoke('session.list', {}, { sender: owner, senderFrame: { url } }), /does not own/)
@@ -84,51 +85,63 @@ try {
   await assert.rejects(invoke('prompt.submit', { text: 'missing session' }), /unsupported/)
   await assert.rejects(chat.request('session.create', { source: 'tool' }), /unsupported/)
   await assert.rejects(chat.request('config.get'), /unsupported/)
-  let closed = 0
-  connection = new ElnoxChatConnection(chat, () => { closed++ })
-  const ready = await connection.connect()
+  const ready = await readyRequest
   assert.equal(ready.profile, 'fenko')
   assert.deepEqual(Object.keys(ready).sort(), ['authorityEpoch', 'profile'])
-  await assert.rejects(connection.request('session.resume', { session_id: 'missing-session' }), /session was not found/)
+  await assert.rejects(chat.request('session.resume', { session_id: 'missing-session' }), /session was not found/)
+
+  conversation = new ElnoxConversation(chat)
+  await conversation.start()
+  assert.equal(conversation.getSnapshot().connection, 'ready')
 
   const saved = process.argv[3]
-  let session
   if (saved) {
-    const listed = await connection.request('session.list')
-    assert.ok(listed.sessions.some(row => row.id === saved))
-    session = await connection.request('session.resume', { session_id: saved })
+    assert.ok(conversation.getSnapshot().sessions.some(row => row.id === saved))
+    assert.equal(await conversation.open(saved), true)
+    const session = conversation.getSnapshot().session
     assert.equal(session.session_id, saved)
-    assert.ok(JSON.stringify(session.messages).includes('First desktop chat turn'))
-    assert.ok(JSON.stringify(session.messages).includes('Retained fixture answer.'))
+    assert.deepEqual(session.messages.filter(row => ['user', 'assistant'].includes(row.role)).map(row => [row.role, row.text]),
+      [['user', 'First desktop chat turn'], ['assistant', 'Retained fixture answer.']])
   } else {
-    session = await connection.request('session.create')
+    assert.equal(await conversation.open(), true)
   }
+  const session = conversation.getSnapshot().session
 
   const frames = []
   const signal = AbortSignal.timeout(20000)
-  const listener = event => {
+  const unsubscribe = chat.onEvent(event => {
     if (event.session_id !== session.session_id) return
     frames.push(event)
     if (event.type === 'message.complete') wire.emit('complete', event)
-  }
-  const unsubscribe = connection.onAny(listener)
+  })
+  const replies = []
+  const unsubscribeState = conversation.subscribe(() => {
+    const next = conversation.getSnapshot()
+    if (next.turn?.reply && !next.turn.outcome) replies.push(next.turn.reply)
+    if (!next.opening && !next.turn && next.session?.last_sequence > session.last_sequence) wire.emit('settled')
+  })
   const completed = once(wire, 'complete', { signal })
-  await connection.request('prompt.submit', { session_id: session.session_id,
-    text: saved ? 'Continue the desktop chat' : 'First desktop chat turn' })
+  const settled = once(wire, 'settled', { signal })
+  assert.equal(await conversation.send(saved ? 'Continue the desktop chat' : 'First desktop chat turn'), true)
   const [answer] = await completed
+  await settled
   unsubscribe()
+  unsubscribeState()
   assert.equal(answer.payload.text, 'Retained fixture answer.')
+  assert.ok(replies.length > 0, 'the renderer conversation must consume live text before completion')
+  assert.equal(conversation.getSnapshot().session.session_id, session.session_id)
   assert.ok(frames.some(event => event.type === 'message.delta' && typeof event.payload.text === 'string'))
   assert.ok(frames.filter(event => Number.isInteger(event.seq)).every((event, i, ordered) =>
     i === 0 || ordered[i - 1].seq < event.seq))
-  await connection.request('session.detach', { session_id: session.session_id, subscription_id: session.subscription_id })
+  const current = conversation.getSnapshot().session
+  await chat.request('session.detach', { session_id: current.session_id, subscription_id: current.subscription_id })
   assert.equal((await broker.readStatus()).instance, status.instance)
   if (saved) {
     const disconnected = once(wire, chatChannels.closed, { signal: AbortSignal.timeout(10000) })
     await broker.stop()
     await disconnected
-    assert.equal(closed, 1)
-    await assert.rejects(connection.connect(), /Open elnox again/)
+    assert.equal(conversation.getSnapshot().connection, 'closed')
+    assert.equal(await conversation.send('A retired connection cannot submit'), false)
   } else {
     owner.emit('did-start-navigation', { url, isMainFrame: false, isSameDocument: false })
     assert.equal(callbacks.size, 1)
@@ -138,7 +151,7 @@ try {
   }
   console.log(JSON.stringify({ instance_id: status.instance, session_id: session.session_id }))
 } finally {
-  connection?.close()
+  conversation?.dispose()
   dispose?.()
   assert.equal(callbacks.size, 0)
   assert.equal(owner.listenerCount('did-start-navigation'), 0)

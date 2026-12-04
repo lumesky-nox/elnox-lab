@@ -6,4 +6,10 @@
 import { showBootFailure } from './lib/boot-failure'
 import { bootRenderer } from './lib/ui-preferences/boot'
 
-void bootRenderer(() => import('./main')).catch(showBootFailure)
+const ownedChat = window.elnoxChat
+
+if (ownedChat) {
+  void import('./app/chat/elnox-chat-root').then(({ mountElnoxChat }) => mountElnoxChat(ownedChat)).catch(showBootFailure)
+} else {
+  void bootRenderer(() => import('./main')).catch(showBootFailure)
+}

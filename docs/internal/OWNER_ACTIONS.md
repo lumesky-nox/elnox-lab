@@ -78,7 +78,7 @@ The renderer baseline and High architecture review have both concluded. The pend
 
 The retained Linux source install and agent commands require no new service account. The Linux desktop launcher is an admission entry point. Independent native distribution still requires the release destinations, signing and hardware verification above. See [NEXT_SESSION.md](NEXT_SESSION.md#retained-linux-integration-checkpoint).
 
-The restricted preload and renderer adapter used an installed mock-provider gateway and introduced no repository, service or credential requirement. Native activation is blocked until engineering can run the integrated fixture on an isolated Linux host with working unprivileged user namespaces. If the owner already controls a suitable runner, access to that runner is sufficient to resume this verification. Codex will run the existing repeat, contention and crash fixture before activating the inherited interface. [Native repeat blocker](BLOCKERS.md#native-desktop-repeat-acceptance)
+The prepared Fenko renderer uses the existing restricted preload and installed mock-provider gateway. It introduces no repository, service or credential requirement. Native activation is blocked until engineering can run the integrated fixture on an isolated Linux host with working unprivileged user namespaces. If the owner already controls a suitable runner, access to that runner is sufficient to resume this verification. Codex will run the existing repeat, contention and crash fixture before loading the prepared renderer in the admitted sandbox. [Native repeat blocker](BLOCKERS.md#native-desktop-repeat-acceptance)
 
 | Priority / status | Owner action | Purpose and dependent work |
 | --- | --- | --- |

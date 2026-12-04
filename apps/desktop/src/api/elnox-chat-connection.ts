@@ -3,7 +3,7 @@ import { canonicalEvent, canonicalResult } from '@hermes/shared/gateway-canonica
 
 import type { createElnoxChatBridge, ElnoxChatMethod, ElnoxChatStatus } from '../../electron/elnox-chat-bridge'
 
-type OwnedChatPreload = ReturnType<typeof createElnoxChatBridge>
+export type OwnedChatPreload = ReturnType<typeof createElnoxChatBridge>
 type SessionMethod = Exclude<ElnoxChatMethod, 'connection.status'>
 
 /** One admitted document and gateway generation. A new admission needs a new connection. */
