@@ -77,6 +77,30 @@ def _sessions(installed, name):
     return json.loads(_cli(installed, "-p", name, "sessions").stdout)["sessions"]
 
 
+def _desktop_bundle(prefix, out):
+    node = shutil.which("node")
+    build = f'''
+import {{ bundleElectronMain, electronOutputs }} from {json.dumps((_SOURCE / 'apps/desktop/scripts/bundle-electron-main.mjs').as_uri())};
+import {{ join }} from 'node:path';
+const [source, out, elnoxInstall, elnoxPython] = process.argv.slice(1);
+await bundleElectronMain({{ source, out, elnoxInstall, elnoxPython }});
+console.log(join(out, electronOutputs.main));
+'''
+    result = subprocess.run([node, "--input-type=module", "-e", build, str(_SOURCE), str(out),
+                             str(prefix), str(Path(sys.executable).resolve())], cwd=_SOURCE, capture_output=True,
+                            text=True, check=True, timeout=30)
+    return node, result.stdout.splitlines()[-1]
+
+
+def _enroll_desktop(prefix, peer, env):
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", _SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
+         "--enroll-desktop-state", "--foreign-root", peer],
+        cwd=peer, env=env, text=True, capture_output=True, check=False, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_installed_cli_restart_and_profile_lifecycle(installed):
     prefix, _, _, provider = installed
     assert _cli(installed, "chat", "--prompt", "Fenko first turn").stdout.strip() == "Retained fixture answer."
@@ -323,17 +347,7 @@ def test_desktop_owned_http_routes_and_bundled_pre_main_probe(installed):
 
     # Execute the build-bound Electron entry with the same app shim used by its
     # admission tests. This exercises the bundled startup code without a GUI.
-    node = shutil.which("node")
-    build = f'''
-import {{ bundleElectronMain, electronOutputs }} from {json.dumps((_SOURCE / 'apps/desktop/scripts/bundle-electron-main.mjs').as_uri())};
-import {{ join }} from 'node:path';
-const [source, out, elnoxInstall, elnoxPython] = process.argv.slice(1);
-await bundleElectronMain({{ source, out, elnoxInstall, elnoxPython }});
-console.log(join(out, electronOutputs.main));
-'''
-    compiled = subprocess.run([node, "--input-type=module", "-e", build, str(_SOURCE), str(peer.parent / "bundle"),
-                               str(prefix), str(Path(sys.executable).resolve())], cwd=_SOURCE, capture_output=True,
-                              text=True, check=True, timeout=30).stdout.splitlines()[-1]
+    node, compiled = _desktop_bundle(prefix, peer.parent / "bundle")
     shim = peer.parent / "electron-shim.mjs"
     shim.write_text('''
 import { registerHooks } from 'node:module';
@@ -363,12 +377,7 @@ def test_desktop_backend_broker_keeps_generation_until_parent_pipe_closes(instal
     prefix, peer, env, provider = installed
     _cli(installed, "chat", "--prompt", "Retain this before desktop starts")
     row, = _sessions(installed, "fenko")
-    enrolled = subprocess.run(
-        [sys.executable, "-I", "-S", "-B", _SOURCE / "scripts/install_elnox.py", "--prefix", prefix,
-         "--enroll-desktop-state", "--foreign-root", peer],
-        cwd=peer, env=env, text=True, capture_output=True, check=False, timeout=20,
-    )
-    assert enrolled.returncode == 0, enrolled.stderr
+    _enroll_desktop(prefix, peer, env)
 
     def start(*, parent_wrapper=False):
         fd = os.open(prefix / "desktop-state", os.O_RDONLY | os.O_DIRECTORY)
@@ -422,4 +431,62 @@ with subprocess.Popen(sys.argv[2:], pass_fds=(int(sys.argv[1]),), stdin=subproce
                 parent.wait(timeout=10)
     wait_until(lambda: not list((prefix / "runtime").iterdir()), timeout=20, what="broker cleanup after parent death")
     assert [saved["id"] for saved in _sessions(installed, "fenko")] == [row["id"]]
+    assert len(provider.requests) == 1
+
+
+def test_desktop_window_bundle_starts_broker_before_window_construction(installed):
+    prefix, peer, env, provider = installed
+    _cli(installed, "chat", "--prompt", "Keep this across the window bundle check")
+    saved, = _sessions(installed, "fenko")
+    _enroll_desktop(prefix, peer, env)
+    node, compiled = _desktop_bundle(prefix, peer.parent / "bundle")
+    shim = peer.parent / "electron.mjs"
+    shim.write_text('''
+import { EventEmitter } from 'node:events'
+import { readdirSync, symlinkSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { join } from 'node:path'
+const paths = new Map()
+export const app = Object.assign(new EventEmitter(), {
+  isReady: () => false,
+  commandLine: { hasSwitch: () => false },
+  setName: () => {},
+  setPath: (key, value) => paths.set(key, value),
+  getPath: key => paths.get(key),
+  whenReady: async () => {},
+  exit: code => process.exit(code),
+  requestSingleInstanceLock() {
+    const root = paths.get('userData')
+    symlinkSync(hostname() + '-' + process.pid, join(root, 'SingletonLock'))
+    symlinkSync('fixture-cookie', join(root, 'SingletonCookie'))
+    symlinkSync('fixture-socket', join(root, 'SingletonSocket'))
+    return true
+  }
+})
+export const session = {
+  fromPartition: key => ({ getStoragePath: () => join(paths.get('sessionData'), 'Partitions', key.slice(8)) })
+}
+export class BrowserWindow {
+  constructor() {
+    const runtime = join(paths.get('userData'), '..', 'runtime')
+    if (!readdirSync(runtime).some(name => readdirSync(join(runtime, name)).includes('gateway.sock'))) {
+      throw new Error('owned gateway was missing at window construction')
+    }
+    throw new Error('shim reached window with an owned gateway')
+  }
+}
+''')
+    hook = peer.parent / "electron-hook.mjs"
+    hook.write_text(f"""
+import {{ registerHooks }} from 'node:module'
+registerHooks({{
+  resolve: (name, context, next) => name === 'electron'
+    ? {{ url: {json.dumps(shim.as_uri())}, shortCircuit: true }} : next(name, context)
+}})
+""")
+    result = subprocess.run([node, "--import", hook.as_uri(), compiled, "--elnox-native-window-backend-probe"],
+                            cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=90)
+    assert result.returncode == 1 and "shim reached window with an owned gateway" in result.stderr, result.stderr
+    assert result.stdout == ""
+    assert [row["id"] for row in _sessions(installed, "fenko")] == [saved["id"]]
     assert len(provider.requests) == 1

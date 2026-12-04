@@ -212,3 +212,7 @@ To exercise both runs and crash refusal with the same enrolled state in an offli
 ```
 
 Omit `--dependencies` for the storage-only native window. Both modes refuse a root or mismatched real/effective user.
+
+#### Next inherited startup boundary
+
+`entry.ts:configuredElectronFlags` reads the legacy-resolved `config.yaml` before the WSLg relaunch decision. The smallest independent slice is to read the admitted profile's checked configuration in the managed entry and exercise the existing pure `renderer-heap-flags.ts:readDesktopLaunchConfig` on those bytes. Verify that ambient Hermes selectors, file replacement and symlinks cannot select the input. Applying arbitrary Electron options and relaunching remain separate from the read-only slice. Inherited `main.ts:acquireSingleInstanceLock` can remove a stale artifact and retry. Its ready chain also migrates legacy secret storage and restores saved routes. Those paths, existing window restoration and renderer bootstrap must use separate ownership proofs before importing inherited main.
