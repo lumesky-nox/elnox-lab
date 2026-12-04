@@ -331,7 +331,9 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (wait != WAIT_OBJECT_0 || !GetExitCodeProcess(child.hProcess, &exit_code))
         goto failed;
     QueryPerformanceCounter(&ended);
-    if (exit_code)
+    if (exit_code & 0xc0000000)
+        fwprintf(stderr, L"confined worker exited with NTSTATUS 0x%08lx\n", exit_code);
+    else if (exit_code)
         fwprintf(stderr, L"confined worker returned %lu (check %lu, native result %lu)\n",
                  exit_code, exit_code >> 16, exit_code & 0xffff);
     else
