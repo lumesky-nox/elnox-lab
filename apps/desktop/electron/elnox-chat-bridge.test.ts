@@ -62,8 +62,8 @@ describe('owned desktop chat preload boundary', () => {
     ipc.emit(chatChannels.event, { sender: ipc }, first)
     ipc.emit(chatChannels.event, { sender: ipc }, last)
     ipc.emit(chatChannels.closed, { sender: ipc })
-    offEvent()
-    offClosed()
+    expect(offEvent()).toBeUndefined()
+    expect(offClosed()).toBeUndefined()
     ipc.emit(chatChannels.event, { sender: ipc }, last)
     ipc.emit(chatChannels.closed, { sender: ipc })
 

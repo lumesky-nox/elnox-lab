@@ -145,7 +145,8 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
         throw new Error('the chat grant does not match the verified desktop gateway')
       }
 
-      return { url: listener[0], protocols: [protocols[0], protocols[1]], profile, instance, epoch }
+      return { url: listener[0], protocols: [protocols[0], protocols[1]], profile, instance, epoch,
+        enrolledProfile: lease.context.profile }
     })
   }
 

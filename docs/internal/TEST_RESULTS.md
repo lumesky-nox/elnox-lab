@@ -434,3 +434,25 @@ The Windows harness at `676b7c3d88dac13ab2090e42d3f3b5fb5840b4ab` passed Linux s
 ## Restricted chat preload checkpoint
 
 The installed Linux `-k owned_desktop_chat_ipc` case passed with the built CommonJS preload executed in the Electron IPC shim. It verified top-level-only API exposure and the same Fenko conversation after a fresh gateway generation. Three isolated bridge tests passed, covering request validation before IPC, ordered notifications, and unsubscribe behavior. The case used the enrolled mock provider. Native Electron did not load the preload. Electron TypeScript, ESLint, Ruff and Node syntax checks passed for the changed files.
+
+## Owned renderer connection verification
+
+Started at `14ea3c5360ebaa0255f5934b1cd6240b94733686`. The unchanged host and standard container still lack the user namespace support required by the sandboxed native fixture. No native retry was performed here. Earlier guest evidence still covers one combined native launch and separate storage-only repeat, contention and crash refusal.
+
+The installed Linux `-k owned_desktop_chat_ipc` case passed with the compiled preload and `ElnoxChatConnection` in the IPC shim. Main refused a mismatched authority epoch before IPC registration after comparing the grant with the live gateway's attestation. The fixture checked the enrolled Fenko profile, allowed and denied IPC arguments and sender frames, missing-session refusal, ordered deltas and completion, clean shutdown and a retired binding after navigation or socket closure. The follow-up reused the original session ID against a fresh gateway. The provider received the prior user and assistant messages in order. The real renderer, desktop installation restart and Windows were outside this run.
+
+```sh
+scripts/run_tests.sh -j 2 tests/test_elnox_bootstrap.py tests/test_elnox_bootstrap_platform.py \
+  tests/test_elnox_desktop_admission.py tests/test_elnox_owned_gateway.py tests/test_product_ownership.py \
+  tests/test_elnox_agents.py tests/test_elnox_session_store.py --file-retries 0 --file-timeout 240
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 280 \
+  -k owned_desktop_chat_ipc
+scripts/run_tests.sh -j 2 tests/test_elnox_retained_runtime.py --file-retries 0 --file-timeout 340 \
+  -k 'overlapping_turns or desktop_backend_broker or desktop_window_bundle'
+cd apps/desktop
+pnpm exec vitest run --project electron --project ui electron/elnox-chat-bridge.test.ts \
+  electron/elnox-window-backend.test.ts scripts/elnox-desktop-admission.test.mjs \
+  scripts/bundle-electron-main.test.mjs src/api/elnox-chat-connection.test.ts --maxWorkers 1
+```
+
+The focused Python run passed 225 distinct tests with six native-platform skips. This includes 221 ownership and runtime cases and four installed integration cases, covering chat, simultaneous stock Hermes and elnox turns, broker withdrawal after orderly shutdown or parent death, and repeat app-shim startup. Electron/Node and renderer-adapter tests passed 45 cases in five files. Both Electron and renderer TypeScript checks, ESLint, Ruff and Node syntax checks passed. The renderer typecheck initially identified an unsubscribe return value that exposed the underlying IPC emitter in the TypeScript boundary. The preload now returns no value from unsubscribe. The Windows harness printed its help and refused Linux with exit 2. Native Windows admission and packaging remain unverified.

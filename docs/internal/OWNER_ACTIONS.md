@@ -5,6 +5,7 @@
 | When you need to act | What you need to provide |
 |---|---|
 | When ready to define the default agents' voices | Optional custom persona text can be supplied for Fenko, scout, echo and null. Encountered legacy-name collisions require an owner to identify the intended source and a free name before any move. |
+| Before a private Windows artifact | Choose x64 or ARM64, the delivery format and destination, and the signing or publisher identity it requires. See the private Windows checklist below. |
 | Before the first public release | Publishing repository and channels, product IDs and approval of the actual artifact notices. |
 | Before binary updates | Public artifact/feed URL, release environment and native runners. Arrange Apple, Windows or Termux signing only for the selected targets. |
 | If you offer a hosted feature | Approve only its destination and access: container registry, branded site/catalog, dashboard OAuth registration or managed relay. Existing provider integrations and opt-in upstream catalogs can continue on their current contracts. |
@@ -77,7 +78,7 @@ The renderer baseline and High architecture review have both concluded. The pend
 
 The retained Linux source install and agent commands require no new service account. The Linux desktop launcher is an admission entry point. Independent native distribution still requires the release destinations, signing and hardware verification above. See [NEXT_SESSION.md](NEXT_SESSION.md#retained-linux-integration-checkpoint).
 
-The native repeat fixture needs an isolated Linux host with working unprivileged user namespaces. It requires no repository duplication, release credentials or external service. Keep the current desktop startup approval and release actions scoped to their existing triggers. [Native repeat blocker](BLOCKERS.md#native-desktop-repeat-acceptance)
+The restricted preload and renderer adapter used an installed mock-provider gateway and introduced no repository, service or credential requirement. Native activation is blocked until engineering can run the integrated fixture on an isolated Linux host with working unprivileged user namespaces. If the owner already controls a suitable runner, access to that runner is sufficient to resume this verification. Codex will run the existing repeat, contention and crash fixture before activating the inherited interface. [Native repeat blocker](BLOCKERS.md#native-desktop-repeat-acceptance)
 
 | Priority / status | Owner action | Purpose and dependent work |
 | --- | --- | --- |

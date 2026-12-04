@@ -11,6 +11,7 @@ import { chatChannels } from '../../../apps/desktop/electron/elnox-chat-bridge'
 import { bindElnoxOwnedChat } from '../../../apps/desktop/electron/elnox-owned-chat'
 import { leaseElnoxDesktopState } from '../../../apps/desktop/electron/elnox-startup'
 import { startElnoxWindowBackend } from '../../../apps/desktop/electron/elnox-window-backend'
+import { ElnoxChatConnection } from '../../../apps/desktop/src/api/elnox-chat-connection'
 
 const url = 'file:///owned-renderer/index.html'
 const wire = new EventEmitter()
@@ -23,8 +24,11 @@ const ipc = {
   handle: (key, handler) => callbacks.set(key, handler),
   removeHandler: key => callbacks.delete(key)
 }
-const invoke = (method, params, sender = { sender: owner, senderFrame: owner.mainFrame }) =>
-  callbacks.get(chatChannels.request)(sender, method, params)
+const invoke = async (method, params, sender = { sender: owner, senderFrame: owner.mainFrame }) => {
+  const handler = callbacks.get(chatChannels.request)
+  if (!handler) throw new Error('the fixture chat IPC is closed')
+  return handler(sender, method, params)
+}
 const ipcRenderer = {
   invoke: (channel, method, params) => {
     assert.equal(channel, chatChannels.request)
@@ -48,7 +52,7 @@ assert.deepEqual(Object.keys(chat).sort(), ['onClosed', 'onEvent', 'request'])
 
 const lease = leaseElnoxDesktopState(__ELNOX_DESKTOP_BUILD__)
 const singleton = []
-let dispose, broker
+let dispose, broker, connection
 try {
   for (const [name, target] of [
     ['SingletonLock', hostname() + '-' + process.pid],
@@ -64,6 +68,13 @@ try {
   const status = await broker.readStatus()
   assert.equal(lease.context.profile, 'fenko')
   await assert.rejects(bindElnoxOwnedChat(ipc, owner, 'file:///foreign/index.html', broker), /does not own/)
+  await assert.rejects(bindElnoxOwnedChat(ipc, owner, url, {
+    chatGrant: async () => {
+      const grant = await broker.chatGrant()
+      return { ...grant, epoch: grant.epoch + 1 }
+    }
+  }), /verified desktop chat connection could not be opened/)
+  assert.equal(callbacks.size, 0)
   dispose = await bindElnoxOwnedChat(ipc, owner, url, broker)
 
   await assert.rejects(invoke('session.list', {}, { sender: owner, senderFrame: { url } }), /does not own/)
@@ -73,18 +84,24 @@ try {
   await assert.rejects(invoke('prompt.submit', { text: 'missing session' }), /unsupported/)
   await assert.rejects(chat.request('session.create', { source: 'tool' }), /unsupported/)
   await assert.rejects(chat.request('config.get'), /unsupported/)
+  let closed = 0
+  connection = new ElnoxChatConnection(chat, () => { closed++ })
+  const ready = await connection.connect()
+  assert.equal(ready.profile, 'fenko')
+  assert.deepEqual(Object.keys(ready).sort(), ['authorityEpoch', 'profile'])
+  await assert.rejects(connection.request('session.resume', { session_id: 'missing-session' }), /session was not found/)
 
   const saved = process.argv[3]
   let session
   if (saved) {
-    const listed = await chat.request('session.list')
+    const listed = await connection.request('session.list')
     assert.ok(listed.sessions.some(row => row.id === saved))
-    session = await chat.request('session.resume', { session_id: saved })
+    session = await connection.request('session.resume', { session_id: saved })
     assert.equal(session.session_id, saved)
     assert.ok(JSON.stringify(session.messages).includes('First desktop chat turn'))
     assert.ok(JSON.stringify(session.messages).includes('Retained fixture answer.'))
   } else {
-    session = await chat.request('session.create')
+    session = await connection.request('session.create')
   }
 
   const frames = []
@@ -94,9 +111,9 @@ try {
     frames.push(event)
     if (event.type === 'message.complete') wire.emit('complete', event)
   }
-  const unsubscribe = chat.onEvent(listener)
+  const unsubscribe = connection.onAny(listener)
   const completed = once(wire, 'complete', { signal })
-  await chat.request('prompt.submit', { session_id: session.session_id,
+  await connection.request('prompt.submit', { session_id: session.session_id,
     text: saved ? 'Continue the desktop chat' : 'First desktop chat turn' })
   const [answer] = await completed
   unsubscribe()
@@ -104,12 +121,27 @@ try {
   assert.ok(frames.some(event => event.type === 'message.delta' && typeof event.payload.text === 'string'))
   assert.ok(frames.filter(event => Number.isInteger(event.seq)).every((event, i, ordered) =>
     i === 0 || ordered[i - 1].seq < event.seq))
-  await chat.request('session.detach', { session_id: session.session_id, subscription_id: session.subscription_id })
+  await connection.request('session.detach', { session_id: session.session_id, subscription_id: session.subscription_id })
   assert.equal((await broker.readStatus()).instance, status.instance)
+  if (saved) {
+    const disconnected = once(wire, chatChannels.closed, { signal: AbortSignal.timeout(10000) })
+    await broker.stop()
+    await disconnected
+    assert.equal(closed, 1)
+    await assert.rejects(connection.connect(), /Open elnox again/)
+  } else {
+    owner.emit('did-start-navigation', { url, isMainFrame: false, isSameDocument: false })
+    assert.equal(callbacks.size, 1)
+    owner.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false })
+    assert.equal(callbacks.size, 0)
+    await assert.rejects(chat.request('connection.status'), /IPC is closed/)
+  }
   console.log(JSON.stringify({ instance_id: status.instance, session_id: session.session_id }))
 } finally {
+  connection?.close()
   dispose?.()
   assert.equal(callbacks.size, 0)
+  assert.equal(owner.listenerCount('did-start-navigation'), 0)
   try {
     await broker?.stop()
   } finally {

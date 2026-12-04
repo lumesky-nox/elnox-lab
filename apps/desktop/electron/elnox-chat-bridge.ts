@@ -16,6 +16,7 @@ const integer = (min: number, max = Number.MAX_SAFE_INTEGER) => (value: unknown)
 const identifier = text(256)
 
 const chatMethods = {
+  'connection.status': { required: {}, optional: {} },
   'session.create': { required: {}, optional: { request_id: identifier } },
   'session.list': { required: {}, optional: { cursor: text(1024), limit: integer(1, 200), query: text(200) } },
   'session.resume': { required: { session_id: identifier }, optional: {} },
@@ -26,6 +27,10 @@ const chatMethods = {
 } as const
 
 export type ElnoxChatMethod = keyof typeof chatMethods
+export interface ElnoxChatStatus {
+  profile: string
+  authorityEpoch: number
+}
 
 export function validateElnoxChatRequest(method: unknown, value: unknown): asserts method is ElnoxChatMethod {
   const fail = () => { throw new Error('unsupported owned desktop chat request') }
@@ -63,14 +68,14 @@ export function createElnoxChatBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | '
 
       ipc.on(chatChannels.event, listener)
 
-      return () => ipc.removeListener(chatChannels.event, listener)
+      return () => { ipc.removeListener(chatChannels.event, listener) }
     },
     onClosed: (callback: () => void) => {
       const listener = () => callback()
 
       ipc.on(chatChannels.closed, listener)
 
-      return () => ipc.removeListener(chatChannels.closed, listener)
+      return () => { ipc.removeListener(chatChannels.closed, listener) }
     }
   }
 }

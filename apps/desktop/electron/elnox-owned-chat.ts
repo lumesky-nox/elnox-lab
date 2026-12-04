@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 
 import { type GatewayEvent } from '@hermes/shared/gateway-events'
-import { JsonRpcRequestChannel } from '@hermes/shared/json-rpc-channel'
-import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
+import { jsonRpcErrorReason, JsonRpcRequestChannel } from '@hermes/shared/json-rpc-channel'
+import type { IpcMain, IpcMainInvokeEvent, WebContents, WebContentsDidStartNavigationEventParams } from 'electron'
 import WebSocket from 'ws'
 
-import { chatChannels, type ElnoxChatMethod, validateElnoxChatRequest } from './elnox-chat-bridge'
+import { chatChannels, type ElnoxChatMethod, type ElnoxChatStatus, validateElnoxChatRequest } from './elnox-chat-bridge'
 import { type startElnoxWindowBackend } from './elnox-window-backend'
 
-function sessionParams(method: ElnoxChatMethod, params: Record<string, unknown>): Record<string, unknown> {
+type SessionMethod = Exclude<ElnoxChatMethod, 'connection.status'>
+
+function sessionParams(method: SessionMethod, params: Record<string, unknown>): Record<string, unknown> {
   if (method === 'session.create') {
     // Use the existing disposable text-only policy. The renderer cannot
     // select a provider, workspace, toolset or privileged client posture.
@@ -29,8 +31,9 @@ function sessionParams(method: ElnoxChatMethod, params: Record<string, unknown>)
 
 type WindowBroker = Pick<ReturnType<typeof startElnoxWindowBackend>, 'chatGrant'>
 
-async function connectChat(broker: WindowBroker, onEvent: (event: GatewayEvent) => void, onClose: () => void) {
+async function connectChat(broker: WindowBroker, signal: AbortSignal, onEvent: (event: GatewayEvent) => void, onClose: () => void) {
   const grant = await broker.chatGrant()
+  signal.throwIfAborted()
 
   // Native grants go directly to the checked listener. Redirects and an
   // ambient HTTP agent could put the one-use grant on a different transport.
@@ -53,7 +56,12 @@ async function connectChat(broker: WindowBroker, onEvent: (event: GatewayEvent) 
   const channel = new JsonRpcRequestChannel({
     heartbeatLiveness: 'any-inbound',
     onHeartbeatFailure: close,
-    onEvent: event => { if (verified && !closed) { onEvent(event) } },
+    onEvent: event => {
+      if (!verified || closed) { return }
+
+      if (event.authority_epoch !== undefined && event.authority_epoch !== grant.epoch) { close() }
+      else { onEvent(event) }
+    },
     unrefTimers: true
   })
 
@@ -64,13 +72,13 @@ async function connectChat(broker: WindowBroker, onEvent: (event: GatewayEvent) 
   })
 
   try {
-    await once(socket, 'open', { signal: AbortSignal.timeout(10000) })
+    await once(socket, 'open', { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) })
 
     if (closed || socket.protocol !== grant.protocols[0]) { throw new Error('the owned chat protocol was refused') }
     channel.attach({ send: frame => socket.send(frame) })
 
     const described = await channel.request<{ profile_id: string; instance_id: string; authority_epoch: number }>(
-      'runtime.describe', {}, 10000
+      'runtime.describe', {}, 10000, signal
     )
 
     if (described?.profile_id !== grant.profile || described.instance_id !== grant.instance
@@ -78,6 +86,7 @@ async function connectChat(broker: WindowBroker, onEvent: (event: GatewayEvent) 
       throw new Error('the chat socket does not match the verified desktop gateway')
     }
 
+    signal.throwIfAborted()
     verified = true
     channel.startHeartbeat()
   } catch (error) {
@@ -85,7 +94,11 @@ async function connectChat(broker: WindowBroker, onEvent: (event: GatewayEvent) 
     throw new Error('the verified desktop chat connection could not be opened', { cause: error })
   }
 
-  return { request: (method: string, params: Record<string, unknown>) => channel.request(method, params), close }
+  return {
+    request: (method: SessionMethod, params: Record<string, unknown>) => channel.request(method, params),
+    status: (): ElnoxChatStatus => ({ profile: grant.enrolledProfile, authorityEpoch: grant.epoch }),
+    close
+  }
 }
 
 /** Isolated IPC seam. The caller must bind a verified and sandboxed renderer. */
@@ -96,53 +109,84 @@ export async function bindElnoxOwnedChat(
   broker: WindowBroker
 ) {
   const frame = owner.mainFrame
-  const ownsFrame = () => !owner.isDestroyed() && owner.mainFrame === frame && frame.url === rendererUrl
+  const lifetime = new AbortController()
+  const ownsFrame = () => !lifetime.signal.aborted && !owner.isDestroyed() && owner.mainFrame === frame && frame.url === rendererUrl
   const location = new URL(rendererUrl)
 
   if (!ownsFrame() || location.protocol !== 'file:' || location.host) {
     throw new Error('the renderer does not own this desktop chat connection')
   }
 
-  const chat = await connectChat(broker,
-    event => { if (ownsFrame()) { frame.send(chatChannels.event, event) } },
-    () => { if (ownsFrame()) { frame.send(chatChannels.closed) } })
+  let chat: Awaited<ReturnType<typeof connectChat>> | undefined
+  let registered = false
+
+  function finish(notify: boolean) {
+    if (lifetime.signal.aborted) { return }
+    const sendClosed = notify && ownsFrame()
+
+    lifetime.abort()
+
+    if (registered) { ipc.removeHandler(chatChannels.request) }
+    owner.removeListener('did-start-navigation', onNavigation)
+    owner.removeListener('render-process-gone', dispose)
+    owner.removeListener('destroyed', dispose)
+    chat?.close()
+
+    if (sendClosed) { frame.send(chatChannels.closed) }
+  }
+
+  function dispose() { finish(false) }
+
+  function onNavigation(details: WebContentsDidStartNavigationEventParams) {
+    if (details.isMainFrame && (!details.isSameDocument || details.url !== rendererUrl)) { dispose() }
+  }
+
+  owner.on('did-start-navigation', onNavigation)
+  owner.once('render-process-gone', dispose)
+  owner.once('destroyed', dispose)
 
   try {
+    chat = await connectChat(broker, lifetime.signal,
+      event => { if (ownsFrame()) { frame.send(chatChannels.event, event) } },
+      () => finish(true))
+
     if (!ownsFrame()) { throw new Error('the desktop renderer changed while opening chat') }
+
+    const connection = chat
+
     ipc.handle(chatChannels.request, async (event: IpcMainInvokeEvent, method: unknown, value: Record<string, unknown> = {}) => {
       if (!ownsFrame() || event.sender !== owner || event.senderFrame !== frame) {
         throw new Error('the renderer does not own this desktop chat connection')
       }
 
       validateElnoxChatRequest(method, value)
+
+      if (method === 'connection.status') { return connection.status() }
+
       const params = sessionParams(method, value)
 
       try {
-        const result = await chat.request(method, params)
+        const result = await connection.request(method, params)
 
         if (!ownsFrame()) { throw new Error('the renderer changed while the request was pending') }
 
         return result
-      } catch {
+      } catch (error) {
+        if (!ownsFrame()) { throw new Error('the owned desktop chat connection closed') }
+
+        if (jsonRpcErrorReason(error) === 'not_found') {
+          throw new Error('the owned desktop session was not found')
+        }
+
         throw new Error(`the owned desktop gateway refused ${method}`)
       }
     })
+    registered = true
   } catch (error) {
-    chat.close()
+    dispose()
+    chat?.close()
     throw error
   }
-
-  let disposed = false
-
-  const dispose = () => {
-    if (disposed) { return }
-    disposed = true
-    ipc.removeHandler(chatChannels.request)
-    chat.close()
-    owner.removeListener('destroyed', dispose)
-  }
-
-  owner.once('destroyed', dispose)
 
   return dispose
 }

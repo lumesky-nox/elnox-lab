@@ -132,3 +132,7 @@ Main resumed at `7aad730e388f1d2782c2412048658550cd81d4b8`. The host was unchang
 ## 2026-12-04 — Owned desktop chat and Windows receipt preparation
 
 Started from `a01928426efb89edda1bddba0321129a9fc36f4c`. Pushed the native Windows receipt harness and private packaging checklist at `676b7c3d88dac13ab2090e42d3f3b5fb5840b4ab`. Pushed the isolated chat bridge at `3d64ca8e0ec4f007f3484cb726466e4ace6e2e2f`. The installed fixture streamed a mock reply and restored the same Fenko conversation across two independent gateway generations through an IPC shim. The earlier evidence for one integrated native Electron launch still applies. The next native rerun remains blocked by environment availability. [Test ledger](TEST_RESULTS.md#owned-desktop-chat-and-windows-admission-preparation) · [Handoff](NEXT_SESSION.md#owned-desktop-chat-bridge)
+
+## 2026-12-04 — Restricted renderer connection
+
+Resumed from `14ea3c5360ebaa0255f5934b1cd6240b94733686`. Pushed the restricted preload at `600ed8ba202135215ed4698caf70fa9d39173f0f`, then added the renderer connection and retirement on navigation, renderer loss or stale authority. The installed IPC shim used the bundled preload and existing canonical projection to stream and resume a Fenko conversation. The current host cannot exercise native repeat and crash acceptance. Keep the inherited renderer gated pending that run. [Test ledger](TEST_RESULTS.md#owned-renderer-connection-verification) · [Handoff](NEXT_SESSION.md) · [Owner checklist](OWNER_ACTIONS.md)
