@@ -1,0 +1,195 @@
+[
+  {
+    "id": "rich.media-attachment",
+    "inventoryIds": [
+      "RCH-03",
+      "TXT-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Generated the sample.\n\nMEDIA:/fixtures/sample.png",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "start",
+        "final with media directive"
+      ],
+      "visible": [
+        "Generated the sample.",
+        "Image or file-open fallback"
+      ],
+      "interactions": [
+        "Open media"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "apps/desktop/src/components/assistant-ui/markdown-text.tsx:309-367"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "rich.plugin-card-fallback",
+    "inventoryIds": [
+      "RCH-07",
+      "RCH-08"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Ready.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "plugin.card",
+            "session_id": "fixture-parent",
+            "payload": {
+              "plugin_id": "fixture-plugin",
+              "card_id": "fixture-card",
+              "text": "Plugin result.",
+              "directive": {
+                "name": "fixture-card",
+                "attrs": {
+                  "text": "sample"
+                }
+              }
+            },
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "parent settles",
+        "plugin note arrives"
+      ],
+      "visible": [
+        "Ready.",
+        "Plugin result. when no directive claims the row"
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:390-404",
+      "gateway/session_completion_notes.py:113-146",
+      "apps/desktop/src/components/assistant-ui/thread/plugin-card.tsx:7-31"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  }
+]

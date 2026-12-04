@@ -1,0 +1,111 @@
+[
+  {
+    "id": "history.tool-result-restored",
+    "inventoryIds": [
+      "TOL-10",
+      "TXT-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "session.transcript",
+          "id": "history-read",
+          "params": {
+            "session_id": "fixture-parent"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "history-read",
+          "result": {
+            "session_id": "fixture-parent",
+            "reset": true,
+            "next_cursor": "history-cursor",
+            "rows": [
+              {
+                "row_kind": "message",
+                "role": "user",
+                "row_id": 31,
+                "text": "Edit sample."
+              },
+              {
+                "row_kind": "message",
+                "role": "assistant",
+                "row_id": 32,
+                "tool_calls": [
+                  {
+                    "id": "call-patch",
+                    "type": "function",
+                    "function": {
+                      "name": "patch",
+                      "arguments": "{\"path\":\"sample.txt\"}"
+                    }
+                  }
+                ]
+              },
+              {
+                "row_kind": "message",
+                "role": "tool",
+                "row_id": 33,
+                "tool_call_id": "call-patch",
+                "name": "patch",
+                "content": "{\"success\": true, \"path\": \"sample.txt\", \"diff\": \"--- a/sample.txt\\n+++ b/sample.txt\\n@@ -1 +1 @@\\n-old\\n+new\"}"
+              },
+              {
+                "row_kind": "message",
+                "role": "assistant",
+                "row_id": 34,
+                "text": "Updated sample."
+              }
+            ]
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "read history",
+        "associate stored tool rows",
+        "display settled turn"
+      ],
+      "visible": [
+        "The original instruction",
+        "Patch result tied to call-patch",
+        "Updated sample."
+      ],
+      "interactions": [
+        "Review diff"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/canonical_stored_reads.py:15-56",
+      "apps/desktop/src/lib/chat-messages/hydration.ts:402-459,600-795",
+      "tui_gateway/session_history.py:297-346"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  }
+]

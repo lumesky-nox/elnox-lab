@@ -1,0 +1,1146 @@
+[
+  {
+    "id": "approval.command-once",
+    "inventoryIds": [
+      "APR-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "terminal",
+              "tool_call_id": "call-1",
+              "tool_name": "terminal",
+              "context": "",
+              "args": {
+                "command": "printf sample"
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "approval",
+              "prompt_id": "approval-a",
+              "execution_generation": 1,
+              "command": "printf sample",
+              "description": "Run sample output command",
+              "choices": [
+                "once",
+                "deny",
+                "session",
+                "always"
+              ]
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "approval.respond",
+          "id": "answer-approval-a",
+          "params": {
+            "session_id": "fixture-parent",
+            "execution_generation": 1,
+            "prompt_id": "approval-a",
+            "choice": "once"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "approval-a",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-approval-a",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "approval-a"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "terminal",
+              "tool_call_id": "call-1",
+              "tool_name": "terminal",
+              "context": "",
+              "args": {},
+              "result": "{\"output\":\"sample\",\"exit_code\":0}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Done.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "running",
+        "waiting approval",
+        "authorized once",
+        "tool completes"
+      ],
+      "visible": [
+        "Blocking command card",
+        "Tool runs after Once"
+      ],
+      "interactions": [
+        "Once",
+        "Session",
+        "Always",
+        "Deny"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "approval.denied",
+    "inventoryIds": [
+      "APR-01",
+      "TOL-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "terminal",
+              "tool_call_id": "call-1",
+              "tool_name": "terminal",
+              "context": "",
+              "args": {
+                "command": "printf sample"
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "approval",
+              "prompt_id": "approval-a",
+              "execution_generation": 1,
+              "command": "printf sample",
+              "description": "Run sample output command",
+              "choices": [
+                "once",
+                "deny",
+                "session",
+                "always"
+              ]
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "approval.respond",
+          "id": "answer-approval-a",
+          "params": {
+            "session_id": "fixture-parent",
+            "execution_generation": 1,
+            "prompt_id": "approval-a",
+            "choice": "deny"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "approval-a",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-approval-a",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "approval-a"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "terminal",
+              "tool_call_id": "call-1",
+              "tool_name": "terminal",
+              "context": "",
+              "args": {},
+              "result": "{\"error\":\"Command denied by user\"}",
+              "is_error": true
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "The command was denied.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "waiting",
+        "denied",
+        "blocked result",
+        "complete"
+      ],
+      "visible": [
+        "Blocking command card",
+        "Command denial"
+      ],
+      "interactions": [
+        "Deny"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "approval.cancelled",
+    "inventoryIds": [
+      "APR-04"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "approval",
+              "prompt_id": "approval-a",
+              "execution_generation": 1,
+              "command": "printf sample",
+              "description": "Run sample output command",
+              "choices": [
+                "once",
+                "deny",
+                "session",
+                "always"
+              ]
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "approval-a",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "",
+              "status": "interrupted"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "waiting",
+        "approval retired",
+        "interrupted"
+      ],
+      "visible": [
+        "Approval removed on settlement during interruption"
+      ],
+      "interactions": [
+        "Stop"
+      ],
+      "terminal": "interrupted",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "approval.queued",
+    "inventoryIds": [
+      "APR-01",
+      "APR-04"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "approval",
+              "prompt_id": "approval-a",
+              "execution_generation": 1,
+              "command": "printf sample",
+              "description": "Run sample output command",
+              "choices": [
+                "once",
+                "deny",
+                "session",
+                "always"
+              ]
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "approval",
+              "prompt_id": "approval-b",
+              "execution_generation": 1,
+              "command": "printf second",
+              "description": "Run sample output command",
+              "choices": [
+                "once",
+                "deny",
+                "session",
+                "always"
+              ]
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "approval.respond",
+          "id": "answer-approval-b",
+          "params": {
+            "session_id": "fixture-parent",
+            "execution_generation": 1,
+            "prompt_id": "approval-b",
+            "choice": "deny"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "approval-b",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-approval-b",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "approval-b"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "approval.respond",
+          "id": "answer-approval-a",
+          "params": {
+            "session_id": "fixture-parent",
+            "execution_generation": 1,
+            "prompt_id": "approval-a",
+            "choice": "once"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "approval.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "approval-a",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-approval-a",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "approval-a"
+          }
+        },
+        "at": 1760000009
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Decisions processed.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000010
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "first pending",
+        "two pending",
+        "second denied",
+        "first allowed",
+        "completed"
+      ],
+      "visible": [
+        "Two independent approval requests; only the answered card is retired"
+      ],
+      "interactions": [
+        "Navigate or resolve by exact request ID"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "approval.legacy-folder",
+    "inventoryIds": [
+      "APR-02"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "legacy",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "approval",
+          "id": "folder-card",
+          "params": {
+            "session_id": "fixture-parent",
+            "request_id": "approval-folder",
+            "kind": "access",
+            "path": "/fixtures/workspace",
+            "access": "read",
+            "choices": [
+              "once",
+              "always",
+              "deny"
+            ]
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "server_answer",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "folder-card",
+          "result": {
+            "choice": "deny",
+            "reason": "Keep the sample folder private"
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "typed pending card",
+        "correlated viewer answer"
+      ],
+      "visible": [
+        "Folder path and access level",
+        "Deny reason control"
+      ],
+      "interactions": [
+        "Allow",
+        "Always if offered",
+        "Deny"
+      ],
+      "terminal": "request answered",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "Compatibility contract and viewer response shape only; current in-tree producer and enforcement are unverified."
+    }
+  },
+  {
+    "id": "approval.legacy-network",
+    "inventoryIds": [
+      "APR-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "legacy",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "approval",
+          "id": "site-card",
+          "params": {
+            "session_id": "fixture-parent",
+            "request_id": "approval-site",
+            "kind": "network",
+            "host": "fixture.example.test",
+            "choices": [
+              "once",
+              "deny"
+            ]
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "site-card",
+              "method": "approval",
+              "reason": "timeout"
+            },
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "typed pending card",
+        "exact server-request timeout"
+      ],
+      "visible": [
+        "Site-specific card then timeout notice"
+      ],
+      "interactions": [
+        "Allow",
+        "Deny while pending"
+      ],
+      "terminal": "request timed out",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "Compatibility contract only; current in-tree producer and enforcement are unverified."
+    }
+  },
+  {
+    "id": "approval.staged-write-review",
+    "inventoryIds": [
+      "APR-07",
+      "TOL-13"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "legacy",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "slash.exec",
+          "id": "pending-write",
+          "params": {
+            "session_id": "fixture-parent",
+            "command": "/memory pending"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "pending-write",
+          "result": {
+            "output": "Pending memory write fixture-write-1."
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "slash.exec",
+          "id": "reject-write",
+          "params": {
+            "session_id": "fixture-parent",
+            "command": "/memory reject fixture-write-1"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "reject-write",
+          "result": {
+            "output": "Rejected fixture-write-1."
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "staged record listed",
+        "record rejected"
+      ],
+      "visible": [
+        "Listed pending memory change",
+        "Rejection receipt"
+      ],
+      "interactions": [
+        "List and reject a particular write"
+      ],
+      "terminal": "review completed",
+      "persistence": "Pending write state is per-profile and independent of an ordinary turn waiter."
+    },
+    "evidence": [
+      "approval/write_approval.py:77-140",
+      "hermes_cli/write_approval_commands.py:17-60,145-155",
+      "tui_gateway/contracts/tools_commands.py:310-334"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "Only the slash-command result contract and meaningful output are represented. Copy is illustrative."
+    }
+  },
+  {
+    "id": "approval.masked-empty",
+    "inventoryIds": [
+      "APR-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "sudo",
+          "id": "masked-card",
+          "params": {
+            "session_id": "fixture-parent",
+            "command": "printf sample"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "server_answer",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "masked-card",
+          "result": {
+            "value": ""
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "open",
+        "dismissed"
+      ],
+      "visible": [
+        "Masked credential prompt then dismiss"
+      ],
+      "interactions": [
+        "Type privately",
+        "Cancel"
+      ],
+      "terminal": "request dismissed",
+      "persistence": "Only empty cancellation value is represented. No credential or ordinary transcript answer is required."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:169-238",
+      "gateway/session_pending_controls.py:19-39,76-112",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189-264"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  }
+]

@@ -1,0 +1,2314 @@
+[
+  {
+    "id": "ask.free-text",
+    "inventoryIds": [
+      "ASK-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "What title should I use?",
+                    "choices": null,
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "clarify.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "clarify",
+              "prompt_id": "question-1",
+              "execution_generation": 1,
+              "question": "What title should I use?",
+              "choices": [],
+              "multi_select": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.respond",
+          "id": "answer-1",
+          "params": {
+            "session_id": "fixture-parent",
+            "prompt_id": "question-1",
+            "execution_generation": 1,
+            "answer": "Sample"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "clarify.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "question-1",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-1",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "question-1"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"What title should I use?\",\"choices_offered\":null,\"user_response\":\"Sample\",\"status\":\"answered\"}],\"outcome\":\"submitted\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Answered.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "tool begins",
+        "request pending",
+        "answer accepted",
+        "prompt retired",
+        "answer persisted"
+      ],
+      "visible": [
+        "Open text question",
+        "Sample"
+      ],
+      "interactions": [
+        "Choose or type",
+        "Skip"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.single-choice",
+    "inventoryIds": [
+      "ASK-02"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "Choose a format.",
+                    "choices": [
+                      "Table"
+                    ],
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "clarify.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "clarify",
+              "prompt_id": "question-1",
+              "execution_generation": 1,
+              "question": "Choose a format.",
+              "choices": [
+                "Table"
+              ],
+              "multi_select": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.respond",
+          "id": "answer-1",
+          "params": {
+            "session_id": "fixture-parent",
+            "prompt_id": "question-1",
+            "execution_generation": 1,
+            "answer": "Table"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "clarify.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "question-1",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-1",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "question-1"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose a format.\",\"choices_offered\":[\"Table\"],\"user_response\":\"Table\",\"status\":\"answered\"}],\"outcome\":\"submitted\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Answered.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "tool begins",
+        "request pending",
+        "answer accepted",
+        "prompt retired",
+        "answer persisted"
+      ],
+      "visible": [
+        "One choice without an implied default",
+        "Table"
+      ],
+      "interactions": [
+        "Choose or type",
+        "Skip"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.recommended",
+    "inventoryIds": [
+      "ASK-02"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "Choose a format.",
+                    "choices": [
+                      "Table (Recommended)",
+                      "List"
+                    ],
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "clarify.request",
+            "session_id": "fixture-parent",
+            "payload": {
+              "kind": "clarify",
+              "prompt_id": "question-1",
+              "execution_generation": 1,
+              "question": "Choose a format.",
+              "choices": [
+                "Table (Recommended)",
+                "List"
+              ],
+              "multi_select": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.respond",
+          "id": "answer-1",
+          "params": {
+            "session_id": "fixture-parent",
+            "prompt_id": "question-1",
+            "execution_generation": 1,
+            "answer": "Table"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "clarify.settled",
+            "session_id": "fixture-parent",
+            "payload": {
+              "prompt_id": "question-1",
+              "execution_generation": 1
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "answer-1",
+          "result": {
+            "status": "resolved",
+            "prompt_id": "question-1"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose a format.\",\"choices_offered\":[\"Table\",\"List\"],\"user_response\":\"Table\",\"status\":\"answered\"}],\"outcome\":\"submitted\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Answered.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "tool begins",
+        "request pending",
+        "answer accepted",
+        "prompt retired",
+        "answer persisted"
+      ],
+      "visible": [
+        "Table marked recommended",
+        "List",
+        "Table in settled response"
+      ],
+      "interactions": [
+        "Choose or type",
+        "Skip"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.multi-select",
+    "inventoryIds": [
+      "ASK-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "Choose columns.",
+                    "choices": [
+                      "Name (Recommended)",
+                      "Date"
+                    ],
+                    "multi_select": true
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose columns.",
+                "choices": [
+                  "Name (Recommended)",
+                  "Date"
+                ],
+                "multi_select": true
+              }
+            ]
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-1",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q0",
+            "answer": "[\"Name\",\"Date\"]"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-1",
+          "result": {
+            "status": "ok",
+            "remaining": []
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "fixture-question",
+              "method": "clarify",
+              "reason": "resolved"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose columns.\",\"choices_offered\":[\"Name\",\"Date\"],\"user_response\":[\"Name\",\"Date\"],\"status\":\"answered\"}],\"outcome\":\"submitted\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Answered.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "open",
+        "lock multiple",
+        "resolve",
+        "settle"
+      ],
+      "visible": [
+        "Name and Date choices",
+        "Both selected values in history"
+      ],
+      "interactions": [
+        "Toggle selections",
+        "Confirm",
+        "Other/free text",
+        "Skip"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.multi-batch-partial",
+    "inventoryIds": [
+      "ASK-02",
+      "ASK-03",
+      "ASK-04"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "Choose columns.",
+                    "choices": [
+                      "Name (Recommended)",
+                      "Date"
+                    ],
+                    "multi_select": true
+                  },
+                  {
+                    "qid": "q1",
+                    "question": "Optional note.",
+                    "choices": null,
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose columns.",
+                "choices": [
+                  "Name (Recommended)",
+                  "Date"
+                ],
+                "multi_select": true
+              },
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ]
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-1",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q0",
+            "answer": "[\"Name\",\"Date\"]"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-1",
+          "result": {
+            "status": "ok",
+            "remaining": [
+              "q1"
+            ]
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-2",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q1",
+            "answer": null
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-2",
+          "result": {
+            "status": "ok",
+            "remaining": []
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "fixture-question",
+              "method": "clarify",
+              "reason": "resolved"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose columns.\",\"choices_offered\":[\"Name\",\"Date\"],\"user_response\":[\"Name\",\"Date\"],\"status\":\"answered\"},{\"question\":\"Optional note.\",\"choices_offered\":null,\"user_response\":null,\"status\":\"skipped\"}],\"outcome\":\"submitted\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000009
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Answered.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000010
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "open batch",
+        "partial lock",
+        "null lock finishes batch",
+        "settled receipt"
+      ],
+      "visible": [
+        "Two questions",
+        "Chosen values",
+        "Second question skipped"
+      ],
+      "interactions": [
+        "Choose multiple",
+        "Type answer",
+        "Confirm with partial answers"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.skip-keeps-lock",
+    "inventoryIds": [
+      "ASK-04"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "Choose columns.",
+                    "choices": [
+                      "Name (Recommended)",
+                      "Date"
+                    ],
+                    "multi_select": true
+                  },
+                  {
+                    "qid": "q1",
+                    "question": "Optional note.",
+                    "choices": null,
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose columns.",
+                "choices": [
+                  "Name (Recommended)",
+                  "Date"
+                ],
+                "multi_select": true
+              },
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ]
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-1",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q0",
+            "answer": "[\"Name\",\"Date\"]"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-1",
+          "result": {
+            "status": "ok",
+            "remaining": [
+              "q1"
+            ]
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "server_answer",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "fixture-question",
+          "result": {}
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose columns.\",\"choices_offered\":[\"Name\",\"Date\"],\"user_response\":[\"Name\",\"Date\"],\"status\":\"answered\"},{\"question\":\"Optional note.\",\"choices_offered\":null,\"user_response\":null,\"status\":\"unanswered\"}],\"outcome\":\"cancelled\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Continuing.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "open batch",
+        "first answer locked",
+        "Skip closes waiter",
+        "completed"
+      ],
+      "visible": [
+        "Existing locked answer survives Skip",
+        "Unanswered second question"
+      ],
+      "interactions": [
+        "Skip remaining questions"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389",
+      "approval/clarify_batch.py:12-31"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.interrupted",
+    "inventoryIds": [
+      "ASK-04",
+      "USR-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q1",
+                    "question": "Optional note.",
+                    "choices": null,
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ]
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "fixture-question",
+              "method": "clarify",
+              "reason": "interrupted"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "",
+              "status": "interrupted"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "await question",
+        "interrupted",
+        "request retired"
+      ],
+      "visible": [
+        "Pending question disappears on interruption"
+      ],
+      "interactions": [
+        "Stop while waiting"
+      ],
+      "terminal": "interrupted",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "ask.reconnect-locks",
+    "inventoryIds": [
+      "ASK-04",
+      "SYS-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose columns.",
+                "choices": [
+                  "Name (Recommended)",
+                  "Date"
+                ],
+                "multi_select": true
+              },
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ]
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-1",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q0",
+            "answer": "[\"Name\",\"Date\"]"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-1",
+          "result": {
+            "status": "ok",
+            "remaining": [
+              "q1"
+            ]
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "disconnect",
+        "at": 1760000005
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose columns.",
+                "choices": [
+                  "Name (Recommended)",
+                  "Date"
+                ],
+                "multi_select": true
+              },
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ],
+            "answers": {
+              "q0": "[\"Name\",\"Date\"]"
+            }
+          }
+        },
+        "delivery": "replay",
+        "at": 1760000006
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-2",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q1",
+            "answer": "Use examples"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-2",
+          "result": {
+            "status": "ok",
+            "remaining": []
+          }
+        },
+        "at": 1760000008
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "fixture-question",
+              "method": "clarify",
+              "reason": "resolved"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000009
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose columns.\",\"choices_offered\":[\"Name\",\"Date\"],\"user_response\":[\"Name\",\"Date\"],\"status\":\"answered\"},{\"question\":\"Optional note.\",\"choices_offered\":null,\"user_response\":\"Use examples\",\"status\":\"answered\"}],\"outcome\":\"submitted\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000010
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Answered.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000011
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "open",
+        "locked",
+        "disconnect",
+        "restore one same-ID card",
+        "resolve"
+      ],
+      "visible": [
+        "One restored card, first value already locked",
+        "Two settled answers"
+      ],
+      "interactions": [
+        "Answer remaining question"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389",
+      "gateway/session_events.py:70-138",
+      "apps/shared/src/json-rpc-gateway.ts:476-684",
+      "apps/desktop/src/lib/execution-authority.ts:70-99",
+      "apps/desktop/src/app/session/hooks/use-message-stream/segment-identity.ts:1-81"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "Replay server-request frame is the result of reopening the still-live request; the fixture omits the independent attach handshake."
+    }
+  },
+  {
+    "id": "ask.expired-lock-race",
+    "inventoryIds": [
+      "ASK-04",
+      "SYS-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {
+                "questions": [
+                  {
+                    "qid": "q0",
+                    "question": "Choose columns.",
+                    "choices": [
+                      "Name (Recommended)",
+                      "Date"
+                    ],
+                    "multi_select": true
+                  },
+                  {
+                    "qid": "q1",
+                    "question": "Optional note.",
+                    "choices": null,
+                    "multi_select": false
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose columns.",
+                "choices": [
+                  "Name (Recommended)",
+                  "Date"
+                ],
+                "multi_select": true
+              },
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ]
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "late-lock",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q0",
+            "answer": "[\"Name\",\"Date\"]"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "fixture-question",
+              "method": "clarify",
+              "reason": "timeout"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "late-lock",
+          "result": {
+            "status": "expired"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "clarify",
+              "tool_call_id": "call-1",
+              "tool_name": "clarify",
+              "context": "",
+              "args": {},
+              "result": "{\"responses\":[{\"question\":\"Choose columns.\",\"choices_offered\":[\"Name\",\"Date\"],\"user_response\":null,\"status\":\"unanswered\"},{\"question\":\"Optional note.\",\"choices_offered\":null,\"user_response\":null,\"status\":\"unanswered\"}],\"outcome\":\"timed_out\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "The question expired.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "open",
+        "lock dispatched",
+        "request expires",
+        "expired lock acknowledgement",
+        "timed-out tool result"
+      ],
+      "visible": [
+        "The authoritative result is timed out and unanswered. A stale lock cannot persist an answer."
+      ],
+      "interactions": [
+        "Confirm races expiry; stale response must not produce a durable answer"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389",
+      "apps/desktop/src/components/assistant-ui/clarify/pending.tsx:174-217"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "Known Desktop gap: the dedicated batch card does not inspect the expired lock result before its local answered acknowledgement. The fixture asserts the owner outcome."
+    }
+  },
+  {
+    "id": "ask.mcp-form-default",
+    "inventoryIds": [
+      "ASK-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "mcp_fixture_sample",
+              "tool_call_id": "call-1",
+              "tool_name": "mcp_fixture_sample",
+              "context": "",
+              "args": {}
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "server_request",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify",
+          "id": "fixture-question",
+          "params": {
+            "session_id": "fixture-parent",
+            "questions": [
+              {
+                "qid": "q0",
+                "question": "Choose a format. (required, default: Table)",
+                "choices": [
+                  "Table",
+                  "List"
+                ],
+                "multi_select": false
+              },
+              {
+                "qid": "q1",
+                "question": "Optional note.",
+                "choices": null,
+                "multi_select": false
+              }
+            ]
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-1",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q0",
+            "answer": null
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-1",
+          "result": {
+            "status": "ok",
+            "remaining": [
+              "q1"
+            ]
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "clarify.lock",
+          "id": "lock-2",
+          "params": {
+            "request_id": "fixture-question",
+            "question_id": "q1",
+            "answer": "Use examples"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "lock-2",
+          "result": {
+            "status": "ok",
+            "remaining": []
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "request.cancel",
+            "session_id": "fixture-parent",
+            "payload": {
+              "id": "fixture-question",
+              "method": "clarify",
+              "reason": "resolved"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "mcp_fixture_sample",
+              "tool_call_id": "call-1",
+              "tool_name": "mcp_fixture_sample",
+              "context": "",
+              "args": {},
+              "result": "{\"message\":\"Form returned to tool.\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000009
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Continuing.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000010
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "MCP tool waiting",
+        "form projects into batch",
+        "blank field takes default",
+        "MCP tool settles"
+      ],
+      "visible": [
+        "Required/default hint in the question prose",
+        "No recommendation badge implied",
+        "Tool completion"
+      ],
+      "interactions": [
+        "Select or enter an answer",
+        "Submit partial answers"
+      ],
+      "terminal": "complete",
+      "persistence": "The form response returns to the owning MCP request; no model clarify-tool history is promised."
+    },
+    "evidence": [
+      "tui_gateway/contracts/server_requests.py:36-63",
+      "gateway/session_pending_controls.py:41-52,76-107",
+      "gateway/session_clarify_lock.py:15-38",
+      "apps/desktop/src/store/clarify.ts:137-208,226-389",
+      "tools/mcp/elicitation_form.py:110-141,249-316"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "The fixture shows the viewer-side batch segment. The upstream form is exercised independently in the existing MCP form tests."
+    }
+  }
+]

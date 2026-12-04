@@ -1,0 +1,632 @@
+[
+  {
+    "id": "replay.duplicate-segment",
+    "inventoryIds": [
+      "TXT-01",
+      "TXT-02",
+      "SYS-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Once only.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Once only.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "delivery": "replay",
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.interim",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Once only.",
+              "already_streamed": true,
+              "turn_id": "turn-1",
+              "segment": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Final.",
+              "turn_id": "turn-1",
+              "segment": 1,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Final.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000006
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "delta applied",
+        "resent offset suppressed",
+        "interim sealed",
+        "final settled"
+      ],
+      "visible": [
+        "Once only. exactly once",
+        "Final."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "replyText": [
+          "Once only.",
+          "Final."
+        ]
+      }
+    },
+    "evidence": [
+      "gateway/session_events.py:70-138",
+      "apps/shared/src/json-rpc-gateway.ts:476-684",
+      "apps/desktop/src/lib/execution-authority.ts:70-99",
+      "apps/desktop/src/app/session/hooks/use-message-stream/segment-identity.ts:1-81",
+      "tui_gateway/contracts/events.py:137-198,265-309",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146-299,414-522"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "replay.stale-owner",
+    "inventoryIds": [
+      "TXT-03",
+      "SYS-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "First.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-2"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 2,
+            "admission_id": "admission-2",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Second.",
+              "turn_id": "turn-2",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 2,
+            "admission_id": "admission-2",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Stale replacement.",
+              "status": "complete"
+            },
+            "execution_generation": 1,
+            "authority_epoch": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "delivery": "stale",
+        "at": 1760000005
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Second.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 2,
+            "admission_id": "admission-2",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000006
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "first terminal",
+        "new generation",
+        "old terminal rejected",
+        "second terminal"
+      ],
+      "visible": [
+        "First.",
+        "Second.",
+        "No Stale replacement."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "replyText": [
+          "First.",
+          "Second."
+        ]
+      }
+    },
+    "evidence": [
+      "gateway/session_events.py:70-138",
+      "apps/shared/src/json-rpc-gateway.ts:476-684",
+      "apps/desktop/src/lib/execution-authority.ts:70-99",
+      "apps/desktop/src/app/session/hooks/use-message-stream/segment-identity.ts:1-81"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": "The stale frame is adversarial delivery to the client after an owner rollover, not an assertion that the owner publishes it."
+    }
+  },
+  {
+    "id": "replay.reconnect-buffer",
+    "inventoryIds": [
+      "TXT-01",
+      "TXT-03",
+      "SYS-05"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "disconnect",
+        "at": 1760000002
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "session.events.since",
+          "id": "reconnect-1",
+          "params": {
+            "session_id": "fixture-parent",
+            "last_sequence": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "reconnect-1",
+          "result": {
+            "events": [
+              {
+                "type": "message.delta",
+                "session_id": "fixture-parent",
+                "payload": {
+                  "text": "Recovered tail.",
+                  "turn_id": "turn-1",
+                  "segment": 0,
+                  "offset": 0
+                },
+                "replay_epoch": "fixture-epoch",
+                "seq": 2,
+                "authority_epoch": 1,
+                "execution_generation": 1,
+                "admission_id": "admission-1"
+              }
+            ],
+            "latest_seq": 2,
+            "last_sequence": 2,
+            "epoch": "fixture-epoch",
+            "replay_epoch": "fixture-epoch",
+            "truncated": false,
+            "snapshot_required": false,
+            "count": 1
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Recovered tail.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "disconnect on first watermark",
+        "recover delta from same epoch",
+        "final settles"
+      ],
+      "visible": [
+        "Recovered tail.",
+        "One final assistant response"
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "gateway/session_events.py:70-138",
+      "apps/shared/src/json-rpc-gateway.ts:476-684",
+      "apps/desktop/src/lib/execution-authority.ts:70-99",
+      "apps/desktop/src/app/session/hooks/use-message-stream/segment-identity.ts:1-81"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  },
+  {
+    "id": "replay.gap-restore",
+    "inventoryIds": [
+      "SYS-05",
+      "TXT-03",
+      "USR-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "session.replay_gap",
+            "session_id": "fixture-parent",
+            "payload": {
+              "replay_epoch": "fixture-epoch",
+              "latest_seq": 9
+            }
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "session.transcript",
+          "id": "restore-1",
+          "params": {
+            "session_id": "fixture-parent"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "restore-1",
+          "result": {
+            "session_id": "fixture-parent",
+            "reset": true,
+            "next_cursor": "history-cursor",
+            "rows": [
+              {
+                "row_kind": "message",
+                "role": "user",
+                "row_id": 21,
+                "text": "Summarize sample."
+              },
+              {
+                "row_kind": "message",
+                "role": "assistant",
+                "row_id": 22,
+                "text": "Stored answer."
+              }
+            ]
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "subscriber detects gap",
+        "authoritative history read",
+        "stored rows replace stale view"
+      ],
+      "visible": [
+        "Summarize sample.",
+        "Stored answer."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replace from authoritative rows and preserve durable IDs."
+    },
+    "evidence": [
+      "gateway/session_events.py:70-138",
+      "apps/shared/src/json-rpc-gateway.ts:476-684",
+      "apps/desktop/src/lib/execution-authority.ts:70-99",
+      "apps/desktop/src/app/session/hooks/use-message-stream/segment-identity.ts:1-81",
+      "tui_gateway/contracts/canonical_stored_reads.py:15-56"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "The stored RPC validates the recovery data. Desktop normally requests owner resume, not this exact transcript RPC as its gap callback."
+    }
+  }
+]

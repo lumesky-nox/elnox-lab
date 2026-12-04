@@ -14,14 +14,16 @@
     "otherProtocolProjections": "Named records in reviewed HTTP, JSONL and editor projections; lists are scoped to the inspected branches.",
     "candidateReferences": "Candidate matches by Python/TypeScript syntax, not manually verified producer/consumer directions.",
     "coverage": "Pinned tree digest, candidate enumeration, citation ledger, declared implementation roots and structural pass. The ledger does not certify whole-file review.",
-    "rendererSymbols": "Distinct selected renderer symbol names with matching source definitions. Not every nested UI primitive is counted.",
-    "interactiveResponseIds": "Presentation rows that solicit input, resolve consent/clarification or control active tasks/room transactions."
+    "rendererSymbols": "Names are deduplicated by spelling. MarkdownImage and MarkdownLink each have two distinct definitions.",
+    "interactiveResponseIds": "Presentation rows that solicit input, resolve consent/clarification or control active tasks/room transactions.",
+    "counts": "Baseline tree and ledger totals refer to the original audit. Verification-specific reviewed files and fresh tests are reported separately.",
+    "verificationScope": "Pin-specific qualification for a reviewed presentation row. Executed checks are reported separately."
   },
   "counts": {
     "trackedPaths": 28472,
     "candidatePaths": 22627,
     "responseFamilies": 16,
-    "presentationRows": 104,
+    "presentationRows": 108,
     "declaredGatewayEvents": 80,
     "additionalCanonicalEventIdentifiers": 8,
     "uniqueGatewayEventIdentifiers": 88,
@@ -29,11 +31,12 @@
     "serverRequestMethods": 16,
     "staticallyNamedToolRegistrations": 68,
     "rendererSymbols": 94,
-    "interactivePresentationTypes": 24,
+    "interactivePresentationTypes": 27,
     "filesWithCitedSourceRanges": 325,
     "filesWithSourceEvidence": 346,
     "typeScriptFilesParsed": 5568,
-    "isolatedTestsPassed": 277
+    "isolatedTestsPassed": 277,
+    "rendererDefinitions": 96
   },
   "responses": [
     {
@@ -64,7 +67,13 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:208–223"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "replay.duplicate-segment",
+        "replay.reconnect-buffer",
+        "turn.stream",
+        "turn.stop-partial"
+      ]
     },
     {
       "id": "TXT-02",
@@ -93,7 +102,11 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/response-group.tsx:45–105"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "replay.duplicate-segment",
+        "turn.interim-final"
+      ]
     },
     {
       "id": "TXT-03",
@@ -123,7 +136,19 @@
       "evidence": [
         "tui_gateway/contracts/events.py:200–309"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "background.late-side-result",
+        "history.tool-result-restored",
+        "replay.stale-owner",
+        "replay.reconnect-buffer",
+        "replay.gap-restore",
+        "rich.media-attachment",
+        "turn.plain",
+        "turn.stream",
+        "turn.interim-final",
+        "turn.persisted-receipt"
+      ]
     },
     {
       "id": "TXT-04",
@@ -229,7 +254,13 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:225–438"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Readable stream, provider wait, opaque metadata, compact history and worker forwarding are distinct contracts. Multiple streamed phases verified across tools.",
+      "fixtureIds": [
+        "reasoning.readable",
+        "reasoning.separate-phases",
+        "reasoning.opaque-history"
+      ]
     },
     {
       "id": "RSN-02",
@@ -250,12 +281,16 @@
       ],
       "interactive": "Disclosure",
       "persistence": "Readable history is a separate path",
-      "currentPresentation": "Replacement before visible prose in Desktop",
+      "currentPresentation": "Desktop replaces eligible reasoning content before visible prose. Ink fills an empty reasoning aggregate.",
       "futurePreservationRequirement": "Do not duplicate the stream and the completed preview",
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:302–411"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Desktop replacement can remove all reasoning parts in the current bubble before visible prose. Ink only fills an empty aggregate.",
+      "fixtureIds": [
+        "reasoning.completed-preview"
+      ]
     },
     {
       "id": "RSN-03",
@@ -283,7 +318,11 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:370–422"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "reasoning.status-only",
+        "reasoning.opaque-history"
+      ]
     },
     {
       "id": "RSN-04",
@@ -365,7 +404,13 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:832–1175"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "reasoning.separate-phases",
+        "tool.success",
+        "tool.same-name-parallel",
+        "turn.interim-final"
+      ]
     },
     {
       "id": "TOL-03",
@@ -420,7 +465,12 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:1494–1589"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.success",
+        "tool.missing-start",
+        "tool.same-name-parallel"
+      ]
     },
     {
       "id": "TOL-05",
@@ -450,7 +500,12 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:663–747"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "approval.denied",
+        "tool.failure",
+        "tool.image-failure"
+      ]
     },
     {
       "id": "TOL-06",
@@ -475,7 +530,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:705–713,1519–1524"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.interrupted"
+      ]
     },
     {
       "id": "TOL-07",
@@ -500,7 +558,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:705–713,1519–1524"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.missing-result"
+      ]
     },
     {
       "id": "TOL-08",
@@ -527,7 +588,11 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:653–831"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.failure",
+        "tool.terminal-streams"
+      ]
     },
     {
       "id": "TOL-09",
@@ -553,7 +618,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:524–549,653–789"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.search-and-read"
+      ]
     },
     {
       "id": "TOL-10",
@@ -580,7 +648,11 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:439–484,548–613,653–717"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "history.tool-result-restored",
+        "tool.edit-diff"
+      ]
     },
     {
       "id": "TOL-11",
@@ -659,7 +731,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:548–562"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "approval.staged-write-review"
+      ]
     },
     {
       "id": "TOL-14",
@@ -680,13 +755,21 @@
         "unavailable"
       ],
       "interactive": "Expand, copy and technical disclosure",
-      "persistence": "History/replay when emitted and retained",
+      "persistence": "Canonical raw resume, compact display history, and replay retain different subsets.",
       "currentPresentation": "Label, summary, bounded payload and error",
-      "futurePreservationRequirement": "Fall back safely for unfamiliar names, shapes and missing fields",
+      "futurePreservationRequirement": "Keep a readable fallback for unfamiliar output. Derive semantic success only from appropriate evidence.",
       "evidence": [
-        "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:129–196,455–554"
+        "apps/desktop/src/components/assistant-ui/tool/fallback.tsx:129–196,455–554",
+        "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:663–747",
+        "tui_gateway/session_history.py:297–346"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Generic presentation verified when activity is visible. Present malformed payloads can inherit a normal success state when error detection has no evidence. Compact history can omit a stored result body.",
+      "fixtureIds": [
+        "tool.unknown-custom",
+        "tool.malformed-custom-result",
+        "tool.large-result"
+      ]
     },
     {
       "id": "TOL-15",
@@ -719,26 +802,28 @@
       "id": "TOL-16",
       "family": "Tool activity",
       "type": "tool.output_risk",
-      "description": "Tool result-risk advisory surfaced by legacy path",
+      "description": "Legacy tool-output risk advisory event",
       "trigger": "Executor risk callback",
       "producer": "agent/tool_executor.py:1080–1097",
-      "renderer": "Legacy event consumer",
+      "renderer": "Stock renderer unverified",
       "surfaces": [
-        "Legacy gateway",
-        "consumer-dependent"
+        "Legacy TUI gateway event",
+        "Hosted room stream hook"
       ],
       "lifecycle": [
         "risk reported"
       ],
       "interactive": "No",
       "persistence": "Event only unless other result contains it",
-      "currentPresentation": "Legacy publication; canonical local projection drops it",
+      "currentPresentation": "Published or relayed on verified legacy paths. Direct UI presentation remains unverified.",
       "futurePreservationRequirement": "Record capability per transport",
       "evidence": [
-        "tui_gateway/tool_progress.py:385–403",
+        "tui_gateway/tool_progress.py:396–403,507–516",
+        "tui_gateway/hosted_room_member_activity.py:126–147",
         "gateway/local_viewer_events.py:129–161"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "TUI publication and hosted room hook relay verified. Canonical local drops it. Stock renderer remains unverified."
     },
     {
       "id": "ASK-01",
@@ -766,7 +851,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/clarify/pending.tsx:77–283"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "ask.free-text"
+      ]
     },
     {
       "id": "ASK-02",
@@ -797,7 +885,13 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/clarify/core/choice-row.tsx:7–23"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Recommendation applies to the model clarify tool. MCP form elicitation and plugin command choices use separate input contracts.",
+      "fixtureIds": [
+        "ask.single-choice",
+        "ask.recommended",
+        "ask.multi-batch-partial"
+      ]
     },
     {
       "id": "ASK-03",
@@ -824,7 +918,11 @@
       "evidence": [
         "apps/desktop/src/store/clarify.ts:137–208,226–389"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "ask.multi-select",
+        "ask.multi-batch-partial"
+      ]
     },
     {
       "id": "ASK-04",
@@ -848,13 +946,21 @@
         "undelivered"
       ],
       "interactive": "Confirm, Skip or composer",
-      "persistence": "Live locked snapshot and tool result with answered/skipped/unanswered",
+      "persistence": "Current locks replay through the live request registry. The tool result preserves settled answers where present.",
       "currentPresentation": "One batch card on capable viewers and settled answers in history",
       "futurePreservationRequirement": "Keep locks even when unanswered questions are retired",
       "evidence": [
         "apps/desktop/src/components/assistant-ui/clarify/settled.tsx:13–56"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Batch is per admission and requires an explicit owner-supported flag. Non-batch owner and managed worker project sequential requests.",
+      "fixtureIds": [
+        "ask.multi-batch-partial",
+        "ask.skip-keeps-lock",
+        "ask.interrupted",
+        "ask.reconnect-locks",
+        "ask.expired-lock-race"
+      ]
     },
     {
       "id": "APR-01",
@@ -885,7 +991,13 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/tool/approval.tsx:188–247,300–378"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Canonical exact response is choice-only. In the live approval gate an exact ID takes precedence over bulk all. Slash-command denial reasons use a separate route.",
+      "fixtureIds": [
+        "approval.command-once",
+        "approval.denied",
+        "approval.queued"
+      ]
     },
     {
       "id": "APR-02",
@@ -896,7 +1008,8 @@
       "producer": "tui_gateway/contracts/server_requests.py:169–238",
       "renderer": "Approval folder card",
       "surfaces": [
-        "Desktop and Desktop webapp client; current producer coverage partial"
+        "Desktop compatibility presentation",
+        "Desktop webapp compatibility presentation"
       ],
       "lifecycle": [
         "pending",
@@ -904,14 +1017,21 @@
         "always",
         "deny"
       ],
-      "interactive": "Scoped grant, optional denial reason",
-      "persistence": "Pending queue; persistent grant if Always succeeds",
+      "interactive": "Allow or Deny, optional Always and Deny reason at the compatibility viewer",
+      "persistence": "Viewer can reconcile a pending legacy entry. Persisted grant behavior remains unverified.",
       "currentPresentation": "Separate folder card",
-      "futurePreservationRequirement": "Preserve path, read or write level, and no implicit Enter grant",
+      "futurePreservationRequirement": "Keep the folder target, explicit choices, and reason field through any producer that supports it.",
       "evidence": [
-        "apps/desktop/src/components/assistant-ui/tool/approval.tsx:381–495,502–686"
+        "apps/desktop/src/components/assistant-ui/tool/approval.tsx:381–495,502–686",
+        "tui_gateway/server.py:639–725",
+        "tui_gateway/methods_prompt.py:1369–1383",
+        "gateway/session_pending_controls.py:19–39,76–112"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Pinned legacy contract and Desktop presentation verified. An active in-tree producer and grant enforcement remain unverified. Legacy backend handlers discard the submitted denial reason.",
+      "fixtureIds": [
+        "approval.legacy-folder"
+      ]
     },
     {
       "id": "APR-03",
@@ -922,7 +1042,8 @@
       "producer": "tui_gateway/contracts/server_requests.py:169–238",
       "renderer": "Approval site card",
       "surfaces": [
-        "Desktop and Desktop webapp client; current producer coverage partial"
+        "Desktop compatibility presentation",
+        "Desktop webapp compatibility presentation"
       ],
       "lifecycle": [
         "pending",
@@ -930,14 +1051,21 @@
         "always",
         "deny"
       ],
-      "interactive": "Scoped grant, optional denial reason",
-      "persistence": "Pending queue; persistent grant if Always succeeds",
+      "interactive": "Allow or Deny, optional Always and Deny reason at the compatibility viewer",
+      "persistence": "Viewer can reconcile a pending legacy entry. Persisted grant behavior remains unverified.",
       "currentPresentation": "Separate site card",
-      "futurePreservationRequirement": "Preserve origin, risk and explicit grant scope",
+      "futurePreservationRequirement": "Keep the network target, explicit choices, and reason field through any producer that supports it.",
       "evidence": [
-        "apps/desktop/src/components/assistant-ui/tool/approval.tsx:381–495,502–686"
+        "apps/desktop/src/components/assistant-ui/tool/approval.tsx:381–495,502–686",
+        "tui_gateway/server.py:639–725",
+        "tui_gateway/methods_prompt.py:1369–1383",
+        "gateway/session_pending_controls.py:19–39,76–112"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Pinned legacy contract and Desktop presentation verified. An active in-tree producer and grant enforcement remain unverified. Legacy backend handlers discard the submitted denial reason.",
+      "fixtureIds": [
+        "approval.legacy-network"
+      ]
     },
     {
       "id": "APR-04",
@@ -965,7 +1093,11 @@
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/input-requests.ts:189–264"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "approval.cancelled",
+        "approval.queued"
+      ]
     },
     {
       "id": "APR-05",
@@ -992,7 +1124,10 @@
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/server-requests.ts:352–445"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "approval.masked-empty"
+      ]
     },
     {
       "id": "APR-06",
@@ -1046,7 +1181,11 @@
       "evidence": [
         "apps/desktop/src/store/subagents.ts:149–240,333–420"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "child.parallel-progress",
+        "child.failed"
+      ]
     },
     {
       "id": "CHD-02",
@@ -1073,7 +1212,10 @@
       "evidence": [
         "apps/desktop/src/app/chat/composer/status-stack/subagent-section.tsx:21–100"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "child.parallel-progress"
+      ]
     },
     {
       "id": "CHD-03",
@@ -1094,14 +1236,20 @@
         "cancelled",
         "interrupted"
       ],
-      "interactive": "Inspect a visible terminal result",
-      "persistence": "Renderer memory, child transcript, result and possible background note",
+      "interactive": "Inspect terminal summary or retained details where visible",
+      "persistence": "Renderer memory, separate child transcript, result and possible background note",
       "currentPresentation": "Outcome with summary/stats where provided",
       "futurePreservationRequirement": "Retire child even if parent was interrupted",
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/tools.ts:223–247"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Stock Desktop composer detail hides once the child is terminal. Global Agents retains bounded local details where present. Stored finished transcripts require a separate parent RPC.",
+      "fixtureIds": [
+        "child.parallel-progress",
+        "child.failed",
+        "child.interrupted-after-parent"
+      ]
     },
     {
       "id": "CHD-04",
@@ -1120,14 +1268,15 @@
         "settled",
         "failed fallback"
       ],
-      "interactive": "Inspect the task result",
+      "interactive": "Inspect the available tool result.",
       "persistence": "Tool arguments/result when retained",
       "currentPresentation": "Synthetic task rows yield to native lifecycle",
       "futurePreservationRequirement": "Avoid duplicate cards or claiming child start on rejected batch",
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:69–88"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Tool-result fallback establishes the result view. Any live child or saved child route requires separate evidence."
     },
     {
       "id": "ASY-01",
@@ -1154,7 +1303,11 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/system-message.tsx:30–69,114–135"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "background.durable-process-note",
+        "child.interrupted-after-parent"
+      ]
     },
     {
       "id": "ASY-02",
@@ -1181,7 +1334,10 @@
       "evidence": [
         "tui_gateway/contracts/events.py:381–387,628–649"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "background.late-side-result"
+      ]
     },
     {
       "id": "ASY-03",
@@ -1205,7 +1361,10 @@
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/desktop-bridge.ts:9–23"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "background.terminal-bridge"
+      ]
     },
     {
       "id": "ASY-04",
@@ -1231,9 +1390,14 @@
       "futurePreservationRequirement": "Keep job/task identity and explicit route association",
       "evidence": [
         "tools/kanban_tools.py:1312–1339",
-        "apps/desktop/src/plugins/kanban"
+        "apps/desktop/src/plugins/kanban/plugin.tsx:81–168",
+        "tui_gateway/change_watcher.py:485–501"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Scheduler and Kanban routes are independent of an assistant turn; the fixture uses the global scheduler invalidation signal.",
+      "fixtureIds": [
+        "background.scheduler-invalidation"
+      ]
     },
     {
       "id": "RCH-01",
@@ -1257,7 +1421,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:47–67"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.generated-image"
+      ]
     },
     {
       "id": "RCH-02",
@@ -1284,7 +1451,11 @@
       "evidence": [
         "apps/desktop/src/components/chat/generated-image-result.tsx:64–176"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "tool.generated-image",
+        "tool.image-failure"
+      ]
     },
     {
       "id": "RCH-03",
@@ -1310,7 +1481,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/markdown-text.tsx:131–242,309–521"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "rich.media-attachment"
+      ]
     },
     {
       "id": "RCH-04",
@@ -1417,7 +1591,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/plugin-card.tsx:7–31"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "rich.plugin-card-fallback"
+      ]
     },
     {
       "id": "RCH-08",
@@ -1445,7 +1622,10 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/system-message.tsx:90–136"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "rich.plugin-card-fallback"
+      ]
     },
     {
       "id": "RCH-09",
@@ -1498,7 +1678,10 @@
         "tui_gateway/contracts/connectors_operation.py:199–301",
         "apps/desktop/src/components/assistant-ui/connector-tool.tsx:123–235,324–444"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "connection.consent-skipped"
+      ]
     },
     {
       "id": "SET-02",
@@ -1609,7 +1792,8 @@
         "tui_gateway/contracts/server_requests.py:91–163",
         "apps/desktop/src/components/assistant-ui/setup-beat/setup-beat-tool.tsx:37–90,118–171"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Availability depends on owner, onboarding source and capability. Masked or credential-oriented steps have a separate submission route."
     },
     {
       "id": "SET-06",
@@ -1772,7 +1956,16 @@
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/index.ts:204–319"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Owner snapshot establishes current prompt identity independently of the retained ring.",
+      "fixtureIds": [
+        "ask.reconnect-locks",
+        "ask.expired-lock-race",
+        "replay.duplicate-segment",
+        "replay.stale-owner",
+        "replay.reconnect-buffer",
+        "replay.gap-restore"
+      ]
     },
     {
       "id": "SYS-06",
@@ -1828,7 +2021,11 @@
       "evidence": [
         "apps/desktop/src/lib/chat-messages/hydration.ts:127–172,284–292"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "replay.gap-restore",
+        "turn.persisted-receipt"
+      ]
     },
     {
       "id": "USR-02",
@@ -1884,7 +2081,12 @@
       "evidence": [
         "apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx:366–481"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "ask.interrupted",
+        "tool.interrupted",
+        "turn.stop-partial"
+      ]
     },
     {
       "id": "USR-04",
@@ -2339,9 +2541,11 @@
       "currentPresentation": "Tool status and plan updates",
       "futurePreservationRequirement": "Keep tool IDs and failed closure on lost completion",
       "evidence": [
-        "acp_adapter/tools.py:778–851"
+        "acp_adapter/tools.py:778–851",
+        "acp_adapter/gateway_reply.py:34–44"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Active gateway projection forwards string tool results and is_error separately. Editor rendering is host-dependent."
     },
     {
       "id": "ACP-03",
@@ -2521,14 +2725,15 @@
       ],
       "interactive": "Button, text/numeric choices or platform-specific controls",
       "persistence": "Owner wait and adapter message references",
-      "currentPresentation": "Native markup or text fallback with existing stream boundary",
+      "currentPresentation": "Native or numbered controls where supported, with distinct permission and clarification waiters.",
       "futurePreservationRequirement": "Keep actionable choices, scope and adapter fallback",
       "evidence": [
         "gateway/platforms/base.py:2723–2828",
         "plugins/platforms/telegram/adapter.py:3844–3901",
         "plugins/platforms/slack/adapter.py:5505–5549"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "verificationScope": "Telegram offers native multi-toggle and Send. Discord and Slack use one-click choices and Other, while shared text fallback accepts multiselect."
     },
     {
       "id": "TXT-07",
@@ -2556,7 +2761,11 @@
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146–217"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "reasoning.status-only",
+        "turn.plain"
+      ]
     },
     {
       "id": "SYS-12",
@@ -2610,7 +2819,10 @@
       "evidence": [
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/lifecycle.ts:77–107"
       ],
-      "confidence": "verified"
+      "confidence": "verified",
+      "fixtureIds": [
+        "background.scheduler-invalidation"
+      ]
     },
     {
       "id": "SYS-14",
@@ -2843,6 +3055,138 @@
         "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/onboarding.ts:7–21"
       ],
       "confidence": "verified"
+    },
+    {
+      "id": "ASK-05",
+      "family": "Clarification",
+      "type": "MCP form-mode elicitation",
+      "description": "Server-initiated form with typed fields and defaults",
+      "trigger": "An MCP tool issues a supported form request",
+      "producer": "tools/mcp/sampling.py:351–403",
+      "renderer": "Existing clarify surface",
+      "surfaces": [
+        "Desktop conditional",
+        "Ink conditional",
+        "classic CLI conditional",
+        "MCP server transport"
+      ],
+      "lifecycle": [
+        "requested",
+        "validated",
+        "reprompted",
+        "accepted",
+        "declined",
+        "cancelled"
+      ],
+      "interactive": "Enter or choose field values, or decline",
+      "persistence": "Active request and locks can replay through the viewer contract. Collected fields return to the MCP server.",
+      "currentPresentation": "Required/default hints use a capable clarify projection or narrower consent fallback.",
+      "futurePreservationRequirement": "Preserve field types, defaults and private delivery scope.",
+      "evidence": [
+        "agent/tool_executor.py:752–775",
+        "tools/mcp/elicitation_form.py:53–141,249–343"
+      ],
+      "confidence": "verified",
+      "verificationScope": "Verified in pinned source, with execution scope specified in the verification report.",
+      "fixtureIds": [
+        "ask.mcp-form-default"
+      ]
+    },
+    {
+      "id": "APR-07",
+      "family": "Permission",
+      "type": "/memory or /skills pending, approve, reject",
+      "description": "Review a staged write without an open turn waiter",
+      "trigger": "Enabled review stages a profile-owned item",
+      "producer": "approval/write_approval.py:66–140,193–251",
+      "renderer": "Slash output and pending list",
+      "surfaces": [
+        "classic CLI",
+        "Ink conditional",
+        "gateway slash viewer conditional"
+      ],
+      "lifecycle": [
+        "staged",
+        "listed",
+        "approved",
+        "rejected",
+        "apply failed"
+      ],
+      "interactive": "List, approve or reject exact pending IDs. Skills can show a diff.",
+      "persistence": "Profile-owned records remain until applied or rejected. Failed applies remain available.",
+      "currentPresentation": "Separate slash-driven pending-write review.",
+      "futurePreservationRequirement": "Preserve durable review identities and failed items separately from inline permission.",
+      "evidence": [
+        "hermes_cli/write_approval_commands.py:17–100,145–163",
+        "gateway/slash_commands.py:990–1004"
+      ],
+      "confidence": "verified",
+      "verificationScope": "Verified in pinned source, with execution scope specified in the verification report.",
+      "fixtureIds": [
+        "approval.staged-write-review"
+      ]
+    },
+    {
+      "id": "CHD-05",
+      "family": "Delegation",
+      "type": "session.transcript with subagent_id",
+      "description": "Owner-authorized stored child transcript read",
+      "trigger": "Reader supplies resident parent and exact descendant",
+      "producer": "gateway/session_transcript_subagent.py:19–67",
+      "renderer": "Canonical RPC output",
+      "surfaces": [
+        "Canonical API consumer"
+      ],
+      "lifecycle": [
+        "available",
+        "running",
+        "finished",
+        "unavailable",
+        "cursor reset"
+      ],
+      "interactive": "Read or page authorized stored child rows",
+      "persistence": "Reads child lineage under the parent's ownership separately from the live tail.",
+      "currentPresentation": "Structured rows with child identity, availability and cursor.",
+      "futurePreservationRequirement": "Preserve parent, profile, child and order in read and cursor.",
+      "evidence": [
+        "tui_gateway/contracts/canonical_stored_reads.py:15–56",
+        "gateway/session_ancillary.py:251–276",
+        "apps/desktop/src/app/chat/composer/status-stack/subagent-transcript.tsx:15–79"
+      ],
+      "confidence": "verified",
+      "verificationScope": "Verified in pinned source, with execution scope specified in the verification report.",
+      "fixtureIds": [
+        "child.saved-transcript"
+      ]
+    },
+    {
+      "id": "MSG-03",
+      "family": "Messaging projection",
+      "type": "Telegram clarify multi-select callbacks",
+      "description": "Native per-option toggles and explicit Send",
+      "trigger": "Telegram receives a multi-select choice question",
+      "producer": "plugins/platforms/telegram/adapter.py:3844–3901",
+      "renderer": "Telegram keyboard",
+      "surfaces": [
+        "Telegram conditional"
+      ],
+      "lifecycle": [
+        "open",
+        "toggled",
+        "other capture",
+        "submitted",
+        "expired"
+      ],
+      "interactive": "Toggle options, Send, Other, or use compatible text",
+      "persistence": "Active waiter and callback state own selections before submission.",
+      "currentPresentation": "Native numbered controls and separate commit.",
+      "futurePreservationRequirement": "Keep exact waiter, actor and message binding while submitting selected labels as one answer.",
+      "evidence": [
+        "plugins/platforms/telegram/telegram_clarify_multi.py:19–108",
+        "plugins/platforms/telegram/adapter.py:4443–4497"
+      ],
+      "confidence": "verified",
+      "verificationScope": "Verified in pinned source, with execution scope specified in the verification report."
     }
   ],
   "rendererSymbols": [
@@ -3725,7 +4069,10 @@
     "INK-01",
     "ACP-03",
     "ACP-04",
-    "MSG-02"
+    "MSG-02",
+    "ASK-05",
+    "APR-07",
+    "MSG-03"
   ],
   "gatewayEvents": {
     "agent.print": {
@@ -18217,22 +18564,38 @@
         "resultType": "A2aForwardResult"
       },
       "approval.respond": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 372,
+          "end": 372
+        },
         "paramsType": "CanonicalApprovalParams",
         "resultType": "PromptResponseResult"
       },
       "bot_relay.cancel": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 107,
+          "end": 107
+        },
         "paramsType": "CanonicalBotCancelParams",
         "resultType": "CanonicalBotCancelResult"
       },
       "bot_relay.deliver": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 102,
+          "end": 102
+        },
         "paramsType": "CanonicalBotDeliverParams",
         "resultType": "BotRelayDeliverResult"
       },
       "bot_relay.settle": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 105,
+          "end": 105
+        },
         "paramsType": "CanonicalBotDeliverParams",
         "resultType": "BotRelayDeliverResult"
       },
@@ -18264,12 +18627,20 @@
         "resultType": "CommandObserveResult"
       },
       "config.get": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 95,
+          "end": 95
+        },
         "paramsType": "ConfigGetParams",
         "resultType": "CanonicalConfigGetResult"
       },
       "config.set": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 96,
+          "end": 96
+        },
         "paramsType": "CanonicalConfigSetParams",
         "resultType": "ConfigSetResult"
       },
@@ -18310,7 +18681,11 @@
         "resultType": "CronSubmitResult"
       },
       "groups.approve": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 101,
+          "end": 101
+        },
         "paramsType": "CanonicalRoomApproveParams",
         "resultType": "GroupsApproveResult"
       },
@@ -18333,7 +18708,11 @@
         "resultType": "RoomAttachment"
       },
       "groups.create": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 100,
+          "end": 100
+        },
         "paramsType": "CanonicalRoomCreateParams",
         "resultType": "GroupsCreateResult"
       },
@@ -18374,12 +18753,20 @@
         "resultType": "GroupsPeerRevokeResult"
       },
       "groups.retry": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 99,
+          "end": 99
+        },
         "paramsType": "CanonicalRoomAttemptParams",
         "resultType": "GroupsRetryResult"
       },
       "image.attach_bytes": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 98,
+          "end": 98
+        },
         "paramsType": "ImageAttachBytesParams",
         "resultType": "CanonicalAttachedImageResult"
       },
@@ -18411,7 +18798,11 @@
         "resultType": "KanbanRunResult"
       },
       "profiles.list": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_projections.py",
+          "start": 97,
+          "end": 97
+        },
         "paramsType": "CanonicalProfilesParams",
         "resultType": "CanonicalProfilesResult"
       },
@@ -18461,7 +18852,11 @@
         "resultType": "AdmissionStatus"
       },
       "prompt.submit": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 371,
+          "end": 371
+        },
         "paramsType": "CanonicalSubmitParams",
         "resultType": "CanonicalSubmitResult"
       },
@@ -18502,7 +18897,11 @@
         "resultType": "SessionAutomationResult"
       },
       "session.create": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 364,
+          "end": 364
+        },
         "paramsType": "CanonicalCreateParams",
         "resultType": "CanonicalSnapshot"
       },
@@ -18516,7 +18915,11 @@
         "resultType": "SessionDetachResult"
       },
       "session.events.since": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 370,
+          "end": 370
+        },
         "paramsType": "CanonicalEventsParams",
         "resultType": "CanonicalEventsResult"
       },
@@ -18539,12 +18942,20 @@
         "resultType": "CanonicalSessionInfo"
       },
       "session.interrupt": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 367,
+          "end": 367
+        },
         "paramsType": "CanonicalControlParams",
         "resultType": "CanonicalSessionHandle"
       },
       "session.list": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 366,
+          "end": 366
+        },
         "paramsType": "CanonicalListParams",
         "resultType": "CanonicalListResult"
       },
@@ -18567,12 +18978,20 @@
         "resultType": "SessionPruneResult"
       },
       "session.redirect": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 369,
+          "end": 369
+        },
         "paramsType": "CanonicalCorrectionParams",
         "resultType": "CanonicalCorrectionResult"
       },
       "session.resume": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 365,
+          "end": 365
+        },
         "paramsType": "CanonicalResumeParams",
         "resultType": "CanonicalSnapshot"
       },
@@ -18586,7 +19005,11 @@
         "resultType": "SessionStats"
       },
       "session.steer": {
-        "declaration": null,
+        "declaration": {
+          "path": "tui_gateway/contracts/canonical_sessions.py",
+          "start": 368,
+          "end": 368
+        },
         "paramsType": "CanonicalCorrectionParams",
         "resultType": "CanonicalCorrectionResult"
       },
@@ -81351,5 +81774,13 @@
       "temporaryRunnerScratchRoot": "/tmp"
     },
     "builtInToolDiscovery": "passed"
+  },
+  "verification": {
+    "sourceCommit": "650ced15994d8afe345c0a428183676cf35239ca",
+    "baselineAuditCommit": "6a0ed3332679f8bd5e53531ac6b0c847d6c3cbf2",
+    "checkedDevelopmentHead": "7711eb5f17d7099f64f828bb3d9faa2ba358ceaf",
+    "scope": "Pin-specific qualifications are stated in verificationScope. Other rows retain baseline confidence. See report for test scope.",
+    "report": "CHAT_RESPONSE_AUDIT_VERIFICATION.md",
+    "fixtures": "../../tests/fixtures/chat_response_surface/"
   }
 }

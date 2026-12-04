@@ -1,0 +1,653 @@
+[
+  {
+    "id": "reasoning.readable",
+    "inventoryIds": [
+      "RSN-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "reasoning.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "I can compare the sample rows."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "They agree.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "They agree.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "started",
+        "reasoning",
+        "reply",
+        "settled"
+      ],
+      "visible": [
+        "Readable reasoning disclosure",
+        "They agree."
+      ],
+      "interactions": [
+        "Expand or collapse reasoning"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "reasoning": [
+          "I can compare the sample rows."
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:156-184",
+      "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:370-438",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:302-411"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "reasoning.completed-preview",
+    "inventoryIds": [
+      "RSN-02"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "reasoning.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Short fragment."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "reasoning.available",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "A complete summary."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Done.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "readable fragment",
+        "available summary",
+        "completed"
+      ],
+      "visible": [
+        "A complete summary.",
+        "Done."
+      ],
+      "interactions": [
+        "Expand reasoning"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "reasoning": [
+          "A complete summary."
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:156-184",
+      "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:370-438",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:302-411"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "reasoning.status-only",
+    "inventoryIds": [
+      "RSN-03",
+      "TXT-07"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "thinking.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Waiting for the provider"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Ready.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "busy",
+        "waiting",
+        "completed"
+      ],
+      "visible": [
+        "An in-progress status before Ready.",
+        "No empty reasoning disclosure"
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "reasoning": []
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:156-184",
+      "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:370-438",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:302-411"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "reasoning.separate-phases",
+    "inventoryIds": [
+      "RSN-01",
+      "TOL-02"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "reasoning.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "I should read the sample."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "read_file",
+              "tool_call_id": "call-1",
+              "tool_name": "read_file",
+              "context": "",
+              "args": {
+                "path": "sample.txt"
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "read_file",
+              "tool_call_id": "call-1",
+              "tool_name": "read_file",
+              "context": "",
+              "args": {},
+              "result": "{\"content\":\"Sample.\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "reasoning.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Now I can summarize."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Sample summarized.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000006
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "first reasoning",
+        "tool start",
+        "tool complete",
+        "second reasoning",
+        "completed"
+      ],
+      "visible": [
+        "Two reasoning blocks separated by the tool call",
+        "Sample summarized."
+      ],
+      "interactions": [
+        "Disclose either block"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "reasoning": [
+          "I should read the sample.",
+          "Now I can summarize."
+        ],
+        "toolIds": [
+          "call-1"
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:156-184",
+      "apps/desktop/src/components/assistant-ui/thread/message-parts.tsx:370-438",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:302-411",
+      "tui_gateway/contracts/events.py:421-456",
+      "gateway/run_turn_progress.py:97-124",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/tools.ts:74-220",
+      "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:663-747,1519-1524"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "reasoning.opaque-history",
+    "inventoryIds": [
+      "RSN-01",
+      "RSN-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "session.transcript",
+          "id": "read-opaque",
+          "params": {
+            "session_id": "fixture-parent"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "read-opaque",
+          "result": {
+            "session_id": "fixture-parent",
+            "rows": [
+              {
+                "row_kind": "message",
+                "role": "assistant",
+                "row_id": 12,
+                "text": "Visible reply.",
+                "reasoning_details": [
+                  {
+                    "type": "reasoning.encrypted",
+                    "data": "opaque-fixture"
+                  }
+                ]
+              }
+            ],
+            "next_cursor": "cursor-1",
+            "reset": true
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "request snapshot",
+        "restore assistant row"
+      ],
+      "visible": [
+        "Visible reply.",
+        "No reasoning text derived from opaque data"
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Opaque replay metadata never becomes visible prose."
+    },
+    "evidence": [
+      "tui_gateway/contracts/canonical_stored_reads.py:15-56",
+      "apps/desktop/src/lib/chat-messages/parts.ts:14-112"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  }
+]
