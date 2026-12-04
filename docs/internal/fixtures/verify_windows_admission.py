@@ -285,6 +285,13 @@ def verify_source_install(root):
             or _admitted(prefix, "gateway")["profile"] != "fenko"
             or any((profiles / name / ".env").read_bytes() for name in expected)):
         raise RuntimeError("Windows source setup did not install the protected Fenko roster and desktop scope")
+    _refused(prefix, "the backend probe requires admitted Linux desktop startup",
+             "desktop", "--profile", "fenko", "--probe-session-backend")
+    _refused(prefix, "owned gateway requires an admitted Linux fixture profile",
+             "desktop", "--profile", "fenko", "--owned-gateway", "0", "0", "0", "0")
+    _refused(prefix, "packaged commands require verified native platform tests",
+             "cli", "--product-command", "--", "chat", "--prompt", "Disposable fixture")
+    print("Windows receipt admission keeps canonical desktop and text execution gated")
     _verify_lease(prefix, context)
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)

@@ -47,6 +47,8 @@ class ControlPipe:
         pending = w.DWORD()
         while len(parts) < size:
             self._check_peer()
+            if time.monotonic() >= deadline:
+                raise ValueError("Windows gateway control read timed out")
             _check(self._peek(self.handle, None, 0, None, c.byref(pending), None))
             if pending.value:
                 chunk = c.create_string_buffer(min(pending.value, size - len(parts)))
@@ -55,10 +57,10 @@ class ControlPipe:
                 if not count.value:
                     raise ValueError("Windows gateway pipe closed during a frame")
                 parts.extend(chunk.raw[:count.value])
-            elif time.monotonic() >= deadline:
-                raise ValueError("Windows gateway control read timed out")
             else:
                 time.sleep(0.01)
+        if time.monotonic() >= deadline:
+            raise ValueError("Windows gateway control read timed out")
         return parts
 
     def _check_peer(self):

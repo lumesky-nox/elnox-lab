@@ -2,7 +2,7 @@ name: elnox Windows receipt acceptance
 
 on:
   push:
-    branches: [elnox-development]
+    branches: [elnox-development, engineering/windows-canonical-worker]
     paths:
       - .github/workflows/elnox-windows-receipt.yml
       - apps/desktop/electron/elnox-windows-window*.ts
