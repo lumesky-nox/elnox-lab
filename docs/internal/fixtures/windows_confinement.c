@@ -415,8 +415,10 @@ done:
 }
 
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
-                  unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof)
+                  unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
+                  wchar_t *python_root)
 {
+    BOOL broker = python_root == NULL;
     wchar_t user_local[MAX_PATH];
     HRESULT status = SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, user_local);
     if (FAILED(status) || !SetEnvironmentVariableW(L"LOCALAPPDATA", user_local)) {
@@ -456,6 +458,9 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (!error)
         error = grant_path(scratch, sid, FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE,
                            SUB_CONTAINERS_AND_OBJECTS_INHERIT);
+    if (!error && python_root)
+        error = grant_path(python_root, sid, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
+                           SUB_CONTAINERS_AND_OBJECTS_INHERIT);
     if (error)
         goto finish;
     phase = L"create launcher-owned job and unlisted canary handle";
@@ -467,17 +472,20 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                            FILE_ATTRIBUTE_NORMAL, NULL);
     if (unlisted == INVALID_HANDLE_VALUE)
         goto failed;
-    phase = L"create the one-shot provider control pipes";
-    if (!CreatePipe(&request_read, &request_write, &inheritable, 0)
-        || !CreatePipe(&reply_read, &reply_write, &inheritable, 0)
-        || !SetHandleInformation(request_read, HANDLE_FLAG_INHERIT, 0)
-        || !SetHandleInformation(reply_write, HANDLE_FLAG_INHERIT, 0))
-        goto failed;
-    allowed[0] = request_write;
-    allowed[1] = reply_read;
+    if (broker) {
+        phase = L"create the one-shot provider control pipes";
+        if (!CreatePipe(&request_read, &request_write, &inheritable, 0)
+            || !CreatePipe(&reply_read, &reply_write, &inheritable, 0)
+            || !SetHandleInformation(request_read, HANDLE_FLAG_INHERIT, 0)
+            || !SetHandleInformation(reply_write, HANDLE_FLAG_INHERIT, 0))
+            goto failed;
+        allowed[0] = request_write;
+        allowed[1] = reply_read;
+    }
 
     phase = L"initialize worker creation attributes";
-    InitializeProcThreadAttributeList(NULL, 3, 0, &size);
+    DWORD attribute_count = broker ? 3 : 2;
+    InitializeProcThreadAttributeList(NULL, attribute_count, 0, &size);
     if (!size)
         goto failed;
     startup.lpAttributeList = HeapAlloc(GetProcessHeap(), 0, size);
@@ -485,14 +493,14 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         error = ERROR_NOT_ENOUGH_MEMORY;
         goto finish;
     }
-    attributes_ready = InitializeProcThreadAttributeList(startup.lpAttributeList, 3, 0, &size);
+    attributes_ready = InitializeProcThreadAttributeList(startup.lpAttributeList, attribute_count, 0, &size);
     if (!attributes_ready
         || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
                                       &capability, sizeof(capability), NULL, NULL)
         || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
                                       &child_policy, sizeof(child_policy), NULL, NULL)
-        || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                      allowed, sizeof(allowed), NULL, NULL))
+        || (broker && !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                                 allowed, sizeof(allowed), NULL, NULL)))
         goto failed;
 
     phase = L"resolve AppContainer application data";
@@ -507,13 +515,18 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
 
     phase = L"construct isolated startup configuration";
     UINT root_length = GetSystemWindowsDirectoryW(system_root, (UINT)LENGTH(system_root));
+    int command_length = broker
+        ? swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %u",
+                     image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
+                     (unsigned long long)(uintptr_t)request_write, (unsigned long long)(uintptr_t)reply_read,
+                     (unsigned)PROVIDER_PROBE)
+        : swprintf_s(command, LENGTH(command), L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\"",
+                     image, python_root, foreign);
     if (!root_length || root_length >= LENGTH(system_root)
-        || swprintf_s(environment, LENGTH(environment), L"LOCALAPPDATA=%ls%cSystemRoot=%ls%cTEMP=%ls%cTMP=%ls%c",
-                      container_local, 0, system_root, 0, scratch, 0, scratch, 0) < 0
-        || swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %u",
-                      image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted,
-                      (unsigned long long)(uintptr_t)request_write, (unsigned long long)(uintptr_t)reply_read,
-                      (unsigned)PROVIDER_PROBE) < 0) {
+        || swprintf_s(environment, LENGTH(environment),
+                      L"LOCALAPPDATA=%ls%cPYTHONPATH=%ls%cSystemRoot=%ls%cTEMP=%ls%cTMP=%ls%c",
+                      container_local, 0, scratch, 0, system_root, 0, scratch, 0, scratch, 0) < 0
+        || command_length < 0) {
         error = ERROR_BAD_ENVIRONMENT;
         goto finish;
     }
@@ -521,14 +534,16 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     QueryPerformanceCounter(&started);
     phase = L"create suspended AppContainer worker";
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-    if (!CreateProcessW(image, command, NULL, NULL, TRUE,
+    if (!CreateProcessW(image, command, NULL, NULL, broker,
                         CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                         environment, scratch, &startup.StartupInfo, &child))
         goto failed;
-    CloseHandle(request_write);
-    request_write = NULL;
-    CloseHandle(reply_read);
-    reply_read = NULL;
+    if (broker) {
+        CloseHandle(request_write);
+        request_write = NULL;
+        CloseHandle(reply_read);
+        reply_read = NULL;
+    }
     phase = L"assign worker to its job";
     if (!AssignProcessToJobObject(job, child.hProcess))
         goto failed;
@@ -538,18 +553,21 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         goto finish;
     }
     wprintf(L"AppContainer SID and job verified before resume.\n");
-    wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
-            child.dwProcessId, sid_text, port, image);
+    if (broker)
+        wprintf(L"ELNOX_NETWORK_TEST pid=%lu package=%ls capabilities=0 port=%hu image=%ls\n",
+                child.dwProcessId, sid_text, port, image);
     fflush(stdout);
     phase = L"resume confined worker";
     if (ResumeThread(child.hThread) != 1)
         goto failed;
-    phase = L"serve the authenticated one-shot provider probe";
-    error = serve_provider_probe(request_read, reply_write, child.hProcess, provider_port, proof);
-    CloseHandle(reply_write);
-    reply_write = NULL;
-    if (error)
-        goto finish;
+    if (broker) {
+        phase = L"serve the authenticated one-shot provider probe";
+        error = serve_provider_probe(request_read, reply_write, child.hProcess, provider_port, proof);
+        CloseHandle(reply_write);
+        reply_write = NULL;
+        if (error)
+            goto finish;
+    }
     phase = L"wait for confined worker";
     DWORD wait = WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);
     if (wait == WAIT_TIMEOUT) {
@@ -613,6 +631,8 @@ finish:
 
 int wmain(int argc, wchar_t **argv)
 {
+    if (argc == 7 && !wcscmp(argv[1], L"--python"))
+        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3]);
     if (argc != 8 || wcslen(argv[7]) != PROVIDER_PROOF_SIZE)
         return 1;
     char proof[PROVIDER_PROOF_SIZE];
@@ -622,6 +642,6 @@ int wmain(int argc, wchar_t **argv)
         proof[index] = (char)argv[7][index];
     }
     return launch(argv[1], argv[2], argv[3], (unsigned short)wcstoul(argv[4], NULL, 10), argv[5],
-                  (unsigned short)wcstoul(argv[6], NULL, 10), proof);
+                  (unsigned short)wcstoul(argv[6], NULL, 10), proof, NULL);
 }
 #endif

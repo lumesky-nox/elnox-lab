@@ -9,6 +9,7 @@ on:
       - docs/internal/fixtures/verify_windows_admission.py
       - docs/internal/fixtures/windows_confinement.c
       - docs/internal/fixtures/windows_network_evidence.py
+      - docs/internal/fixtures/windows_runtime_probe.py
       - elnox_bootstrap.py
       - elnox_provision.py
       - elnox_windows_desktop.py
@@ -32,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.13'
+          python-version: '3.13.17'
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '26.12.1'
@@ -89,7 +90,7 @@ jobs:
             Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,elnox_windows_gateway.py,elnox_windows_store.py,SOUL.md,LICENSE -Destination $source
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
-            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py -Destination $fixtures
+            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py -Destination $fixtures
             Copy-Item -LiteralPath $launcherImage,$workerImage -Destination $lane
             Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
             Start-Service -Name seclogon

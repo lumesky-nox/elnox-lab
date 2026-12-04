@@ -348,7 +348,18 @@ def _verify_confinement(prefix, native_assets, foreign):
                 with image.open("rb") as stream:
                     if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                         raise RuntimeError(f"Windows confinement fixture {image.name} differs from its build digest")
-            _run_confinement(launcher, worker, scratch, foreign)
+            failures = []
+            try:
+                _run_confinement(launcher, worker, scratch, foreign)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(exc)
+            runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
+            try:
+                runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                failures.append(exc)
+            if failures:
+                raise ExceptionGroup("Native confinement verification failed", failures)
 
 
 def _run_confinement(launcher, worker, scratch, foreign):
