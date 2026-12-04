@@ -27,7 +27,6 @@ def _user_text(value):
 
 def verify(args, root):
     from tests.fakes.fake_llm_provider import FakeLLMServer, Text
-    import yaml
 
     run = runpy.run_path(str(FIXTURES / "verify_desktop_window.py"))["_run"]
     provision = runpy.run_path(str(FIXTURES / "packaged_bootstrap.py"))["provision_session"]
@@ -68,7 +67,8 @@ def verify(args, root):
                      "--enroll-desktop-state", "--foreign-root", peer]
         run("enroll desktop state", installer, root, env)
         config = prefix / ".elnox/profiles/fenko/config.yaml"
-        base_config = yaml.safe_dump(yaml.safe_load(config.read_text(encoding="utf-8")))
+        settings = json.loads(config.read_text(encoding="utf-8"))
+        base_config = "".join(f"{key}: {json.dumps(value)}\n" for key, value in settings.items())
         cli = prefix / "bin/elnox"
         run("seed retained store", [cli, "chat", "--prompt", "Enroll native chat storage"], root, env)
 

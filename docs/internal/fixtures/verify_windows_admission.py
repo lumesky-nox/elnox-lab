@@ -1,6 +1,8 @@
 """Exercise the elnox receipt gate on disposable, unelevated Windows."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -13,10 +15,17 @@ from tempfile import TemporaryDirectory
 SOURCE = Path(__file__).resolve().parents[3]
 
 
+def _launcher(bundle, arguments):
+    return [sys.executable, "-I", "-S", "-B", bundle / "code/elnox_bootstrap.py", *arguments]
+
+
+def _environment():
+    return {name: os.environ[name] for name in ("SystemRoot", "WINDIR") if name in os.environ}
+
+
 def _run(bundle, *arguments):
     return subprocess.run(
-        [sys.executable, "-I", "-S", "-B", bundle / "code/elnox_bootstrap.py", *arguments],
-        cwd=bundle, env={name: os.environ[name] for name in ("SystemRoot", "WINDIR") if name in os.environ},
+        _launcher(bundle, arguments), cwd=bundle, env=_environment(),
         capture_output=True, text=True, check=False, timeout=25,
     )
 
@@ -98,6 +107,51 @@ def _require_setup(result, outcome):
         raise RuntimeError(f"unexpected source setup result: {result.stdout.strip()} {result.stderr.strip()}")
 
 
+@contextmanager
+def _held_lease(prefix, expected):
+    args = _launcher(prefix, ("desktop", "--hold-windows-desktop-lease"))
+    with (subprocess.Popen(args, cwd=prefix, env=_environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True) as process,
+          ThreadPoolExecutor(max_workers=1) as reader):
+        line = reader.submit(process.stdout.readline)
+        try:
+            raw = line.result(timeout=15)
+            if not raw or json.loads(raw) != expected:
+                process.stdin.close()
+                process.wait(timeout=15)
+                raise RuntimeError(f"Windows lease did not attest the installed desktop: {process.stderr.read()}")
+            yield process
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=15)
+
+
+def _verify_lease(prefix, context):
+    mode = ("desktop", "--hold-windows-desktop-lease")
+    # The contender uses a real anonymous pipe even though it is refused
+    # before waiting for the supervisor. Closing it alone cannot bypass the lock.
+    def refuse_while_held():
+        result = subprocess.run(_launcher(prefix, mode), cwd=prefix, env=_environment(), input="",
+                                capture_output=True, text=True, check=False, timeout=15)
+        if result.returncode != 1 or result.stdout or "already leased" not in result.stderr:
+            raise RuntimeError(f"Windows desktop allowed a concurrent lease: {result.stdout} {result.stderr}")
+
+    with _held_lease(prefix, context) as process:
+        refuse_while_held()
+        process.stdin.close()
+        if process.wait(timeout=15):
+            raise RuntimeError(f"Windows desktop lease did not close cleanly: {process.stderr.read()}")
+    with _held_lease(prefix, context) as process:
+        process.kill()
+        if process.wait(timeout=15) == 0:
+            raise RuntimeError("abrupt Windows lease exit unexpectedly reported success")
+    with _held_lease(prefix, context) as process:
+        process.stdin.close()
+        if process.wait(timeout=15):
+            raise RuntimeError(f"Windows desktop lease did not reopen after termination: {process.stderr.read()}")
+
+
 def verify_source_install(root):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
@@ -126,6 +180,7 @@ def verify_source_install(root):
             or _admitted(prefix, "gateway")["profile"] != "fenko"
             or any((profiles / name / ".env").read_bytes() for name in expected)):
         raise RuntimeError("Windows source setup did not install the protected Fenko roster and desktop scope")
+    _verify_lease(prefix, context)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')

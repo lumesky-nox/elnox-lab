@@ -35,6 +35,7 @@ AGENT_ROSTER = (
 HOME_AGENT = AGENT_ROSTER[0][0]
 LEGACY_AGENT_ROSTER = ("morphy", "echo", "scout", "forge")
 _DISABLED_AGENT = ".elnox-disabled"
+WINDOWS_DESKTOP_LOCK = ".elnox-desktop.lock"
 
 
 def specialist_soul(display, role):
@@ -103,6 +104,11 @@ class _FileId(c.Structure):
     _fields_ = [("volume", c.c_uint64), ("identifier", c.c_ubyte * 16)]
 
 
+class _Overlapped(c.Structure):
+    _fields_ = [("internal", c.c_size_t), ("internal_high", c.c_size_t),
+                ("offset", w.DWORD), ("offset_high", w.DWORD), ("event", w.HANDLE)]
+
+
 class _Acl(c.Structure):
     _fields_ = [
         ("revision", w.BYTE), ("reserved", w.BYTE), ("size", w.WORD),
@@ -141,6 +147,8 @@ class WindowsReceipt:
         self.file_id = _bind(kernel, "GetFileInformationByHandleEx", w.BOOL, handle, c.c_int, pointer, u32)
         self.path = _bind(kernel, "GetFinalPathNameByHandleW", u32, handle, w.LPWSTR, u32, u32)
         self.read = _bind(kernel, "ReadFile", w.BOOL, handle, pointer, u32, c.POINTER(u32), pointer)
+        self.file_type = _bind(kernel, "GetFileType", u32, handle)
+        self.lock = _bind(kernel, "LockFileEx", w.BOOL, handle, u32, u32, u32, u32, c.POINTER(_Overlapped))
         self.security = _bind(security, "GetSecurityInfo", u32, handle, c.c_int, u32, out, out, out, out, out)
         self.get_ace = _bind(security, "GetAce", w.BOOL, pointer, u32, out)
         self.sid_string = _bind(security, "ConvertSidToStringSidW", w.BOOL, pointer, out)
@@ -272,6 +280,20 @@ class WindowsReceipt:
             if size.value > limit:
                 raise WindowsReceiptError(f"{path.name} exceeds its size limit")
             return buffer.raw[:size.value]
+
+    @contextmanager
+    def desktop_lease(self, path, expected):
+        with self.checked(path, directory=False) as (handle, identity):
+            if list(identity) != expected or any(type(number) is not int for number in expected):
+                raise WindowsReceiptError("Windows desktop lease file differs from the installation receipt")
+            offset = _Overlapped()
+            flags = 3  # LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY
+            if not self.lock(handle, flags, 0, 1, 0, c.byref(offset)):
+                error = c.get_last_error()
+                if error == 33:  # ERROR_LOCK_VIOLATION
+                    raise WindowsReceiptError("the enrolled Windows desktop state is already leased")
+                raise c.WinError(error)
+            yield  # CloseHandle releases this process's byte-range lock.
 
 
 def _file_id(info: os.stat_result) -> tuple[int, int]:
@@ -693,6 +715,30 @@ def _lease_desktop_state(context, fd, *, from_window=False):
     if any(_entry_stat(fd, name) is not None for name in ("SingletonLock", "SingletonCookie", "SingletonSocket")):
         raise BootstrapRefusal("unverified Electron singleton state requires separate review")
     _check_desktop_contents(fd, uid, info.st_dev)
+
+
+def _hold_windows_desktop_lease(code, context):
+    import msvcrt
+
+    windows = WindowsReceipt()
+    if windows.file_type(msvcrt.get_osfhandle(sys.stdin.fileno())) != 3:  # FILE_TYPE_PIPE
+        raise BootstrapRefusal("the Windows desktop lease requires a supervisor pipe")
+    record, inventory, _ = _load_windows_installation(code, windows, windows.principal)
+    if (record.get("windows_install_version") != 1 or context.get("home_agent") != HOME_AGENT
+            or context["profile"] != HOME_AGENT or not isinstance(record.get("desktop_lease_identity"), list)):
+        raise BootstrapRefusal("the Windows desktop lease requires source setup with the protected home roster")
+    state, runtime = Path(context["desktop_user_data"]), Path(context["runtime_root"])
+    with (windows.checked(state, directory=True) as (_, state_id),
+          windows.checked(runtime, directory=True) as (_, runtime_id),
+          windows.desktop_lease(runtime / WINDOWS_DESKTOP_LOCK, record["desktop_lease_identity"])):
+        if state_id != inventory.get(state) or runtime_id != inventory.get(runtime):
+            raise BootstrapRefusal("Windows desktop or runtime directory changed before its lease")
+        if _admit(code, "desktop", HOME_AGENT) != context:
+            raise BootstrapRefusal("Windows installation changed during desktop lease acquisition")
+        print(json.dumps(context, default=str), flush=True)
+        if sys.stdin.buffer.read(1):
+            raise BootstrapRefusal("the Windows desktop lease accepts only supervisor shutdown by EOF")
+    return 0
 
 
 def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool = False) -> dict:
@@ -1145,6 +1191,7 @@ def main() -> int:
     mode.add_argument("--lease-desktop-state", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-desktop-backend", type=int, help=argparse.SUPPRESS)
     mode.add_argument("--hold-desktop-window-backend", type=int, help=argparse.SUPPRESS)
+    mode.add_argument("--hold-windows-desktop-lease", action="store_true", help=argparse.SUPPRESS)
     head, separator, tail = sys.argv[1:], False, []
     if "--" in head:
         split = head.index("--")
@@ -1172,6 +1219,10 @@ def main() -> int:
             context = _admit(code, args.surface, args.profile)
             return _launch_disposable_session(code, context, "child", None, surface=args.surface,
                                               child=args.owned_gateway)
+        if args.hold_windows_desktop_lease:
+            if sys.platform != "win32" or args.surface != "desktop" or args.profile is not None:
+                raise BootstrapRefusal("Windows desktop lease requires native default-home desktop admission")
+            return _hold_windows_desktop_lease(code, _admit(code, "desktop", None))
         result = _admit(code, args.surface, args.profile, launch_probe=args.launch_probe)
         if args.read_desktop_launch_config:
             result["desktop_launch_yaml"] = _desktop_launch_config(code, result)

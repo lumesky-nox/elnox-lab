@@ -15,6 +15,7 @@ from elnox_bootstrap import (
     MAX_RECEIPT_BYTES,
     MAX_RESOLVER_BYTES,
     RECEIPT,
+    WINDOWS_DESKTOP_LOCK,
     WindowsReceipt,
     _admit,
     _load_windows_installation,
@@ -74,12 +75,18 @@ def _directory_id(windows, path):
         return identity
 
 
+def _lease_id(windows, runtime):
+    with windows.checked(runtime / WINDOWS_DESKTOP_LOCK, directory=False) as (_, identity):
+        return list(identity)
+
+
 def _stage(windows, source, staging, prefix, peers, staged_id):
     code, data, runtime, desktop = (staging / name for name in _DIRECTORIES)
     directory_ids = {str(prefix): staged_id}
     for location in (code, data, runtime, desktop):
         location.mkdir(mode=0o700)
         directory_ids[str(prefix / location.name)] = _directory_id(windows, location)
+    _write(runtime / WINDOWS_DESKTOP_LOCK, b"", windows, 0)
 
     digests = {}
     for name, key in _PAYLOADS.items():
@@ -94,7 +101,8 @@ def _stage(windows, source, staging, prefix, peers, staged_id):
         "account_data_base": str(prefix), "code_root": str(prefix / code.name),
         "data_root": str(prefix / data.name), "runtime_root": str(prefix / runtime.name),
         "desktop_user_data": str(prefix / desktop.name), "gateway_profile": HOME_AGENT,
-        "directories": directory_ids, "foreign_roots": peers, **digests,
+        "directories": directory_ids, "foreign_roots": peers,
+        "desktop_lease_identity": _lease_id(windows, runtime), **digests,
     }
     profiles = data / "profiles"
     profiles.mkdir(mode=0o700)
@@ -127,6 +135,8 @@ def _verify(windows, prefix, source, peers):
         location = prefix / name
         if record.get(field) != str(location) or inventory.get(location) != _directory_id(windows, location):
             raise BootstrapRefusal(f"enrolled Windows directory changed: {name}")
+    if "desktop_lease_identity" in record and record["desktop_lease_identity"] != _lease_id(windows, prefix / "runtime"):
+        raise BootstrapRefusal("enrolled Windows desktop lease file changed")
     recorded_roots = record.get("foreign_roots")
     if not isinstance(recorded_roots, list) or any(not isinstance(item, str) for item in recorded_roots):
         raise BootstrapRefusal("installation receipt requires a foreign root inventory")
