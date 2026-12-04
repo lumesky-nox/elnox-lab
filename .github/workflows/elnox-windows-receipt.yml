@@ -21,6 +21,11 @@ on:
       - elnox_windows_desktop.py
       - elnox_windows_gateway.py
       - elnox_windows_store.py
+      - elnox_gateway.py
+      - gateway/run_api.py
+      - gateway/run_runtime.py
+      - gateway/runtime_bootstrap.py
+      - gateway/windows_proactor_accept.py
       - elnox_agents.py
       - product_ownership.py
       - scripts/install_elnox.py
@@ -98,6 +103,10 @@ jobs:
           $launcherDigest = (Get-FileHash -Algorithm SHA256 $launcherImage).Hash.ToLowerInvariant()
           $workerImage = Join-Path $env:RUNNER_TEMP 'elnox-confinement-worker.exe'
           $workerDigest = (Get-FileHash -Algorithm SHA256 $workerImage).Hash.ToLowerInvariant()
+          $canonical = Join-Path $env:RUNNER_TEMP 'canonical-source.zip'
+          git archive --format=zip -0 "--output=$canonical" HEAD -- elnox_gateway.py gateway/__init__.py gateway/run_api.py gateway/run_runtime.py gateway/runtime_bootstrap.py gateway/windows_proactor_accept.py
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical gateway import inventory.' }
+          $canonicalDigest = (Get-FileHash -Algorithm SHA256 $canonical).Hash.ToLowerInvariant()
           $name = 'elnox-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
           $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlainText -Force
           $user = New-LocalUser -Name $name -Password $password
@@ -110,11 +119,11 @@ jobs:
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
             Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py -Destination $fixtures
-            Copy-Item -LiteralPath $launcherImage,$workerImage -Destination $lane
+            Copy-Item -LiteralPath $launcherImage,$workerImage,$canonical -Destination $lane
             Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
             $recording = $false
             if ($env:ELNOX_CAPTURE_WFP -eq 'true') {
               New-Item -ItemType Directory -Path $captureDir | Out-Null

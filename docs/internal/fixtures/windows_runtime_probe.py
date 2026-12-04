@@ -11,6 +11,13 @@ import sys
 from zipfile import ZIP_STORED, ZipFile
 
 
+_CANONICAL_SOURCES = frozenset({
+    "elnox_gateway.py", "gateway/__init__.py", "gateway/run_api.py", "gateway/run_runtime.py",
+    "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
+})
+_CANONICAL_ARCHIVE = "canonical-source.zip"
+
+
 _ENTRY = """
 import os
 import sys
@@ -23,7 +30,8 @@ with open("runtime-report", "x", encoding="utf-8") as report:
     try:
         root = os.path.dirname(sys.executable)
         archive = "python%d%d.zip" % sys.version_info[:2]
-        expected = [os.path.join(root, archive), root]
+        source_archive = os.path.join(root, "canonical-source.zip")
+        expected = [os.path.join(root, archive), root, source_archive]
         if [os.path.normcase(path) for path in sys.path] != [os.path.normcase(path) for path in expected]:
             raise RuntimeError("unexpected interpreter search path")
         if not sys.flags.isolated or not sys.flags.no_site or not sys.flags.dont_write_bytecode:
@@ -57,6 +65,15 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         if os.path.normcase(loaded.value) != os.path.normcase(os.path.join(root, "sqlite3.dll")):
             raise RuntimeError("loaded SQLite engine DLL differs from the pinned runtime")
         record("SQLite engine DLL loaded from the pinned interpreter directory")
+        import elnox_gateway
+        from gateway import run_api, run_runtime, runtime_bootstrap, windows_proactor_accept
+        for module in (elnox_gateway, run_api, run_runtime, runtime_bootstrap, windows_proactor_accept):
+            expected_origin = os.path.join(source_archive, *module.__name__.split(".")) + ".py"
+            if os.path.normcase(module.__spec__.origin) != os.path.normcase(expected_origin):
+                raise RuntimeError(f"unexpected origin for canonical module {module.__name__}")
+        if os.path.exists("ambient-loaded") or "site" in sys.modules:
+            raise RuntimeError("canonical imports escaped the closed search path")
+        record("pinned canonical gateway API, lifecycle and ticket modules imported")
         try:
             with open(sys.argv[1], "rb"):
                 raise RuntimeError("confined interpreter read the synthetic peer")
@@ -104,7 +121,7 @@ def _sha(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-def _stage_runtime(runtime, resolver):
+def _stage_runtime(runtime, resolver, canonical):
     source = Path(sys.base_prefix)
     python_tag = f"python{sys.version_info.major}{sys.version_info.minor}"
     for name in ("pythonw.exe", f"{python_tag}.dll", "vcruntime140.dll"):
@@ -112,9 +129,10 @@ def _stage_runtime(runtime, resolver):
     for name in ("python3.dll", "vcruntime140_1.dll"):
         if (source / name).is_file():
             shutil.copyfile(source / name, runtime / name)
-    for name in ("_sqlite3.pyd", "sqlite3.dll", "_ctypes.pyd"):
+    for name in ("_sqlite3.pyd", "sqlite3.dll", "_ctypes.pyd", "_socket.pyd", "select.pyd", "_overlapped.pyd"):
         shutil.copyfile(source / "DLLs" / name, runtime / name)
-    for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll"):
+    for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll",
+                 "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll"):
         if (source / "DLLs" / name).is_file():
             shutil.copyfile(source / "DLLs" / name, runtime / name)
 
@@ -124,7 +142,15 @@ def _stage_runtime(runtime, resolver):
             relative = path.relative_to(library)
             if relative.parts[0] not in {"site-packages", "test", "idlelib", "tkinter", "ensurepip"}:
                 archive.write(path, relative.as_posix())
-    (runtime / f"{python_tag}._pth").write_text(f"{python_tag}.zip\n.\n", encoding="ascii")
+    shutil.copyfile(canonical[0], runtime / _CANONICAL_ARCHIVE)
+    archive_path = runtime / _CANONICAL_ARCHIVE
+    if _sha(archive_path) != canonical[1]:
+        raise RuntimeError("canonical source archive differs from its build digest")
+    with ZipFile(archive_path) as archive:
+        members = [member.filename for member in archive.infolist() if not member.is_dir()]
+        if len(members) != len(_CANONICAL_SOURCES) or set(members) != _CANONICAL_SOURCES:
+            raise RuntimeError("canonical archive contains an unexpected source member")
+    (runtime / f"{python_tag}._pth").write_text(f"{python_tag}.zip\n.\n{_CANONICAL_ARCHIVE}\n", encoding="ascii")
     (runtime / "bootstrap.py").write_text(_ENTRY, encoding="utf-8")
     shutil.copyfile(resolver, runtime / "product_ownership.py")
 
@@ -157,12 +183,27 @@ def _pinned_runtime(windows, runtime, enrolled_path, enrolled_digest, receipt, g
         yield
 
 
-def verify_runtime(launcher, generation, windows, code, receipt_path, foreign):
+def _reject_changed_file(windows, runtime, manifest, digest, receipt, generation, name):
+    checked = runtime / name
+    approved = checked.read_bytes()
+    checked.write_bytes(approved + b"\n# diagnostic tamper\n")
+    try:
+        with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
+            raise AssertionError(f"modified {name} passed the runtime gate")
+    except RuntimeError as exc:
+        if f"runtime file changed after enrollment: {name}" not in str(exc):
+            raise
+        print(f"Runtime gate refused changed {name} bytes before process creation.")
+    finally:
+        checked.write_bytes(approved)
+
+
+def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical):
     runtime = generation / "python"
     scratch = generation / "python-scratch"
     runtime.mkdir(mode=0o700)
     scratch.mkdir(mode=0o700)
-    _stage_runtime(runtime, code / "product_ownership.py")
+    _stage_runtime(runtime, code / "product_ownership.py", canonical)
     receipt = _sha(receipt_path)
     manifest = generation / "python-runtime.json"
     enrolled = _inventory(windows, runtime, receipt, generation)
@@ -170,18 +211,8 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign):
     manifest.write_bytes(raw)
     digest = sha256(raw).hexdigest()
 
-    bootstrap = runtime / "bootstrap.py"
-    approved = bootstrap.read_bytes()
-    bootstrap.write_bytes(approved + b"\n# diagnostic tamper\n")
-    try:
-        with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
-            raise AssertionError("modified Python bootstrap passed the runtime gate")
-    except RuntimeError as exc:
-        if "runtime file changed after enrollment: bootstrap.py" not in str(exc):
-            raise
-        print("Runtime gate refused changed bootstrap bytes before process creation.")
-    finally:
-        bootstrap.write_bytes(approved)
+    for name in ("bootstrap.py", _CANONICAL_ARCHIVE):
+        _reject_changed_file(windows, runtime, manifest, digest, receipt, generation, name)
 
     executable = runtime / "pythonw.exe"
     original = generation / "original-pythonw.exe"
@@ -212,6 +243,7 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign):
         unexpected.unlink()
 
     (scratch / "sitecustomize.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
+    (scratch / "elnox_gateway.py").write_text('open("ambient-loaded", "w").close()\n', encoding="ascii")
     with (windows.checked(scratch, directory=True, share_write=True),
           _pinned_runtime(windows, runtime, manifest, digest, receipt, generation)):
         result = subprocess.run(
@@ -225,5 +257,6 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign):
     print(result.stdout.strip(), flush=True)
     print(evidence.strip(), flush=True)
     if (result.returncode or "runtime accepts CPython " not in evidence
+            or "pinned canonical gateway API, lifecycle and ticket modules imported" not in evidence
             or (scratch / "ambient-loaded").exists() or (foreign.parent / "unapproved-runtime.db").exists()):
         raise RuntimeError(f"Confined Python runtime fixture exited {result.returncode}\n{result.stderr}")

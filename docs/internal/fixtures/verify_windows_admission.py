@@ -345,7 +345,7 @@ def _verify_pinned_sidecar_commit(windows, database, connection):
     print("NTFS pins refused live WAL and SHM replacement through the SQLite commit.")
 
 
-def _verify_confinement(prefix, native_assets, foreign):
+def _verify_confinement(prefix, native_assets, foreign, canonical):
     code = prefix / "code"
     api = runpy.run_path(str(code / "elnox_bootstrap.py"))
     context = api["_admit"](code, "desktop", "fenko")
@@ -386,7 +386,8 @@ def _verify_confinement(prefix, native_assets, foreign):
                 failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
-                runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign)
+                runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign,
+                                                canonical)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 failures.append(exc)
             if failures:
@@ -571,7 +572,7 @@ def _run_confinement(launcher, worker, scratch, foreign):
     print(evidence.strip())
 
 
-def verify_source_install(root, *, native_assets=None):
+def verify_source_install(root, *, native_assets=None, canonical=None):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
     survivor = peer / "config.yaml"
@@ -614,7 +615,7 @@ def verify_source_install(root, *, native_assets=None):
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)
     if native_assets is not None:
-        _verify_confinement(prefix, native_assets, survivor)
+        _verify_confinement(prefix, native_assets, survivor, canonical)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')
@@ -738,6 +739,8 @@ def main():
     parser.add_argument("--worker-digest")
     parser.add_argument("--confinement-launcher", type=Path)
     parser.add_argument("--launcher-digest")
+    parser.add_argument("--canonical-archive", type=Path)
+    parser.add_argument("--canonical-digest")
     parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -751,12 +754,15 @@ def main():
     if any(images) and not all(images):
         parser.error("the confinement fixture requires both prepared images and their SHA-256 digests")
     native_assets = ((images[0], images[1]), (images[2], images[3])) if all(images) else None
+    canonical = (args.canonical_archive, args.canonical_digest)
+    if bool(native_assets) != all(canonical) or (any(canonical) and not all(canonical)):
+        parser.error("native confinement requires a canonical source archive and its SHA-256 digest")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
-        verify_source_install(root, native_assets=native_assets)
+        verify_source_install(root, native_assets=native_assets, canonical=canonical)
     print("Windows receipt admission and source installation checks passed")
 
 
