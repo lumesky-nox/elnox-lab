@@ -102,22 +102,23 @@ def _matches_seed(directory: int, uid: int, root: Path, owner: dict, *, stage_na
     return True
 
 
-def _seed_agent(profile, code, uid, agent, display, role):
+def seed_agent_files(agent, display, role, home_soul):
     config = initial_config()
     if agent == "scout":
         config["elnox"] = {"research_modes": {"quick": {}, "deep": {}}}
-    _write_new(profile, "config.yaml", _json(config))
-    _write_new(profile, "profile.yaml", _json({"display_name": display, "description": role}))
-    _write_new(profile, ".env", b"")
-    soul = _read_record(code, "SOUL.md", uid, 65536) if agent == HOME_AGENT else specialist_soul(display, role)
-    _write_new(profile, "SOUL.md", soul)
-    os.fsync(profile)
+    return {
+        "config.yaml": _json(config),
+        "profile.yaml": _json({"display_name": display, "description": role}),
+        ".env": b"",
+        "SOUL.md": home_soul if agent == HOME_AGENT else specialist_soul(display, role),
+    }
 
 
 def _stage_agents(stage: int, code: int, uid: int) -> list[int]:
     # Preserve the inherited named-profile layout and metadata format. An
     # intentionally empty env and tool selection create no grants or aliases.
     os.mkdir("profiles", mode=0o700, dir_fd=stage)
+    home_soul = _read_record(code, "SOUL.md", uid, 65536)
     with ExitStack() as stack:
         profiles = _open_probe_directory("profiles", uid, parent=stage)
         stack.callback(os.close, profiles)
@@ -126,7 +127,9 @@ def _stage_agents(stage: int, code: int, uid: int) -> list[int]:
             with ExitStack() as profile_stack:
                 profile = _open_probe_directory(agent, uid, parent=profiles)
                 profile_stack.callback(os.close, profile)
-                _seed_agent(profile, code, uid, agent, display, role)
+                for name, content in seed_agent_files(agent, display, role, home_soul).items():
+                    _write_new(profile, name, content)
+                os.fsync(profile)
         os.fsync(profiles)
         return list(_file_id(os.stat(HOME_AGENT, dir_fd=profiles, follow_symlinks=False)))
 

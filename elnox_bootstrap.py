@@ -479,6 +479,12 @@ def _load_windows_installation(code, windows, principal):
         record, inventory = _parse_installation(raw, code, principal, identity)
         _windows_pending_recovery(code, windows)
         source = windows.read_record(code / "product_ownership.py", MAX_RESOLVER_BYTES)
+        if "source_install_version" in record:
+            if hashlib.sha256(source).hexdigest() != _text(record, "resolver_sha256"):
+                raise BootstrapRefusal("ownership resolver differs from the installation receipt")
+            entry = windows.read_record(code / "elnox_bootstrap.py", MAX_RESOLVER_BYTES)
+            if hashlib.sha256(entry).hexdigest() != _text(record, "bootstrap_sha256"):
+                raise BootstrapRefusal("bootstrap differs from the installation receipt")
     return record, inventory, source
 
 
@@ -591,7 +597,7 @@ def _run_launch_probe(code, context, receipt, surface, uid):
         os.close(fd)
 
 
-def _verify_installed_desktop(context, record, inventory):
+def _verify_installed_desktop(context, record, inventory, *, require_desktop_state=False):
     """Require deterministic installed desktop roots before any GUI startup."""
     ids = dict(context.directory_ids)
     for field in ("data_root", "runtime_root", "desktop_user_data"):
@@ -599,7 +605,7 @@ def _verify_installed_desktop(context, record, inventory):
         if getattr(context, field) != expected:
             raise BootstrapRefusal(f"installed desktop {field} is redirected")
         live = ids.get(field)
-        if field == "desktop_user_data" and live is None:
+        if field == "desktop_user_data" and live is None and not require_desktop_state:
             continue  # Admission does not allocate Electron userData.
         if live is None or live != inventory.get(expected):
             raise BootstrapRefusal(f"installed desktop {field} does not match an enrolled directory")
@@ -728,7 +734,7 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     def checked_directory(location, expected, *, parent=None):
         if windows is not None:
             with windows.checked(location, directory=True) as (_, live):
-                if live != expected:
+                if expected is not None and live != expected:
                     raise BootstrapRefusal("directory changed after resolution")
                 yield None
         else:
@@ -790,12 +796,13 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
             if raw is not None:
                 seed = _verify_default_agents(raw, root, root_id, identity)
                 if seed["version"] == 2:
-                    if windows is not None:
-                        raise BootstrapRefusal("the protected agent roster requires verified Linux admission")
-                    with checked_directory("profiles", None, parent=fd) as profiles_fd:
-                        with checked_directory(HOME_AGENT, tuple(seed["home_identity"]), parent=profiles_fd) as home_fd:
-                            if optional_record(root / "profiles" / HOME_AGENT, home_fd, _DISABLED_AGENT, 0,
-                                               private=True) is not None:
+                    profiles = root / "profiles"
+                    home = profiles / HOME_AGENT
+                    profile_dir = profiles if windows else "profiles"
+                    home_dir = home if windows else HOME_AGENT
+                    with checked_directory(profile_dir, None, parent=fd) as profiles_fd:
+                        with checked_directory(home_dir, tuple(seed["home_identity"]), parent=profiles_fd) as home_fd:
+                            if optional_record(home, home_fd, _DISABLED_AGENT, 0, private=True) is not None:
                                 raise BootstrapRefusal("the permanent home agent is disabled on disk")
                     return seed, None
             if record.get("agent_roster_version") == 2:
@@ -856,7 +863,7 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
         with checked_directory(Path(getattr(context, name)), expected):
             pass
     if surface == "desktop" and "source_install_version" in record:
-        _verify_installed_desktop(context, record, inventory)
+        _verify_installed_desktop(context, record, inventory, require_desktop_state=windows is not None)
     result = asdict(context)
     if home_agent is not None:
         result["home_agent"] = home_agent

@@ -1,4 +1,4 @@
-"""Install the admitted elnox commands in an owner-controlled Linux prefix."""
+"""Install elnox in an owner-controlled native source prefix."""
 
 from __future__ import annotations
 
@@ -355,8 +355,14 @@ def _enroll_desktop_state(prefix, package, uid, foreign):
 
 
 def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, enroll_desktop_state=False) -> str:
+    if sys.platform == "win32":
+        if migrate_roster or enroll_desktop_state:
+            raise BootstrapRefusal("Windows source setup enrolls the protected roster and desktop state together")
+        from scripts.install_elnox_windows import install_windows
+
+        return install_windows(prefix, foreign_roots, SOURCE)
     if sys.platform != "linux":
-        raise BootstrapRefusal("the retained source installer requires Linux")
+        raise BootstrapRefusal("the retained source installer requires Linux or Windows")
     import fcntl
 
     uid = os.getuid()
@@ -399,7 +405,8 @@ def main() -> int:
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"elnox install refused: {exc}", file=sys.stderr)
         return 1
-    print(f"{args.prefix}/bin/elnox ({result})")
+    target = args.prefix if sys.platform == "win32" else args.prefix / "bin/elnox"
+    print(f"{target} ({result})")
     return 0
 
 

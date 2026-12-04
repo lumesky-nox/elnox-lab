@@ -10,6 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 
+SOURCE = Path(__file__).resolve().parents[3]
+
+
 def _run(bundle, *arguments):
     return subprocess.run(
         [sys.executable, "-I", "-S", "-B", bundle / "code/elnox_bootstrap.py", *arguments],
@@ -75,14 +78,91 @@ def verify(root):
         raise RuntimeError("Windows admission modified the peer or created runtime state")
 
 
+def _setup(root, prefix, *arguments, interrupted=False):
+    script = SOURCE / "scripts/install_elnox.py"
+    if interrupted:
+        command = ("import os, pathlib, runpy, sys; "
+                   "pathlib.Path.rename = lambda *args: os._exit(73); "
+                   "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
+        entry = ["-c", command, script]
+    else:
+        entry = [script]
+    return subprocess.run(
+        [sys.executable, "-I", "-S", "-B", *entry, "--prefix", prefix, *arguments],
+        cwd=root, capture_output=True, text=True, check=False, timeout=30,
+    )
+
+
+def _require_setup(result, outcome):
+    if result.returncode != 0 or not result.stdout.strip().endswith(f"({outcome})"):
+        raise RuntimeError(f"unexpected source setup result: {result.stdout.strip()} {result.stderr.strip()}")
+
+
+def verify_source_install(root):
+    peer = root / "Windows Hermes"
+    peer.mkdir(mode=0o700)
+    survivor = peer / "config.yaml"
+    sentinel = b"# independent stock Hermes state\n"
+    survivor.write_bytes(sentinel)
+    prefix = root / "Private elnox"
+    peer_arg = ("--foreign-root", peer)
+    interrupted = _setup(root, prefix, *peer_arg, interrupted=True)
+    if interrupted.returncode != 73 or prefix.exists():
+        raise RuntimeError(f"interrupted installation published a prefix: {interrupted.stderr}")
+    stages = list(root.glob(".elnox-windows-stage-*"))
+    if len(stages) != 1 or not (stages[0] / "code/.elnox-install.json").is_file():
+        raise RuntimeError("interruption did not reach the prepublication boundary")
+
+    _require_setup(_setup(root, prefix, *peer_arg), "windows-installation-published")
+    context = _admitted(prefix, "desktop")
+    data = prefix / "elnox"
+    profiles = data / "profiles"
+    expected = ["fenko", "scout", "echo", "null"]
+    marker = json.loads((data / ".elnox-default-agents.json").read_bytes())
+    if (marker["defaults"] != expected or sorted(p.name for p in profiles.iterdir()) != sorted(expected)
+            or context["profile"] != "fenko" or context["home_agent"] != "fenko"
+            or context["identity"]["principal"] != marker["principal"]
+            or Path(context["desktop_user_data"]) != prefix / "desktop-state"
+            or _admitted(prefix, "gateway")["profile"] != "fenko"
+            or any((profiles / name / ".env").read_bytes() for name in expected)):
+        raise RuntimeError("Windows source setup did not install the protected Fenko roster and desktop scope")
+
+    changed = profiles / "echo/config.yaml"
+    changed.write_bytes(b'{"operator_edit": true}\n')
+    state = prefix / "desktop-state"
+    (state / "sentinel").write_text("desktop state survives setup", encoding="utf-8")
+    _require_setup(_setup(root, prefix, *peer_arg), "windows-installation-verified")
+    if (_admitted(prefix, "desktop") != context or changed.read_bytes() != b'{"operator_edit": true}\n'
+            or (state / "sentinel").read_text(encoding="utf-8") != "desktop state survives setup"
+            or survivor.read_bytes() != sentinel or list(peer.iterdir()) != [survivor]
+            or list(root.glob(".elnox-windows-stage-*")) != stages):
+        raise RuntimeError("repeat Windows setup changed retained, interrupted, or peer state")
+
+    disabled = profiles / "fenko/.elnox-disabled"
+    disabled.touch()
+    _refused(prefix, "permanent home agent is disabled", "desktop")
+    disabled.unlink()
+    home = profiles / "fenko"
+    home.rename(profiles / "old-home")
+    home.mkdir(mode=0o700)
+    _refused(prefix, "directory changed after resolution", "desktop")
+    home.rmdir()
+    (profiles / "old-home").rename(home)
+
+    state.rename(prefix / "previous-desktop-state")
+    _refused(prefix, "desktop_user_data does not match an enrolled directory", "desktop", "--profile", "default")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     if sys.platform != "win32":
         parser.error("a native unelevated Windows test account is required")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
-        verify(Path(scratch).resolve(strict=True))
-    print("Windows receipt admission checks passed")
+        root = Path(scratch).resolve(strict=True)
+        verify(root)
+        verify_source_install(root)
+    print("Windows receipt admission and source installation checks passed")
 
 
 if __name__ == "__main__":
