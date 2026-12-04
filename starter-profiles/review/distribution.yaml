@@ -1,0 +1,6 @@
+name: review
+version: "0.2.0"
+description: The review profile audits and reviews work, with findings tied to evidence and impact.
+distribution_owned:
+  - SOUL.md
+  - config.yaml

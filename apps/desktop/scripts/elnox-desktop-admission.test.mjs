@@ -85,8 +85,8 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
       data_root: join(prefix, '.elnox'),
       runtime_root: join(prefix, 'runtime'),
       desktop_user_data: join(prefix, 'desktop-state'),
-      profile: 'morphy',
-      profile_home: join(prefix, '.elnox/profiles/morphy'),
+      profile: 'fenko',
+      profile_home: join(prefix, '.elnox/profiles/fenko'),
       shared_auth_dir: join(prefix, '.elnox/shared')
     })
     expect(inventory()).toEqual(before)
@@ -95,8 +95,8 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
     const switched = launch()
     expect(switched.status, switched.stderr).toBe(0)
     expect(JSON.parse(switched.stdout)).toMatchObject({
-      profile: 'scout',
-      profile_home: join(prefix, '.elnox/profiles/scout')
+      profile: 'fenko',
+      profile_home: join(prefix, '.elnox/profiles/fenko')
     })
   })
 
@@ -137,7 +137,7 @@ describe.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)('elnox
 
   test.each(Object.entries(changes))('refuses %s before opening desktop state', (_label, change) => {
     const code = join(prefix, 'code')
-    change({ prefix, peer, code, receipt: join(code, '.elnox-install.json'), profile: join(prefix, '.elnox/profiles/morphy') })
+    change({ prefix, peer, code, receipt: join(code, '.elnox-install.json'), profile: join(prefix, '.elnox/profiles/fenko') })
     const before = inventory()
     const result = launch()
     expect(result.status, result.stderr).toBe(1)

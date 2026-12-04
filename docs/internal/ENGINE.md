@@ -91,3 +91,7 @@ python "$lane/envrun.py" .venv/bin/python -m pytest -q --tb=short \
 | test_pre_compress_checkpoint_contract.py | 26 |
 
 142 passed. Each module exited 0 without a skip or deselection. No test module in this run appeared in the previous recorded test lists. The API sidecar module uses a loopback fake model. App-server and Bedrock coverage used fixtures. Actual provider conformance, upgrades with an existing user's data, live thread resumption and third-party memory-provider implementations remain unverified.
+
+## Current elnox persona boundary
+
+Owned startup selects a profile before inherited imports. The verified gateway child loads its profile-local SOUL; when unset, it uses the receipt-pinned Fenko template, the selected specialist's role template, or a neutral custom-profile persona. Profile config and persisted prompts remain independent of the home ID. Source prompt snapshots cover the Fenko stock text. Inherited delegation and provider routing have no new specialist routing policy. See [role configuration and tool boundaries](TOOL_BOUNDARIES.md).

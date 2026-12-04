@@ -14,7 +14,10 @@ from uuid import uuid4
 
 from elnox_agents import initial_config
 from elnox_bootstrap import (
+    AGENT_ROSTER,
     BootstrapRefusal,
+    HOME_AGENT,
+    LEGACY_AGENT_ROSTER,
     MAX_RECEIPT_BYTES,
     RECEIPT,
     _entry_stat,
@@ -26,6 +29,7 @@ from elnox_bootstrap import (
     _refuse_pending_recovery,
     _text,
     _unique_record,
+    specialist_soul,
 )
 from product_ownership import (
     InstallDescriptor,
@@ -39,12 +43,6 @@ from product_ownership import (
 )
 
 
-DEFAULT_AGENTS = {
-    "morphy": "Main assistant",
-    "echo": "Secondary assistant for high-reasoning work",
-    "scout": "Research assistant",
-    "forge": "Coding assistant",
-}
 _SEED_RECORD = ".elnox-default-agents.json"
 _STAGE_RECORD = ".elnox-agents-staging.json"
 _ROOT_NAME = ".elnox"
@@ -63,56 +61,74 @@ def _json(value: dict) -> bytes:
     return (json.dumps(value, indent=2) + "\n").encode()
 
 
-def _seed_record(root: Path, owner: dict, inode: tuple[int, int]) -> dict:
+def _seed_record(root: Path, owner: dict, inode: tuple[int, int], *, version=2) -> dict:
     return {
-        "version": 1,
+        "version": version,
         "product": "elnox",
         "installation_id": _text(owner, "installation_id"),
         "principal": _text(owner, "principal"),
         "data_root": str(root),
         "data_identity": list(inode),
-        "defaults": list(DEFAULT_AGENTS),
+        "defaults": [row[0] for row in AGENT_ROSTER] if version == 2 else list(LEGACY_AGENT_ROSTER),
     }
 
 
 def _matches_seed(directory: int, uid: int, root: Path, owner: dict, *, stage_name: str | None = None) -> bool:
-    expected = _seed_record(root, owner, _file_id(os.fstat(directory)))
     filename = _SEED_RECORD
     if stage_name is not None:
-        expected["stage_name"] = stage_name
         filename = _STAGE_RECORD
     try:
         actual = json.loads(_read_record(directory, filename, uid, 4096),
                             object_pairs_hook=_unique_record)
     except FileNotFoundError:
         return False
-    if not isinstance(actual, dict) or type(actual.get("version")) is not int or actual != expected:
+    if not isinstance(actual, dict) or type(actual.get("version")) is not int or actual["version"] not in (1, 2):
+        raise BootstrapRefusal("default agent record has an invalid version")
+    expected = _seed_record(root, owner, _file_id(os.fstat(directory)), version=actual["version"])
+    if stage_name is not None:
+        expected["stage_name"] = stage_name
+    elif actual["version"] == 2:
+        profiles = _open_probe_directory("profiles", uid, parent=directory)
+        try:
+            home = _open_probe_directory(HOME_AGENT, uid, parent=profiles)
+            try:
+                expected["home_identity"] = list(_file_id(os.fstat(home)))
+            finally:
+                os.close(home)
+        finally:
+            os.close(profiles)
+    if actual != expected:
         raise BootstrapRefusal("default agent record does not match this installation and directory")
     return True
 
 
-def _stage_agents(stage: int, code: int, uid: int) -> None:
+def _seed_agent(profile, code, uid, agent, display, role):
+    config = initial_config()
+    if agent == "scout":
+        config["elnox"] = {"research_modes": {"quick": {}, "deep": {}}}
+    _write_new(profile, "config.yaml", _json(config))
+    _write_new(profile, "profile.yaml", _json({"display_name": display, "description": role}))
+    _write_new(profile, ".env", b"")
+    soul = _read_record(code, "SOUL.md", uid, 65536) if agent == HOME_AGENT else specialist_soul(display, role)
+    _write_new(profile, "SOUL.md", soul)
+    os.fsync(profile)
+
+
+def _stage_agents(stage: int, code: int, uid: int) -> list[int]:
     # Preserve the inherited named-profile layout and metadata format. An
     # intentionally empty env and tool selection create no grants or aliases.
     os.mkdir("profiles", mode=0o700, dir_fd=stage)
     with ExitStack() as stack:
         profiles = _open_probe_directory("profiles", uid, parent=stage)
         stack.callback(os.close, profiles)
-        for agent, role in DEFAULT_AGENTS.items():
+        for agent, display, role in AGENT_ROSTER:
             os.mkdir(agent, mode=0o700, dir_fd=profiles)
             with ExitStack() as profile_stack:
                 profile = _open_probe_directory(agent, uid, parent=profiles)
                 profile_stack.callback(os.close, profile)
-                config = initial_config()
-                if agent == "scout":
-                    config["elnox"] = {"research_modes": {"quick": {}, "deep": {}}}
-                _write_new(profile, "config.yaml", _json(config))
-                _write_new(profile, "profile.yaml", _json({"display_name": agent.upper(), "description": role}))
-                _write_new(profile, ".env", b"")
-                if agent == "morphy":
-                    _write_new(profile, "SOUL.md", _read_record(code, "SOUL.md", uid, 65536))
-                os.fsync(profile)
+                _seed_agent(profile, code, uid, agent, display, role)
         os.fsync(profiles)
+        return list(_file_id(os.stat(HOME_AGENT, dir_fd=profiles, follow_symlinks=False)))
 
 
 def _publish(parent: int, stage_name: str, destination: str = _ROOT_NAME) -> None:
@@ -246,8 +262,8 @@ def provision_default_agents(code: Path) -> str:
             seed = _seed_record(root, record, inode)
             _write_new(stage, _STAGE_RECORD, _json({**seed, "stage_name": name}))
             os.fsync(stage)
-            _stage_agents(stage, code_fd, uid)
-            _write_new(stage, _SEED_RECORD, _json(seed))
+            home_id = _stage_agents(stage, code_fd, uid)
+            _write_new(stage, _SEED_RECORD, _json({**seed, "home_identity": home_id}))
             os.unlink(_STAGE_RECORD, dir_fd=stage)
             os.fsync(stage)
             if _file_id(os.stat(name, dir_fd=parent, follow_symlinks=False)) != inode:

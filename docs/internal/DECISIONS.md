@@ -9,3 +9,9 @@ The owner later replaced the lab branches with a clean snapshot history. The imp
 ## Product and installation ownership
 
 Adopt a build-bound product identity and shared resolver for elnox. Bind credential writes to their supplying store and lifecycle mutations to an installed receipt plus independently verified runtime/OS state. Preserve upstream contracts and historical data. Future implementation and native acceptance must follow [COINSTALL_ARCHITECTURE.md](COINSTALL_ARCHITECTURE.md).
+
+## Permanent home identity and legacy role collision
+
+Bind Fenko to the enrolled profile directory in the v2 seed and require that seed in managed source receipts. Keep the selector, display name and editable persona separate. The legacy `default` directory still owns inherited root and shared layout. Exposing it as an alternate home, retaining sticky selection, or inferring home from the currently launched agent would let a specialist replace the intended home. The v2 list publishes ordered metadata and an explicit home flag. Gateway pins and profile, request and session IDs remain string contracts.
+
+Migrate owned v1 names offline with an inode-preserving staged transaction and a launch gate the prior bootstrap already honors. A direct rename would overwrite or confuse the two distinct uses of `echo`. Copying profiles would change the database ownership evidence. Unknown names or ownership require review of the specific prefix. Preserve per-profile settings and session history. A stock persona can update after exact comparison. Users can still edit ordinary model, tool, permission and persona configuration. See [implementation and recovery](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration).

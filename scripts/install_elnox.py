@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from contextlib import ExitStack, contextmanager
 import hashlib
+import json
 import os
 from pathlib import Path
 import shlex
@@ -127,7 +128,7 @@ def _initial_receipt(stage: int, prefix: Path, uid: int, foreign: list[str]) -> 
             "account_data_base": str(prefix), "runtime_root": str(prefix / "runtime"),
             "data_root": str(prefix / ".elnox"), "desktop_user_data": str(prefix / "desktop-state"),
             "directories": directories, "foreign_roots": foreign,
-            "source_install_version": 2, "launcher_interpreter": str(interpreter),
+            "source_install_version": 2, "agent_roster_version": 2, "launcher_interpreter": str(interpreter),
             **_stage_payload(code, uid),
         }
         raw = _json(record)
@@ -157,12 +158,13 @@ def _initialize(parent: int, prefix: Path, uid: int, foreign: list[str]) -> None
                 shutil.rmtree(staging, dir_fd=parent)
 
 
-def _read_installation(prefix: Path, package: int, uid: int) -> tuple[dict, dict]:
+def _read_installation(prefix: Path, package: int, uid: int, *, transition=None) -> tuple[dict, dict]:
     try:
         with _directory("code", uid, parent=package) as code:
             raw = _read_record(code, RECEIPT, uid, MAX_RECEIPT_BYTES, private=True)
             record, inventory = _parse_installation(raw, prefix / "code", f"uid:{uid}", _identity(code))
-            _refuse_pending_recovery(code, uid)
+            if transition is None:
+                _refuse_pending_recovery(code, uid)
             source_version = record.get("source_install_version")
             if type(source_version) is not int or source_version not in {1, 2}:
                 raise BootstrapRefusal("unsupported source installation version")
@@ -173,7 +175,10 @@ def _read_installation(prefix: Path, package: int, uid: int) -> tuple[dict, dict
                 if name in _OPTIONAL_PAYLOADS and key not in record and _entry_stat(code, name) is None:
                     continue
                 content = _read_record(code, name, uid, MAX_RESOLVER_BYTES, private=True)
-                if hashlib.sha256(content).hexdigest() != _text(record, key):
+                allowed = {_text(record, key)}
+                if transition and key in {"bootstrap_sha256", "agent_management_sha256", "soul_sha256"}:
+                    allowed.update(_text(transition[side], key) for side in ("original", "target"))
+                if hashlib.sha256(content).hexdigest() not in allowed:
                     raise BootstrapRefusal(f"installed file does not match its receipt: {name}")
     except FileNotFoundError as exc:
         raise BootstrapRefusal(f"{prefix} lacks an intact source installation; choose an unused prefix") from exc
@@ -259,7 +264,30 @@ def _finish_install(prefix: Path, package: int, uid: int, foreign: list[str]) ->
     return outcome
 
 
-def install(prefix: Path, foreign_roots: list[Path]) -> str:
+def _migrate_roster(prefix: Path, package: int, uid: int, foreign: list[str]) -> str:
+    from elnox_roster_migration import migrate
+
+    def validate(record, inventory):
+        peers = record.get("foreign_roots")
+        if not isinstance(peers, list) or any(not isinstance(path, str) for path in peers):
+            raise BootstrapRefusal("source installation receipt has an invalid foreign-root inventory")
+        _check_peer_boundaries(prefix, sorted(set(foreign + peers)))
+        _check_path(prefix, package)
+        interpreter = _text(record, "launcher_interpreter")
+        python = Path(interpreter)
+        if not python.is_absolute() or python.resolve(strict=True) != python or not os.access(python, os.X_OK):
+            raise BootstrapRefusal("the enrolled launcher interpreter is unavailable")
+        with _directory("bin", uid, inventory[prefix / "bin"], parent=package) as bin_fd:
+            _check_launchers(bin_fd, uid, _launchers(interpreter, prefix / "code"), staged=False)
+
+    outcome = migrate(prefix, package, SOURCE, uid, _read_installation, validate)
+    with _directory("code", uid, parent=package) as code:
+        record = json.loads(_read_record(code, RECEIPT, uid, MAX_RECEIPT_BYTES, private=True))
+    _admit_first_launch(_text(record, "launcher_interpreter"), prefix / "code")
+    return outcome
+
+
+def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False) -> str:
     if sys.platform != "linux":
         raise BootstrapRefusal("the retained source installer requires Linux")
     import fcntl
@@ -277,8 +305,11 @@ def install(prefix: Path, foreign_roots: list[Path]) -> str:
         fcntl.flock(parent, fcntl.LOCK_EX)
         _check_path(prefix.parent, parent)
         _check_peer_boundaries(prefix, foreign)
-        _initialize(parent, prefix, uid, foreign)
+        if not migrate_roster:
+            _initialize(parent, prefix, uid, foreign)
         with _directory(prefix.name, uid, parent=parent) as package:
+            if migrate_roster:
+                return _migrate_roster(prefix, package, uid, foreign)
             return _finish_install(prefix, package, uid, foreign)
 
 
@@ -286,12 +317,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, required=True, help="Unused or already installed absolute prefix")
     parser.add_argument("--foreign-root", type=Path, action="append", default=[], help="Known Hermes root to exclude")
+    parser.add_argument("--migrate-roster", action="store_true", help="Migrate an idle, enrolled Linux source prefix")
     args = parser.parse_args()
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("run scripts/install-elnox or use a trusted Python with -I -S -B")
     os.umask(0o077)
     try:
-        result = install(args.prefix, args.foreign_root)
+        result = install(args.prefix, args.foreign_root, migrate_roster=args.migrate_roster)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"elnox install refused: {exc}", file=sys.stderr)
         return 1

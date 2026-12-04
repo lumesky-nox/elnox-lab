@@ -6,6 +6,14 @@ Verify the remote with `git fetch origin elnox-development`, `git log -3 origin/
 
 Read COINSTALL_ARCHITECTURE.md, BOOTSTRAP_OWNERSHIP.md, REBRAND_PLAN.md, COEXISTENCE_EVIDENCE.md, TEST_RESULTS.md and OWNER_ACTIONS.md. The latest directive used GPT-6.2 Sol High with a limit of two concurrent subagents. The High architecture review and startup inventory are complete in the imported tree. Historical commit IDs in these records identify evidence and provenance. They need not be ancestors of the current branches.
 
+## Current checkpoint — default agent identity
+
+The owner fixed the roster at **Fenko → scout → echo → null**. Fenko is the protected permanent home and orchestrator. scout is research and retains Quick and Deep config slots. echo is coding and debugging. null is reasoning, architecture and planning, with `"null"` always a literal profile ID. Start from the pushed `elnox-development` tip. Read [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md#offline-roster-migration) and the newest [TEST_RESULTS.md](TEST_RESULTS.md) entry before changing the roster.
+
+Version 2 aliases the compatibility selector `default` to Fenko for interactive product launches, preserves the inherited data root internally, ignores the v1 sticky file and requires the verified Fenko inode. Supported mutations are in the installed `elnox agent` commands. Existing source installations use the explicit, resumable offline transaction. The retired names remain only in legacy adapters, optional compatibility distributions, and historical evidence. The prior optional audit distribution is now `review`.
+
+Next engineering task is the first additional read-only Desktop renderer startup calls bound to the admitted profile and native ticket. Any pre-migration Desktop bundle must be rebuilt against the current receipt. Keep Alt 2's `audit/chat-response-verification` at `0b6050b5c82e729690260901959fb89b4af83048` independent. Integrate the v2 roster metadata separately when the renderer needs it. Leave chat, session and request IDs and response payloads on their existing contracts. See the remaining desktop gates below.
+
 ## What was recovered
 
 At takeover the branch was `73ef5d0b`. The preserved Hermes v0.23.6 source is `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. Alt 1 recovered service-name aliases, the idle catalog request, and focused Python/JS evidence. Alt 2 recovered the two earlier Electron failures on a normally owned filesystem, completed lint/typecheck and catalog/release work, and verified a connected TUI. Main consolidated tool and replay coverage, the ACP handshake, icon/locale evidence and a terminal renderer result. The renderer had 14,810 passes and two failures in one file across 1,703 files; its isolated unchanged four-test retry passed. Keep both results. These scoped historical batches overlap. Do not rerun the renderer, re-audit the catalog or sum overlapping batch counts for this task.
@@ -45,7 +53,7 @@ Commit 91d6940642 changes the tab title and the mobile and desktop navigation wo
 
 ## Completed major rebrand checkpoint
 
-The last implementation commit is `6df424d430`. The Linux product-command fixture at `7296d25c92` checks receipt-bound read-only launches of `elnox` and `elnox-acp`. TUI branding and isolated source startup are at `ace72e1a88`. Desktop/web presentation is at `80c4d92970`. MORPHY uses the stock SOUL and root fallback at `6df424d430`. The getting-started page documents supported commands and customization. See TEST_RESULTS.md for the scoped test groups, retries and platform skips. The previous Chromium result remains evidence for the minimal renderer fixture.
+The historical home branding checkpoint is `6df424d430`. The Linux product-command fixture at `7296d25c92` checks receipt-bound read-only launches of `elnox` and `elnox-acp`. TUI branding and isolated source startup are at `ace72e1a88`. Desktop/web presentation is at `80c4d92970`. MORPHY uses the stock SOUL and root fallback at `6df424d430`. The getting-started page documents supported commands and customization. See TEST_RESULTS.md for the scoped test groups, retries and platform skips. The previous Chromium result remains evidence for the minimal renderer fixture.
 
 ## Linux text-session and starter profile checkpoint
 
@@ -57,13 +65,13 @@ The lifecycle checkpoint `a3534174c3`, with a portable test-collection follow-up
 
 Optional SCOUT, VECTOR, FORGE, AXIOM and ECHO distributions landed at `9168c5c42a` under `starter-profiles/`. At `2d26626400` the sources define quick research, deep research, coding, complex reasoning and audit/review roles. Use the local source installer explicitly for each role. Their manifests and configs leave model choice to the user, expose no tools by default in the verified surfaces and preserve the independent MORPHY home. The protected Linux session fixture copies a selected persona only.
 
-## Four-agent provisioning
+## Historical v1 four-agent provisioning
 
-The owner finalized MORPHY (main), ECHO (high reasoning), SCOUT (Quick and Deep research modes) and FORGE (coding). AXIOM and VECTOR remain existing opt-in source distributions. Preserve any installed copies and user-owned SOUL files. The owner will supply any new persona instructions separately.
+The former roster was MORPHY (main), ECHO (high reasoning), SCOUT (Quick and Deep research configuration) and FORGE (coding). The v2 roster above supersedes it.
 
 `elnox_provision.py` seeds the four named profiles in an owned, canonical Linux root. It verifies the product receipt, principal, code inode, peer and runtime boundaries, stages the data under a parent directory lock, publishes with no-replace rename and enrolls the data identity atomically in the install receipt. The marker records the one-time installation transaction, independent of later roster contents. An enrolled legacy root without the marker stays untouched. Recovery after publication accepts only the marker bound to that installation, path and inode. See [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md#disposable-default-agent-provisioning).
 
-Admitted interactive launches on seeded fixtures select MORPHY initially. A valid explicit profile or eligible CLI sticky selection takes precedence. If MORPHY is missing or disabled, implicit launch falls back to the reserved upstream `default` root. An explicit disabled profile or disabled service pin is refused. The seed initializes separate configs and blank .env files, enables no named gateway multiplexing, and copies only the existing MORPHY SOUL. SCOUT's mode keys are user-editable configuration slots with no execution policy assigned.
+Admitted interactive launches on the v1 fixture selected MORPHY initially. On that historical path, explicit or sticky selection took precedence and missing or disabled MORPHY could fall back to `default`. An explicit disabled profile or disabled service pin is refused. The seed initializes separate configs and blank .env files, enables no named gateway multiplexing, and copies only the existing MORPHY SOUL. SCOUT's mode keys are user-editable configuration slots with no execution policy assigned.
 
 ## Retained Linux integration checkpoint
 

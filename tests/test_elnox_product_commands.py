@@ -101,7 +101,7 @@ def test_unknown_commands_cannot_fall_through_to_inherited_cli(package):
     assert "invalid choice" in refused.stderr
 
 
-def test_four_agent_package_status_and_fallback_from_hermes_directory(tmp_path):
+def test_four_agent_package_status_refuses_missing_home_from_hermes_directory(tmp_path):
     parent = tmp_path / "four agent install"
     parent.mkdir()
     bundle = runpy.run_path(str(_PROVISIONER))["provision_commands"](parent, default_agents=True)
@@ -118,18 +118,20 @@ def test_four_agent_package_status_and_fallback_from_hermes_directory(tmp_path):
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)["profile"]
 
-    assert {path.name for path in profiles.iterdir()} == {"morphy", "echo", "scout", "forge"}
-    assert selected() == "morphy"
+    assert {path.name for path in profiles.iterdir()} == {"fenko", "scout", "echo", "null"}
+    assert selected() == "fenko"
     assert selected("-p", "scout") == "scout"
-    assert selected("-p", "default") == "default"
+    assert selected("-p", "default") == "fenko"
 
-    marker = profiles / "morphy" / ".elnox-disabled"
+    marker = profiles / "fenko" / ".elnox-disabled"
     marker.touch(mode=0o600)
-    assert selected() == "default"
+    disabled = _command((bundle, peer), "elnox", "status")
+    assert disabled.returncode == 1 and "permanent home agent is disabled" in disabled.stderr
     marker.unlink()
-    assert selected() == "morphy"
-    (profiles / "morphy").rename(profiles / "my-assistant")
-    assert selected() == "default"
-    assert selected("-p", "my-assistant") == "my-assistant"
+    assert selected() == "fenko"
+    (profiles / "fenko").rename(profiles / "previous-home")
+    (profiles / "fenko").mkdir()
+    replaced = _command((bundle, peer), "elnox", "status", "-p", "scout")
+    assert replaced.returncode == 1 and "directory changed" in replaced.stderr
     assert peer_soul.read_text(encoding="utf-8") == "Local Hermes profile\n"
     assert not (bundle / "runtime").exists()

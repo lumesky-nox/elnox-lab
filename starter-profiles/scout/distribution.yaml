@@ -1,6 +1,6 @@
 name: scout
-version: "0.2.0"
-description: SCOUT gives concise research answers with source attribution and evidence gaps.
+version: "0.3.0"
+description: scout gathers and verifies information for focused or in-depth research.
 distribution_owned:
   - SOUL.md
   - config.yaml

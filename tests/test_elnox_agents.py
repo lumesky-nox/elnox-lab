@@ -51,24 +51,24 @@ def _write(package, profile, kind, content):
 
 def test_installed_lifecycle_and_setup_retry_preserve_user_changes(package):
     prefix, peer, install = package
-    assert set(_roster(package)) == {"default", "morphy", "echo", "scout", "forge"}
-    assert _selected(package) == "morphy"
+    assert list(_roster(package)) == ["fenko", "scout", "echo", "null"]
+    assert _selected(package) == "fenko"
 
     _command(package, "agent", "create", "research")
     config = "model:\n  provider: test-provider\n  default: test-model\nplatform_toolsets:\n  cli: []\n"
     _write(package, "research", "config", config)
     _write(package, "research", "soul", "User-owned identity\n")
     _command(package, "agent", "rename", "research", "review")
-    _command(package, "agent", "select", "review")
-    assert _selected(package) == _selected(package, executable="elnox-acp") == "review"
+    assert _selected(package, executable="elnox-acp") == "fenko"
+    assert json.loads(_command(package, "-p", "review", "status").stdout)["profile"] == "review"
 
     _command(package, "agent", "disable", "review")
     assert not _roster(package)["review"]["enabled"]
-    assert _selected(package) == "default"
+    assert _selected(package) == "fenko"
     refused = _command(package, "status", "-p", "review", check=False)
     assert refused.returncode == 1 and "disabled" in refused.stderr
     _command(package, "agent", "enable", "review")
-    assert _selected(package) == "review"
+    assert _selected(package) == "fenko"
 
     profiles = prefix / ".elnox" / "profiles"
     (profiles / "review" / ".env").write_text("FIXTURE_SECRET=never-copy\n", encoding="utf-8")
@@ -82,12 +82,12 @@ def test_installed_lifecycle_and_setup_retry_preserve_user_changes(package):
     retired = json.loads(_command(package, "agent", "delete", "review").stdout)
     assert "review" not in _roster(package)
     assert (profiles / retired["retained_directory"] / "session-inert").read_text() == "old session"
-    assert _selected(package) == "default"
-    _command(package, "agent", "rename", "morphy", "home")
-    _command(package, "agent", "delete", "forge")
+    assert _selected(package) == "fenko"
+    _command(package, "agent", "rename", "echo", "coder")
+    _command(package, "agent", "delete", "null")
     retry = subprocess.run(install, cwd=SOURCE, capture_output=True, text=True, check=False, timeout=30)
     assert retry.returncode == 0, retry.stderr
-    assert set(_roster(package)) == {"default", "echo", "scout", "review-copy", "home"}
+    assert set(_roster(package)) == {"fenko", "scout", "review-copy", "coder"}
     assert _command(package, "agent", "read", "review-copy", "config").stdout == config
     assert (peer / "SOUL.md").read_text() == "Independent Hermes data\n"
 
@@ -162,3 +162,38 @@ def test_interrupted_edit_preserves_prior_configuration(package):
         assert edit.wait(timeout=10) < 0
     assert _command(package, "agent", "read", "echo", "config").stdout == before.stdout
     _write(package, "echo", "config", '{"model":{"provider":"fixture","default":"test"}}')
+
+
+def test_fenko_is_fixed_and_configurable_while_null_is_a_literal_selector(package):
+    agents = _roster(package)
+    assert [(row["display_name"], row["description"]) for row in agents.values()] == [
+        ("Fenko", "Permanent home assistant and orchestrator"),
+        ("scout", "Research specialist"),
+        ("echo", "Coding, implementation, and debugging"),
+        ("null", "Complex reasoning, system architecture, and project planning"),
+    ]
+    assert agents["fenko"]["main"] and agents["fenko"]["reserved"]
+    assert not agents["null"]["main"] and not agents["null"]["reserved"]
+    for args in (("delete", "fenko"), ("disable", "fenko"), ("rename", "fenko", "home"), ("select", "null")):
+        denied = _command(package, "agent", *args, check=False)
+        assert denied.returncode == 1 and "Fenko is the permanent home agent" in denied.stderr
+    assert _command(package, "agent", "read", "default", "config", check=False).returncode == 1
+    _command(package, "agent", "select", "fenko")
+    _write(package, "fenko", "config", '{"model":{"provider":"fixture","default":"custom"}}')
+    _write(package, "fenko", "soul", "Owner-defined personality")
+    assert _command(package, "agent", "read", "fenko", "soul").stdout == "Owner-defined personality"
+    for exe in ("elnox", "elnox-acp"):
+        context = json.loads(_command(package, "-p", "null", "status", executable=exe).stdout)
+        assert context["profile"] == "null" and context["home_agent"] == "fenko"
+    prefix, _, _ = package
+    (prefix / ".elnox/active_profile").write_text("null\n")
+    assert _selected(package) == "fenko"
+    assert _roster(package)["fenko"]["main"]
+
+
+def test_bound_roster_refuses_missing_metadata_instead_of_exposing_default(package):
+    prefix, _, _ = package
+    (prefix / ".elnox/.elnox-default-agents.json").unlink()
+    for args in (("status",), ("-p", "scout", "status"), ("agent", "list")):
+        result = _command(package, *args, check=False)
+        assert result.returncode == 1 and "roster record is missing" in result.stderr

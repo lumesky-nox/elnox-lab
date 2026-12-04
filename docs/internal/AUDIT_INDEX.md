@@ -42,3 +42,15 @@ The Medium startup inventory in [BOOTSTRAP_OWNERSHIP.md](BOOTSTRAP_OWNERSHIP.md)
 The first standalone implementation is `product_ownership.py`. BOOTSTRAP_OWNERSHIP.md documents its caller contract. TEST_RESULTS.md records the modeled cross-platform and native Linux checks. Bootstrap integration and native Windows/macOS verification remain open.
 
 `elnox_bootstrap.py` validates the receipt and startup readiness before loading the resolver. The four launch surfaces have subprocess coverage on Linux. See BOOTSTRAP_OWNERSHIP.md and TEST_RESULTS.md for native and packaging gaps.
+
+## Default-agent identity coverage
+
+| Boundary | Reviewed implementation and verification |
+| --- | --- |
+| Fresh seed and list | `elnox_bootstrap.py:AGENT_ROSTER`, `elnox_provision.py:_stage_agents`, `elnox_agents.py:Agents.list` and installed/provisioning fixtures check order, exact names, independent configuration and fixed home presentation. |
+| Startup and manager | `elnox_bootstrap.py:_admit`, `_leased_profile` and `elnox_agents.py:run` separate home and selected profile for CLI, ACP, managed gateway and Desktop admission. Inherited source resolver behavior remains exercised with unseeded and v1 fixtures. |
+| Migration and retained state | `elnox_roster_migration.py:migrate`, `_locate` and `_move_profiles` preserve namespace and storage identity. The migration integration tests install the pinned predecessor, inject hard exits at four publication points, cover name conflicts, and reopen inherited SQLite transcripts. |
+| Persona and specialist behavior | `_session_soul`, `hermes_cli/default_soul.py`, `agent/system_prompt.py:_identity_parts`, nine prompt snapshots and the source distributions. The managed session projects the selected profile's persona, while cached prompts preserve session continuity. The research mode slots have no distinct dispatcher. |
+| Frontend and transport | The checked Desktop entry uses the admitted profile ID with the existing native HTTP ticket. Ink and ACP retain their string profile fields. The inherited web and Desktop profile pages are outside the managed renderer startup path. They still require integration before production acceptance. No changes to the Alt 2 response audit branch. |
+
+See [TEST_RESULTS.md](TEST_RESULTS.md) for the completed runs and [BLOCKERS.md](BLOCKERS.md#roster-collisions-and-production-surfaces) for excluded state.

@@ -70,7 +70,7 @@ def provision(parent: Path, *, stage_real_targets: bool = False, electron_dist: 
         "installation_id": "disposable-package", "code_root": str(code),
         "account_data_base": str(bundle), "runtime_root": str(bundle / "runtime"),
         "desktop_user_data": str(bundle / "desktop-state"),
-        "gateway_profile": "morphy" if default_agents else "worker",
+        "gateway_profile": "fenko" if default_agents else "worker",
         "directories": inventory, "foreign_roots": list(foreign_roots),
     }
     if stage_real_targets:

@@ -4,7 +4,7 @@
 
 | When you need to act | What you need to provide |
 |---|---|
-| When ready to define the default agents' voices | Supply any new SOUL texts for MORPHY, ECHO, SCOUT and FORGE. The existing MORPHY file remains the source for the disposable fixture. |
+| When ready to define the default agents' voices | Optional custom persona text can be supplied for Fenko, scout, echo and null. Encountered legacy-name collisions require an owner to identify the intended source and a free name before any move. |
 | Before the first public release | Publishing repository and channels, product IDs and approval of the actual artifact notices. |
 | Before binary updates | Public artifact/feed URL, release environment and native runners. Arrange Apple, Windows or Termux signing only for the selected targets. |
 | If you offer a hosted feature | Approve only its destination and access: container registry, branded site/catalog, dashboard OAuth registration or managed relay. Existing provider integrations and opt-in upstream catalogs can continue on their current contracts. |

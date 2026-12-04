@@ -1,14 +1,14 @@
 # elnox starter profiles
 
-Install any of these optional profiles when you want a specialized assistant alongside MORPHY.
+Managed Linux installations include [Fenko, scout, echo and null](../docs/getting-started.md#install-into-a-linux-development-prefix). The optional distributions below are for explicit use with the inherited source profile installer.
 
 | Profile | CLI name | Role and boundaries |
 | --- | --- | --- |
-| SCOUT | `scout` | Answers quick research questions with sources and evidence gaps. |
+| scout | `scout` | Gathers and verifies sources for focused or in-depth research. Its Quick and Deep slots are configuration only. |
 | VECTOR | `vector` | Investigates deep research questions and reconciles divergent evidence. |
 | FORGE | `forge` | Drafts code changes and focused checks from supplied requirements. |
 | AXIOM | `axiom` | Reasons through complex problems, assumptions and counterexamples. |
-| ECHO | `echo` | Audits and reviews work against requirements, with evidence and impact for each finding. |
+| review | `review` | Audits and reviews work against requirements, with evidence and impact for each finding. |
 
 Each distribution contains a persona, a profile configuration and a manifest. They ship with empty toolset selections for CLI, TUI and ACP, so give the assistant the material it needs directly in the conversation.
 
@@ -28,7 +28,7 @@ hermes profile install ./starter-profiles/scout
 hermes profile install ./starter-profiles/vector
 hermes profile install ./starter-profiles/forge
 hermes profile install ./starter-profiles/axiom
-hermes profile install ./starter-profiles/echo
+hermes profile install ./starter-profiles/review
 ```
 
 If the name is already in use, the installer refuses to replace it. To keep both profiles, pass `--name` with a free name and use that name in subsequent commands.
@@ -43,4 +43,4 @@ hermes -p scout config set model.default MODEL_ID
 hermes -p scout chat
 ```
 
-Replace `scout` with the name you installed. Each profile stores its own `SOUL.md` and `config.yaml`. To personalize the default assistant, edit [MORPHY's persona](../docs/getting-started.md#give-your-assistant-a-name) in your default profile.
+Replace `scout` with the name you installed. Each profile stores its own `SOUL.md` and `config.yaml`. The earlier optional audit distribution is available under `review`. Existing copies keep their local files. See [how to customize Fenko](../docs/getting-started.md#customize-fenko) in a managed installation.

@@ -2,7 +2,7 @@
   "cli-code.claude": {
     "prompt_tokens": {
       "context": 134,
-      "stable": 1790,
+      "stable": 1791,
       "volatile": 1268
     },
     "tool_tokens": 9444,
@@ -33,7 +33,7 @@
   "cli.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1179,
+      "stable": 1180,
       "volatile": 1268
     },
     "tool_tokens": 9444,
@@ -95,7 +95,7 @@
   "cli.gpt": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2374,
+      "stable": 2375,
       "volatile": 1264
     },
     "tool_tokens": 9524,
@@ -126,7 +126,7 @@
   "cli.hermes": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1179,
+      "stable": 1180,
       "volatile": 1268
     },
     "tool_tokens": 9444,
@@ -188,7 +188,7 @@
   "desktop.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1449,
+      "stable": 1450,
       "volatile": 1269
     },
     "tool_tokens": 10100,

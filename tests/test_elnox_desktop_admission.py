@@ -39,7 +39,7 @@ def test_repeated_desktop_admission_uses_only_installation_paths(installed):
         result = _launch(installed)
         assert result.returncode == 0, result.stderr
         context = json.loads(result.stdout)
-        assert context["profile"] == "morphy"
+        assert context["profile"] == "fenko"
         assert context["data_root"] == str(prefix / ".elnox")
         assert context["runtime_root"] == str(prefix / "runtime")
         assert context["desktop_user_data"] == str(prefix / "desktop-state")

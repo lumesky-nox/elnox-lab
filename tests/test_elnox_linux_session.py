@@ -379,7 +379,7 @@ def test_concurrent_text_launches_keep_profiles_and_transcripts_separate(package
         personas[user[0]] = "\n".join(message["content"] for message in messages if message["role"] == "system")
     assert len(provider.requests) == 2
     assert _PERSONA in personas[_PROMPTS[0]]
-    assert "You are MORPHY" in personas[_PROMPTS[1]]
+    assert "You are Fenko" in personas[_PROMPTS[1]]
     assert all(_FOREIGN_PERSONA not in persona and _PROJECT_CANARY not in persona for persona in personas.values())
 
 

@@ -109,7 +109,7 @@ class Agents:
     @contextmanager
     def _profile(self, name, *, mutation=False, allow_default=False):
         if name == "default":
-            if not allow_default:
+            if not allow_default or self.context.get("home_agent"):
                 raise ValueError("the reserved default profile cannot be changed by this operation")
             yield self.root
             return
@@ -136,20 +136,32 @@ class Agents:
         return self._read(self.root, "active_profile", 256)
 
     def _clear_selection(self, name):
+        if self.context.get("home_agent"):
+            return
         current = self._active()
         if current is not None and current.decode("utf-8-sig").strip() == name:
             self._write(self.root, "active_profile", b"default\n", current=current)
 
     def list(self, _):
+        home = self.context.get("home_agent")
         selected = self.api.current_profile()
-        agents = [{"name": "default", "enabled": True, "main": selected == "default", "reserved": True}]
-        for name in sorted(os.listdir(self.profiles)):
+        roster = {name: (display, role) for name, display, role in self.api.roster} if home else {}
+        agents = [] if home else [{"name": "default", "enabled": True, "main": selected == "default", "reserved": True}]
+        names = set(os.listdir(self.profiles))
+        for name in [*(key for key in roster if key in names), *sorted(names - roster.keys())]:
             if name == "default" or not PROFILE_NAME.fullmatch(name):
                 continue
             with self._profile(name) as fd:
-                agents.append({"name": name, "enabled": not self._disabled(fd), "main": selected == name,
-                               "reserved": False})
+                entry = {"name": name, "enabled": not self._disabled(fd), "main": (home or selected) == name,
+                         "reserved": home == name}
+                if name in roster:
+                    entry["display_name"], entry["description"] = roster[name]
+                agents.append(entry)
         print(json.dumps(agents))
+
+    def _protect_home(self, name):
+        if name == self.context.get("home_agent"):
+            raise ValueError("Fenko is the permanent home agent")
 
     def _new(self, name, files):
         if name == "default" or self.api.entry_stat(self.profiles, name) is not None:
@@ -185,6 +197,7 @@ class Agents:
             self._new(args.target, files)
 
     def rename(self, args):
+        self._protect_home(args.name)
         if args.target == "default" or self.api.entry_stat(self.profiles, args.target) is not None:
             raise ValueError(f"agent {args.target!r} already exists")
         with self._profile(args.name, mutation=True):
@@ -193,6 +206,7 @@ class Agents:
             os.fsync(self.profiles)
 
     def delete(self, args):
+        self._protect_home(args.name)
         with self._profile(args.name, mutation=True):
             self._clear_selection(args.name)
             target = f".elnox-removed-{uuid4().hex}"
@@ -201,6 +215,7 @@ class Agents:
             print(json.dumps({"removed": args.name, "retained_directory": target}))
 
     def disable(self, args):
+        self._protect_home(args.name)
         with self._profile(args.name, mutation=True) as fd:
             if not self._disabled(fd):
                 _write_new(fd, DISABLED, b"")
@@ -213,6 +228,11 @@ class Agents:
                 os.fsync(fd)
 
     def select(self, args):
+        home = self.context.get("home_agent")
+        if home:
+            if args.name != home:
+                raise ValueError("Fenko is the permanent home agent. Use --profile for a specialist launch")
+            return
         with self._profile(args.name, allow_default=True) as fd:
             if args.name != "default" and self._disabled(fd):
                 raise ValueError(f"agent {args.name!r} is disabled")
@@ -264,6 +284,9 @@ def run(argv, context, api):
     root = api.open_directory(context["data_root"], uid, tuple(identity))
     try:
         fcntl.flock(root, fcntl.LOCK_EX)
+        context = api.admit()
+        if tuple(dict(context["directory_ids"])["data_root"]) != tuple(identity):
+            raise ValueError("the data root changed before agent management acquired its lock")
         profiles = api.open_directory("profiles", uid, parent=root)
         try:
             manager = Agents(context, api, root, profiles)

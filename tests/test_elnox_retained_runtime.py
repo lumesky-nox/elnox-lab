@@ -70,44 +70,46 @@ def _sessions(installed, name):
 
 def test_installed_cli_restart_and_profile_lifecycle(installed):
     prefix, _, _, provider = installed
-    assert _cli(installed, "chat", "--prompt", "MORPHY first turn").stdout.strip() == "Retained fixture answer."
-    row, = _sessions(installed, "morphy")
+    assert _cli(installed, "chat", "--prompt", "Fenko first turn").stdout.strip() == "Retained fixture answer."
+    row, = _sessions(installed, "fenko")
     sid = row["id"]
-    _cli(installed, "chat", "--resume", sid, "--prompt", "MORPHY second turn")
-    assert [row["id"] for row in _sessions(installed, "morphy")] == [sid]
+    _cli(installed, "chat", "--resume", sid, "--prompt", "Fenko second turn")
+    assert [row["id"] for row in _sessions(installed, "fenko")] == [sid]
     assert [
         _user_text(message["content"]) for message in provider.requests[1]["body"]["messages"]
         if message["role"] == "user"
-    ] == ["MORPHY first turn", "MORPHY second turn"]
+    ] == ["Fenko first turn", "Fenko second turn"]
     assert row["cwd"] == str(prefix / "runtime")
 
-    assert _sessions(installed, "echo") == []
-    foreign = _cli(installed, "-p", "echo", "chat", "--resume", sid, "--prompt", "foreign", check=False)
+    assert _sessions(installed, "null") == []
+    foreign = _cli(installed, "-p", "null", "chat", "--resume", sid, "--prompt", "foreign", check=False)
     assert foreign.returncode != 0 and len(provider.requests) == 2
-    _cli(installed, "-p", "echo", "chat", "--prompt", "ECHO private turn")
-    echo, = _sessions(installed, "echo")
-    assert echo["id"] != sid
+    (prefix / ".elnox/profiles/null/SOUL.md").unlink()
+    _cli(installed, "-p", "null", "chat", "--prompt", "null private turn")
+    null_agent, = _sessions(installed, "null")
+    assert null_agent["id"] != sid
+    assert "You are null, an assistant in elnox." in json.dumps(provider.requests[-1]["body"]["messages"])
 
     settings = _cli(installed, "agent", "read", "scout", "config")
     digest = settings.stderr.strip().split()[-1]
     _cli(installed, "agent", "write", "scout", "config", "--if-sha256", digest,
          text='{"model":{"default":"scout-fixture-model"}}')
-    _cli(installed, "-p", "scout", "chat", "--prompt", "SCOUT independent turn")
+    _cli(installed, "-p", "scout", "chat", "--prompt", "scout independent turn")
     assert provider.requests[-1]["body"]["model"] == "scout-fixture-model"
 
-    _cli(installed, "-p", "forge", "chat", "--prompt", "FORGE first turn")
-    forge, = _sessions(installed, "forge")
-    _cli(installed, "agent", "rename", "forge", "coder")
-    _cli(installed, "-p", "coder", "chat", "--resume", forge["id"], "--prompt", "FORGE second turn")
-    assert [row["id"] for row in _sessions(installed, "coder")] == [forge["id"]]
+    _cli(installed, "-p", "echo", "chat", "--prompt", "echo first turn")
+    echo, = _sessions(installed, "echo")
+    _cli(installed, "agent", "rename", "echo", "coder")
+    _cli(installed, "-p", "coder", "chat", "--resume", echo["id"], "--prompt", "echo second turn")
+    assert [row["id"] for row in _sessions(installed, "coder")] == [echo["id"]]
     assert [
         _user_text(message["content"]) for message in provider.requests[-1]["body"]["messages"]
         if message["role"] == "user"
-    ] == ["FORGE first turn", "FORGE second turn"]
+    ] == ["echo first turn", "echo second turn"]
     _cli(installed, "agent", "disable", "coder")
     assert _cli(installed, "-p", "coder", "sessions", check=False).returncode != 0
     _cli(installed, "agent", "enable", "coder")
-    assert [row["id"] for row in _sessions(installed, "coder")] == [forge["id"]]
+    assert [row["id"] for row in _sessions(installed, "coder")] == [echo["id"]]
     _cli(installed, "agent", "delete", "coder")
     assert _cli(installed, "-p", "coder", "sessions", check=False).returncode != 0
 
@@ -121,7 +123,7 @@ def test_installed_tui_restores_exact_session(installed):
         terminal.submit("Ink retained first turn")
         terminal.wait_for("Retained fixture answer.", "─ ready │")
         terminal.exit()
-    row, = _sessions(installed, "morphy")
+    row, = _sessions(installed, "fenko")
     with _terminal([*command, "--resume", row["id"]], peer, env) as terminal:
         terminal.wait_for("Ink retained first turn", "Retained fixture answer.", "─ ready │")
         terminal.submit("Ink retained second turn")
@@ -134,7 +136,7 @@ def test_installed_tui_restores_exact_session(installed):
         terminal.wait_for("interrupted")
         terminal.wait_for("─ ready │")
         terminal.exit()
-    assert [result["id"] for result in _sessions(installed, "morphy")] == [row["id"]]
+    assert [result["id"] for result in _sessions(installed, "fenko")] == [row["id"]]
     assert [
         _user_text(message["content"]) for message in provider.requests[1]["body"]["messages"]
         if message["role"] == "user"
@@ -167,12 +169,12 @@ async def _editor(installed, name):
 @pytest.mark.asyncio
 async def test_installed_acp_load_and_cancel_after_restart(installed):
     provider = installed[-1]
-    async with _editor(installed, "echo") as (editor, home):
+    async with _editor(installed, "null") as (editor, home):
         created = await editor.rpc("session/new", cwd=home, mcpServers=[])
         sid = created["result"]["sessionId"]
         prompt = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": "ACP first turn"}])
         assert prompt["result"]["stopReason"] == "end_turn"
-    async with _editor(installed, "echo") as (editor, home):
+    async with _editor(installed, "null") as (editor, home):
         loaded = await editor.rpc("session/load", sessionId=sid, cwd=home, mcpServers=[])
         assert "result" in loaded, loaded
         assert "ACP first turn" in json.dumps(editor.frames)
@@ -191,7 +193,7 @@ async def test_installed_acp_load_and_cancel_after_restart(installed):
                 await asyncio.gather(pending, return_exceptions=True)
         result = await editor.rpc("session/prompt", sessionId=sid, prompt=[{"type": "text", "text": "ACP after cancel"}])
         assert result["result"]["stopReason"] == "end_turn"
-    assert [row["id"] for row in _sessions(installed, "echo")] == [sid]
+    assert [row["id"] for row in _sessions(installed, "null")] == [sid]
 
 
 def test_retained_elnox_and_hermes_complete_overlapping_turns(installed):
@@ -217,7 +219,7 @@ def test_retained_elnox_and_hermes_complete_overlapping_turns(installed):
             assert peer_started.is_set()
             selected = (prefix, home, {**env, "HERMES_HOME": str(home)}, provider)
             _cli(selected, "chat", "--prompt", "Independent retained elnox turn")
-            assert len(_sessions(selected, "morphy")) == 1
+            assert len(_sessions(selected, "fenko")) == 1
             assert control(home, "identify")["instance_id"] == identity["instance_id"]
         finally:
             release.set()
@@ -227,13 +229,13 @@ def test_retained_elnox_and_hermes_complete_overlapping_turns(installed):
 
 def test_desktop_owned_http_routes_and_bundled_pre_main_probe(installed):
     prefix, peer, env, provider = installed
-    _cli(installed, "chat", "--prompt", "Enrol MORPHY's store")
+    _cli(installed, "chat", "--prompt", "Enrol Fenko's store")
     record = json.loads((prefix / "code/.elnox-install.json").read_bytes())
     runtime = prefix / "runtime"
     root_fd = os.open(runtime, os.O_RDONLY | os.O_DIRECTORY)
     try:
         with (scratch_generation(root_fd, record["installation_id"]) as (home, home_fd),
-              launch(prefix / "code", "desktop", "morphy", home, home_fd, verify_exit=True) as gateway):
+              launch(prefix / "code", "desktop", "fenko", home, home_fd, verify_exit=True) as gateway):
             def request(path, *, headers=None, method="GET"):
                 with closing(HTTPConnection("127.0.0.1", urlsplit(gateway.origin).port, timeout=8)) as http:
                     http.request(method, path, headers=headers or {})
@@ -250,7 +252,7 @@ def test_desktop_owned_http_routes_and_bundled_pre_main_probe(installed):
             assert request(active + "?profile=echo", headers=headers)[0] == 401
             status, body = request(active, headers=headers)
             assert status == 200
-            assert json.loads(body) == {"active": "morphy", "current": "morphy", "instance_id": gateway.identity[0]}
+            assert json.loads(body) == {"active": "fenko", "current": "fenko", "instance_id": gateway.identity[0]}
             assert request(active, headers=headers)[0] == 401
             assert request(active, method="POST")[0] == 405
             assert request("/api/config")[0] == 404
@@ -285,7 +287,7 @@ registerHooks({
                             cwd=peer, env=env, capture_output=True, text=True, check=False, timeout=65)
     assert result.returncode == 0, result.stderr
     admitted = json.loads(result.stdout)
-    assert admitted["profile"] == "morphy" and admitted["backend"]["active_profile"]["current"] == "morphy"
+    assert admitted["profile"] == "fenko" and admitted["backend"]["active_profile"]["current"] == "fenko"
     assert admitted["backend"]["health"]["auth_required"] is True
     assert not (prefix / "desktop-state").exists()
     assert len(provider.requests) == 1

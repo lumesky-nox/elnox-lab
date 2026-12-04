@@ -10,7 +10,7 @@ _DEFAULT_STYLE = (
     "right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or "
     "the stakes demand it, not by default."
 )
-DEFAULT_SOUL_MD = "You are MORPHY, the default home assistant in elnox. " + _DEFAULT_STYLE
+DEFAULT_SOUL_MD = "You are Fenko, the permanent home assistant in elnox. " + _DEFAULT_STYLE
 DELEGATED_ASSISTANT_IDENTITY = "You are a delegated assistant in elnox. " + _DEFAULT_STYLE
 
 _SCAFFOLD_HEAD = (
@@ -28,6 +28,7 @@ _SCAFFOLD_TAIL = (
 # normalized content (stripped, line endings unified). NEVER add anything here a user might have
 # intentionally written -- that is the whole safety guarantee.
 _LEGACY_TEMPLATE_SOULS = (
+    "You are MORPHY, the default home assistant in elnox. " + _DEFAULT_STYLE,
     _SCAFFOLD_HEAD + (
         "Examples:\n"
         '  - "You are a warm, playful assistant who uses kaomoji occasionally."\n'

@@ -83,25 +83,25 @@ def _contents(db, session_id):
 
 def test_installed_store_reopens_inherited_transcripts_and_isolates_profile_and_peer(installation):
     package = installation
-    assert package.inspect("morphy") == "absent"
-    assert list(package.profile("morphy").glob(".elnox-session*")) == []
+    assert package.inspect("fenko") == "absent"
+    assert list(package.profile("fenko").glob(".elnox-session*")) == []
     with closing(SessionDB(package.peer / "state.db")) as peer:
         peer.create_session("hermes", "cli")
         _turn(peer, "hermes", "Hermes prompt", "Hermes response")
-        with package.store("morphy", create=True) as likely_home, package.store("echo", create=True) as echo_home:
-            with closing(SessionDB(likely_home)) as morphy, closing(SessionDB(echo_home)) as echo:
-                morphy.create_session("main", "cli")
-                morphy.create_session("parallel", "cli")
+        with package.store("fenko", create=True) as likely_home, package.store("echo", create=True) as echo_home:
+            with closing(SessionDB(likely_home)) as fenko, closing(SessionDB(echo_home)) as echo:
+                fenko.create_session("main", "cli")
+                fenko.create_session("parallel", "cli")
                 echo.create_session("secondary", "cli")
-                _turn(morphy, "main", "First prompt", "First response")
+                _turn(fenko, "main", "First prompt", "First response")
                 _turn(echo, "secondary", "Secondary prompt", "Secondary response")
-                _turn(morphy, "parallel", "Parallel prompt", "Parallel response")
-                assert echo.get_session("main") is None and morphy.get_session("secondary") is None
-                assert morphy.get_session("hermes") is None and peer.get_session("main") is None
-            with pytest.raises(bootstrap.BootstrapRefusal, match="in use"), package.store("morphy"):
+                _turn(fenko, "parallel", "Parallel prompt", "Parallel response")
+                assert echo.get_session("main") is None and fenko.get_session("secondary") is None
+                assert fenko.get_session("hermes") is None and peer.get_session("main") is None
+            with pytest.raises(bootstrap.BootstrapRefusal, match="in use"), package.store("fenko"):
                 pytest.fail("concurrent ownership of the same store")
-        assert package.inspect("morphy") == "ready"
-        with package.store("morphy") as database, closing(SessionDB(database)) as reopened:
+        assert package.inspect("fenko") == "ready"
+        with package.store("fenko") as database, closing(SessionDB(database)) as reopened:
             assert _contents(reopened, "main") == ["First prompt", "First response"]
             reopened.reopen_session("main")
             _turn(reopened, "main", "Second prompt", "Second response")
@@ -163,7 +163,7 @@ def test_interrupted_enrollment_reopens_the_published_identity(installation, mon
 
 def test_crashed_sqlite_writer_replays_committed_wal_and_discards_incomplete_transaction(installation):
     package = installation
-    with package.store("forge", create=True) as database:
+    with package.store("null", create=True) as database:
         script = """
 import os, sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
@@ -178,8 +178,8 @@ os._exit(0)
                        check=True, timeout=15)
         wal = database.with_name("state.db-wal")
         assert wal.stat().st_size > 32
-    assert wal.exists() and package.inspect("forge") == "ready"
-    with package.store("forge") as database, closing(sqlite3.connect(database)) as recovered:
+    assert wal.exists() and package.inspect("null") == "ready"
+    with package.store("null") as database, closing(sqlite3.connect(database)) as recovered:
         assert recovered.execute("SELECT value FROM crash_probe").fetchall() == [("committed",)]
 
 

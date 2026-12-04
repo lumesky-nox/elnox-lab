@@ -8,3 +8,7 @@ agent:
   coding_context: "off"
   # The runtime can otherwise add x_search when an xAI model credential is present.
   disabled_toolsets: [x_search]
+elnox:
+  research_modes:
+    quick: {}
+    deep: {}

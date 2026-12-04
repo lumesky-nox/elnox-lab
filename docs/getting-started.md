@@ -1,6 +1,6 @@
 # Getting started with elnox
 
-elnox by nox perofu is based on Hermes Agent v0.23.6. MORPHY is the default home assistant. The inherited providers, plugin interfaces, and profile and session formats retain their existing identifiers.
+elnox by nox perofu is based on Hermes Agent v0.23.6. Fenko is the permanent home assistant. The inherited providers, plugin interfaces, and profile and session formats retain their existing identifiers.
 
 ## Install into a Linux development prefix
 
@@ -13,7 +13,18 @@ scripts/install-elnox --prefix /absolute/private/elnox
 /absolute/private/elnox/bin/elnox agent --help
 ```
 
-The installer supplies MORPHY, ECHO, SCOUT and FORGE on first setup. Repeating setup preserves your agent changes. Use [agent management](internal/BOOTSTRAP_OWNERSHIP.md#installed-agent-management) to choose the main agent and edit a profile's model, provider, tool settings or SOUL. This source installation exposes the verified management and admission commands. For model-backed development or the mock-session launcher, use the sections below.
+The installer provisions four agents in this order.
+
+| Agent | Profile | Responsibility |
+| --- | --- | --- |
+| Fenko | `fenko` | Permanent home assistant and orchestrator |
+| scout | `scout` | Research specialist |
+| echo | `echo` | Coding, implementation, and debugging |
+| null | `null` | Complex reasoning, system architecture, and project planning |
+
+Repeating setup preserves your changes. Use [agent management](internal/BOOTSTRAP_OWNERSHIP.md#installed-agent-management) to edit model, provider, tools or personality. Select a specialist for one invocation with `elnox -p scout status` or the corresponding text command. scout's Quick and Deep settings are stored independently in its profile config. They are configuration slots for future mode dispatch.
+
+For a previously provisioned Linux development prefix, close its launchers and use the [offline roster migration](internal/BOOTSTRAP_OWNERSHIP.md#offline-roster-migration).
 
 ## Try the disposable elnox commands on Linux
 
@@ -32,7 +43,7 @@ python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --
 python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --default-agents -- status --profile scout
 ```
 
-It stages MORPHY, ECHO, SCOUT and FORGE in an isolated layout. MORPHY is initially selected and Hermes' reserved `default` profile remains available. Production installation and SCOUT mode behavior are separate milestones.
+The one-time provisioning fixture shows Fenko as home and verifies explicit specialist selection in the isolated package.
 
 The separate [Linux session fixture](internal/BOOTSTRAP_OWNERSHIP.md#disposable-linux-text-sessions) also supports `elnox tui`, `elnox chat --prompt 'text'` and `elnox-acp session` with a mock loopback provider. It uses disposable session state. For source development with your own model, use the next section.
 
@@ -52,12 +63,10 @@ Use `/help` in the TUI to see available commands. Model-backed conversations req
 
 ## Optional starter profiles
 
-The source profile installer also offers opt-in starter distributions with sample personas and independent model settings. VECTOR and AXIOM remain available through this route. The [starter profile guide](../starter-profiles/README.md) covers each role and the local installation commands.
+The source profile installer also offers opt-in starter distributions with sample personas and independent model settings. The standalone source distributions include additional research, reasoning and review personas. The [starter profile guide](../starter-profiles/README.md) covers each role and the local installation commands.
 
-## Give your assistant a name
+## Customize Fenko
 
-Open `SOUL.md` in the active development profile and replace MORPHY in the first sentence with your chosen name. Keep any instructions you want the assistant to follow. Start a new conversation to load the revised persona. Existing conversations keep their original records.
-
-To change the default profile label shown by clients that display it, use the inherited command `hermes profile rename default "Your label"` inside that same development environment. The profile label and the persona in `SOUL.md` are separately editable.
+Edit Fenko's `SOUL.md` through `elnox agent read fenko soul` and the digest-checked write command above, or use the profile path from `elnox status`. Start a new conversation to load the revised persona. Existing conversations keep their original records. Fenko remains the permanent home profile when you change its personality, model or other settings.
 
 The source and its notices trace to [Hermes Agent](https://github.com/NousResearch/hermes-agent/releases/tag/v0.23.6). The [root license](../LICENSE) and component notices apply.

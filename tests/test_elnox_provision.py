@@ -18,7 +18,7 @@ from hermes_yaml import safe_load
 
 pytestmark = pytest.mark.platforms("linux")
 SOURCE = Path(__file__).resolve().parents[1]
-DEFAULTS = {"morphy", "echo", "scout", "forge"}
+DEFAULTS = {"fenko": "Fenko", "scout": "scout", "echo": "echo", "null": "null"}
 
 
 def _identity(path):
@@ -76,24 +76,27 @@ def _profile_names(root):
 def test_fresh_package_provisions_exact_default_agents(package):
     code, root, receipt, record = package
     assert elnox_provision.provision_default_agents(code) == "provisioned"
-    assert _profile_names(root) == DEFAULTS
+    assert _profile_names(root) == DEFAULTS.keys()
     assert json.loads(receipt.read_bytes()) == {
         **record, "directories": {**record["directories"], str(root): _identity(root)},
     }
-    assert (root / "profiles/morphy/SOUL.md").read_bytes() == (code / "SOUL.md").read_bytes()
+    assert (root / "profiles/fenko/SOUL.md").read_bytes() == (code / "SOUL.md").read_bytes()
+    marker = json.loads((root / ".elnox-default-agents.json").read_bytes())
+    assert marker["defaults"] == list(DEFAULTS)
+    assert marker["home_identity"] == _identity(root / "profiles/fenko")
     assert not (root / "SOUL.md").exists()
-    for name in DEFAULTS:
+    for name, display in DEFAULTS.items():
         profile = root / "profiles" / name
         metadata = safe_load((profile / "profile.yaml").read_bytes())
         config = safe_load((profile / "config.yaml").read_bytes())
-        assert metadata["display_name"] == name.upper()
+        assert metadata["display_name"] == display
         assert (profile / ".env").read_bytes() == b""
         assert config["model"] == {"provider": "auto", "default": ""}
         assert config["platform_toolsets"] == {"cli": [], "acp": []}
         assert config["agent"] == {"coding_context": "off", "disabled_toolsets": ["project", "x_search"]}
         assert config["gateway"]["standalone"] is True
-        if name != "morphy":
-            assert not (profile / "SOUL.md").exists()
+        if name != "fenko":
+            assert (profile / "SOUL.md").read_text().startswith(f"You are {name},")
         if name == "scout":
             assert config["elnox"]["research_modes"] == {"quick": {}, "deep": {}}
         else:
@@ -112,16 +115,16 @@ def test_repeated_provisioning_preserves_profile_changes(package, monkeypatch):
     monkeypatch.setenv("HERMES_RUNTIME_DIR", str(alternate))
     assert elnox_provision.provision_default_agents(code) == "provisioned"
     profiles = root / "profiles"
-    soul = profiles / "morphy/SOUL.md"
+    soul = profiles / "fenko/SOUL.md"
     soul.write_text("User persona\n", encoding="utf-8")
     (profiles / "echo").rename(profiles / "review")
     shutil.rmtree(profiles / "scout")
-    shutil.copytree(profiles / "forge", profiles / "forge-copy")
+    shutil.copytree(profiles / "null", profiles / "null-copy")
     (profiles / "personal").mkdir()
     (profiles / "personal/config.yaml").write_text("model: custom\n", encoding="utf-8")
     before = {file: (file.read_bytes(), _identity(file)) for file in base.rglob("*") if file.is_file()}
     assert elnox_provision.provision_default_agents(code) == "already-provisioned"
-    assert _profile_names(root) == {"morphy", "review", "forge", "forge-copy", "personal"}
+    assert _profile_names(root) == {"fenko", "review", "null", "null-copy", "personal"}
     assert {file: (file.read_bytes(), _identity(file)) for file in base.rglob("*") if file.is_file()} == before
     for foreign in (other_home, alternate):
         assert _profile_names(foreign) == {"morphy"}
@@ -149,7 +152,7 @@ def test_concurrent_package_setups_publish_once(package):
     assert sorted(result.stdout.strip() for result in results) == [
         "already-provisioned", "already-provisioned", "provisioned",
     ]
-    assert _profile_names(root) == DEFAULTS
+    assert _profile_names(root) == DEFAULTS.keys()
     assert json.loads(receipt.read_bytes())["directories"][str(root)] == _identity(root)
     assert set(root.parent.iterdir()) == {root, code}
 
@@ -166,15 +169,15 @@ def test_abruptly_interrupted_setup_is_recoverable(package, boundary, published,
     assert json.loads(receipt.read_bytes()) == record
     assert root.exists() == published
     if published:
-        assert _profile_names(root) == DEFAULTS
+        assert _profile_names(root) == DEFAULTS.keys()
         original_identity = _identity(root)
-        settings = root / "profiles/morphy/config.yaml"
+        settings = root / "profiles/fenko/config.yaml"
         settings.write_text("model: user-choice\n", encoding="utf-8")
     else:
         assert len(set(root.parent.iterdir()) - {code}) == 1
 
     assert elnox_provision.provision_default_agents(code) == expected
-    assert _profile_names(root) == DEFAULTS
+    assert _profile_names(root) == DEFAULTS.keys()
     assert set(root.parent.iterdir()) == {root, code}
     assert json.loads(receipt.read_bytes())["directories"][str(root)] == _identity(root)
     if published:

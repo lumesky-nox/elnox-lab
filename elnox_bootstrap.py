@@ -26,9 +26,19 @@ RECEIPT = ".elnox-install.json"
 MAX_RECEIPT_BYTES = 64 * 1024
 MAX_RESOLVER_BYTES = 128 * 1024
 _DEFAULT_AGENTS_RECORD = ".elnox-default-agents.json"
-_MAIN_AGENT = "morphy"
-_DEFAULT_AGENTS = (_MAIN_AGENT, "echo", "scout", "forge")
+AGENT_ROSTER = (
+    ("fenko", "Fenko", "Permanent home assistant and orchestrator"),
+    ("scout", "scout", "Research specialist"),
+    ("echo", "echo", "Coding, implementation, and debugging"),
+    ("null", "null", "Complex reasoning, system architecture, and project planning"),
+)
+HOME_AGENT = AGENT_ROSTER[0][0]
+LEGACY_AGENT_ROSTER = ("morphy", "echo", "scout", "forge")
 _DISABLED_AGENT = ".elnox-disabled"
+
+
+def specialist_soul(display, role):
+    return f"You are {display}, an assistant in elnox. Your role is {role[0].lower() + role[1:]}.\n".encode()
 
 
 class BootstrapRefusal(ValueError):
@@ -404,6 +414,9 @@ def _parse_installation(raw, code, principal, code_id):
         raise BootstrapRefusal("unsupported installation receipt version")
     if record.get("product") != "elnox" or record.get("principal") != principal:
         raise BootstrapRefusal("installation receipt belongs to a different product or principal")
+    if "agent_roster_version" in record and (type(record["agent_roster_version"]) is not int
+                                              or record["agent_roster_version"] != 2):
+        raise BootstrapRefusal("unsupported installation agent roster version")
     if Path(_text(record, "code_root")) != code:
         raise BootstrapRefusal("installation receipt belongs to a different code root")
     inventory = _directory_inventory(record)
@@ -414,7 +427,7 @@ def _parse_installation(raw, code, principal, code_id):
 
 def _verify_default_agents(raw, root, root_id, identity):
     record = json.loads(raw, object_pairs_hook=_unique_record)
-    if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1:
+    if not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] not in (1, 2):
         raise BootstrapRefusal("unsupported default agent record version")
     if (record.get("product") != identity.product.value
             or record.get("installation_id") != identity.installation_id
@@ -424,10 +437,15 @@ def _verify_default_agents(raw, root, root_id, identity):
     data_id = record.get("data_identity")
     if (data_id != list(root_id) or any(type(number) is not int for number in data_id)):
         raise BootstrapRefusal("default agent record does not match the data directory identity")
-    defaults = record.get("defaults")
-    if (not isinstance(defaults, list) or any(not isinstance(name, str) for name in defaults)
-            or sorted(defaults) != sorted(_DEFAULT_AGENTS)):
+    defaults = list(LEGACY_AGENT_ROSTER) if record["version"] == 1 else [row[0] for row in AGENT_ROSTER]
+    if record.get("defaults") != defaults:
         raise BootstrapRefusal("default agent record has an invalid roster")
+    if record["version"] == 2:
+        file_id = record.get("home_identity")
+        if (not isinstance(file_id, list) or len(file_id) != 2
+                or any(type(value) is not int or value < 0 for value in file_id) or not file_id[1]):
+            raise BootstrapRefusal("default agent record has an invalid home identity")
+    return record
 
 
 def _windows_pending_recovery(code, windows):
@@ -674,20 +692,32 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
 
     def read_preferences(context):
         root = Path(context.data_root)
-        seeded, sticky = False, None
+        seed, sticky = None, None
         if root not in inventory:
-            return seeded, sticky
+            if record.get("agent_roster_version") == 2:
+                raise BootstrapRefusal("the protected agent roster requires an enrolled data root")
+            return seed, sticky
         root_id = inventory[root]
         with checked_directory(root, root_id) as fd:
             raw = optional_record(root, fd, _DEFAULT_AGENTS_RECORD, MAX_RECEIPT_BYTES)
             if raw is not None:
-                _verify_default_agents(raw, root, root_id, identity)
-                seeded = True
-            if profile is None and (surface == "cli" or (seeded and surface != "gateway")):
+                seed = _verify_default_agents(raw, root, root_id, identity)
+                if seed["version"] == 2:
+                    if windows is not None:
+                        raise BootstrapRefusal("the protected agent roster requires verified Linux admission")
+                    with checked_directory("profiles", None, parent=fd) as profiles_fd:
+                        with checked_directory(HOME_AGENT, tuple(seed["home_identity"]), parent=profiles_fd) as home_fd:
+                            if optional_record(root / "profiles" / HOME_AGENT, home_fd, _DISABLED_AGENT, 0,
+                                               private=True) is not None:
+                                raise BootstrapRefusal("the permanent home agent is disabled on disk")
+                    return seed, None
+            if record.get("agent_roster_version") == 2:
+                raise BootstrapRefusal("the protected agent roster record is missing or outdated")
+            if profile is None and (surface == "cli" or (seed and surface != "gateway")):
                 raw = optional_record(root, fd, "active_profile", 256)
                 if raw is not None:
                     sticky = raw.decode("utf-8-sig").strip()
-        return seeded, sticky
+        return seed, sticky
 
     def profile_disabled(context):
         root, home = Path(context.data_root), Path(context.profile_home)
@@ -703,9 +733,19 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
                     return optional_record(home, fd, _DISABLED_AGENT, 0, private=True) is not None
 
     def select_profile(context):
-        seeded, sticky = read_preferences(context)
-        implicit_agent = seeded and profile is None and surface != "gateway"
-        selected = sticky or (_MAIN_AGENT if implicit_agent else None)
+        seed, sticky = read_preferences(context)
+        if seed and seed["version"] == 2:
+            if surface != "gateway":
+                context = resolve(HOME_AGENT if profile in (None, "default") else profile)
+            if context.profile == "default":
+                raise BootstrapRefusal("the reserved default profile cannot run the managed gateway")
+            if context.profile == HOME_AGENT and dict(context.directory_ids)["profile_home"] != tuple(seed["home_identity"]):
+                raise BootstrapRefusal("the permanent home agent changed during admission")
+            if context.profile != HOME_AGENT and profile_disabled(context):
+                raise BootstrapRefusal(f"profile {context.profile!r} is disabled")
+            return context, HOME_AGENT
+        implicit_agent = seed and profile is None and surface != "gateway"
+        selected = sticky or (LEGACY_AGENT_ROSTER[0] if implicit_agent else None)
         if selected:
             try:
                 context = resolve(selected)
@@ -713,15 +753,15 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
                 # An inaccessible or redirected profile still refuses admission.
                 if not (implicit_agent and exc.selector == "profile" and exc.reason == "required directory is missing"):
                     raise
-        managed = seeded or record.get("agent_management_sha256") is not None
+        managed = seed or record.get("agent_management_sha256") is not None
         if managed and context.profile != "default" and profile_disabled(context):
             if not implicit_agent:
                 raise BootstrapRefusal(f"profile {context.profile!r} is disabled")
             context = resolve("default")
-        return context
+        return context, None
 
     try:
-        context = select_profile(resolve())
+        context, home_agent = select_profile(resolve())
     except resolver.OwnershipRefusal as exc:
         raise BootstrapRefusal(str(exc)) from exc
 
@@ -731,6 +771,8 @@ def _admit(code: Path, surface: str, profile: str | None, *, launch_probe: bool 
     if surface == "desktop" and "source_install_version" in record:
         _verify_installed_desktop(context, record, inventory)
     result = asdict(context)
+    if home_agent is not None:
+        result["home_agent"] = home_agent
     if launch_probe:
         result["launch_probe"] = _run_launch_probe(code, context, record, surface, uid)
     return result
@@ -785,7 +827,8 @@ def _agent_command(code, argv):
         worker = _load_session_module(code, fd, uid, record, "elnox_agents", "agent_management_sha256")
         api = SimpleNamespace(open_directory=_open_probe_directory, read_record=_read_record,
                               file_id=_file_id, entry_stat=_entry_stat, rename_exclusive=_rename_exclusive,
-                              current_profile=lambda: _admit(code, "cli", None)["profile"])
+                              current_profile=lambda: _admit(code, "cli", None)["profile"],
+                              admit=lambda: _admit(code, "cli", "default"), roster=AGENT_ROSTER)
         return worker.run(argv, context, api)
     finally:
         os.close(fd)
@@ -827,6 +870,25 @@ def _desktop_bootstrap_source(fd, uid, record):
     if hashlib.sha256(source).hexdigest() != record.get("bootstrap_sha256"):
         raise BootstrapRefusal("desktop gateway bootstrap differs from the installation receipt")
     return source
+
+
+def _session_soul(code_fd, profile_fd, uid, record, context):
+    try:
+        soul = _read_record(profile_fd, "SOUL.md", uid, MAX_RECEIPT_BYTES)
+    except FileNotFoundError:
+        soul = None
+    home = context.get("home_agent")
+    if not home or (soul and soul.strip()):
+        return soul
+    if context["profile"] == home:
+        soul = _read_record(code_fd, "SOUL.md", uid, MAX_RECEIPT_BYTES, private=True)
+        if hashlib.sha256(soul).hexdigest() != _text(record, "soul_sha256"):
+            raise BootstrapRefusal("stock home persona differs from the installation receipt")
+        return soul
+    for name, display, role in AGENT_ROSTER:
+        if context["profile"] == name:
+            return specialist_soul(display, role)
+    return b"You are an assistant in elnox.\n"
 
 
 def _launch_disposable_session(code, context, operation, prompt, *, surface, child=None, resume=None):
@@ -871,10 +933,6 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
                 if hashlib.sha256(entry).hexdigest() != session.get("tui_sha256"):
                     raise BootstrapRefusal("TUI bundle differs from the installation receipt")
             with _leased_profile(code, context, surface) as profile_fd:
-                try:
-                    soul = _read_record(profile_fd, "SOUL.md", uid, MAX_RECEIPT_BYTES)
-                except FileNotFoundError:
-                    soul = None
                 root = Path(context["runtime_root"])
                 root_fd = _open_probe_directory(root, uid, tuple(ids["runtime_root"]))
                 try:
@@ -884,6 +942,7 @@ def _launch_disposable_session(code, context, operation, prompt, *, surface, chi
                     installation = _text(record, "installation_id")
                     if child is not None:
                         home_fd, listener_fd, lifetime_fd, generation = child
+                        soul = _session_soul(fd, profile_fd, uid, record, context)
                         storage, config = (_retained_options(code, fd, profile_fd, uid, record, context, surface)
                                            if retained else (None, None))
                         return worker.run_gateway_child(code, worker_root, root_fd,

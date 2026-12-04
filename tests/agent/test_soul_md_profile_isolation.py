@@ -71,4 +71,4 @@ def test_delegate_without_a_persona_has_a_distinct_fallback():
 
     assert not loaded
     assert parts[0].startswith("You are a delegated assistant in elnox.")
-    assert "MORPHY" not in parts[0]
+    assert "Fenko" not in parts[0]

@@ -24,14 +24,14 @@ def default_home(tmp_path, monkeypatch):
     return home
 
 
-@pytest.mark.parametrize(("name", "role"), [
-    ("scout", "a quick research assistant"),
-    ("vector", "a deep research assistant"),
-    ("forge", "a coding assistant"),
-    ("axiom", "a complex reasoning assistant"),
-    ("echo", "an auditing and reviewing assistant"),
+@pytest.mark.parametrize(("name", "display", "role"), [
+    ("scout", "scout", "a research specialist"),
+    ("vector", "VECTOR", "a deep research assistant"),
+    ("forge", "FORGE", "a coding assistant"),
+    ("axiom", "AXIOM", "a complex reasoning assistant"),
+    ("review", "review", "an auditing and reviewing assistant"),
 ])
-def test_starter_installs_only_its_own_content(default_home, monkeypatch, name, role):
+def test_starter_installs_only_its_own_content(default_home, monkeypatch, name, display, role):
     default_soul = default_home / "SOUL.md"
     default_soul.write_text("You are my customized home assistant.\n", encoding="utf-8")
     default_sessions = default_home / "sessions"
@@ -46,7 +46,7 @@ def test_starter_installs_only_its_own_content(default_home, monkeypatch, name, 
     assert {p.relative_to(profile).as_posix() for p in profile.rglob("*") if p.is_file()} == {
         "SOUL.md", "config.yaml", "distribution.yaml",
     }
-    assert (profile / "SOUL.md").read_text(encoding="utf-8").startswith(f"You are {name.upper()}, {role} in elnox.")
+    assert (profile / "SOUL.md").read_text(encoding="utf-8").startswith(f"You are {display}, {role} in elnox.")
     assert default_soul.read_text(encoding="utf-8") == "You are my customized home assistant.\n"
     assert session.read_text(encoding="utf-8") == '{"title": "Default profile session"}\n'
 
@@ -55,6 +55,8 @@ def test_starter_installs_only_its_own_content(default_home, monkeypatch, name, 
     monkeypatch.setattr(toolsets, "_xai_credentials_present", lambda: True)
     config = load_config()
     assert config["model"]["default"] == ""
+    if name == "scout":
+        assert config["elnox"]["research_modes"] == {"quick": {}, "deep": {}}
     assert toolsets._get_platform_tools(config, "cli") == set()
     assert toolsets._get_platform_tools(config, "acp") == set()
     assert server._load_enabled_toolsets("tui") == []

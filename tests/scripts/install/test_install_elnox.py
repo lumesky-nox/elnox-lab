@@ -17,7 +17,7 @@ pytestmark = pytest.mark.platforms("linux")
 _REPO = Path(__file__).resolve().parents[3]
 _INSTALLER = _REPO / "scripts/install-elnox"
 _RECEIPT = Path("code/.elnox-install.json")
-_AGENTS = {"morphy", "echo", "scout", "forge"}
+_AGENTS = {"fenko", "scout", "echo", "null"}
 
 
 def _run(*arguments, cwd, env=None):
@@ -103,7 +103,7 @@ def test_source_install_and_admitted_launch_preserve_synthetic_hermes_in_both_or
     for command in ("elnox", "elnox-acp", "elnox-desktop"):
         admitted = _status(prefix, command=command, cwd=peer, env=contaminated)
         assert admitted["identity"] == {key: receipt[key] for key in ("product", "installation_id", "principal")}
-        assert admitted["profile"] == "morphy"
+        assert admitted["profile"] == "fenko"
         assert admitted["code_root"] == str(prefix / "code")
         assert admitted["data_root"] == str(prefix / ".elnox")
         assert admitted["runtime_root"] == str(prefix / "runtime")
@@ -120,8 +120,8 @@ def test_repeat_install_preserves_renamed_deleted_and_edited_profiles(tmp_path):
     result = _install(prefix)
     assert result.returncode == 0, result.stderr
     profiles = prefix / ".elnox/profiles"
-    (profiles / "morphy").rename(profiles / "my-assistant")
-    shutil.rmtree(profiles / "forge")
+    (profiles / "echo").rename(profiles / "my-assistant")
+    shutil.rmtree(profiles / "null")
     (profiles / "my-assistant" / "SOUL.md").write_text("Owner's SOUL\n", encoding="utf-8")
     (profiles / "scout" / "config.yaml").write_text('model: "owner-model"\n', encoding="utf-8")
     before = _snapshot(prefix)
@@ -130,7 +130,7 @@ def test_repeat_install_preserves_renamed_deleted_and_edited_profiles(tmp_path):
     assert repeated.returncode == 0, repeated.stderr
     assert repeated.stdout.rstrip().endswith("(already-provisioned)")
     assert _snapshot(prefix) == before
-    assert _status(prefix)["profile"] == "default"
+    assert _status(prefix)["profile"] == "fenko"
     assert _status(prefix, "--profile", "my-assistant")["profile"] == "my-assistant"
 
 
@@ -149,7 +149,7 @@ def test_repeat_install_accepts_version_one_source_receipt_without_license(tmp_p
     repeated = _install(prefix)
     assert repeated.returncode == 0, repeated.stderr
     assert _snapshot(prefix) == before
-    assert _status(prefix)["profile"] == "morphy"
+    assert _status(prefix)["profile"] == "fenko"
 
 
 @pytest.mark.parametrize("removed_digest", [True, False], ids=["missing-digest", "damaged-license"])
@@ -180,7 +180,7 @@ def test_concurrent_installers_publish_only_one_installation(tmp_path):
     assert all(result.returncode == 0 for result in results), [result.stderr for result in results]
     assert sum(result.stdout.rstrip().endswith("(provisioned)") for result in results) == 1
     assert all(result.stdout.rstrip().endswith(("(provisioned)", "(already-provisioned)")) for result in results)
-    assert _status(prefix)["profile"] == "morphy"
+    assert _status(prefix)["profile"] == "fenko"
     assert set(tmp_path.iterdir()) == {*before, prefix}
 
 
@@ -222,7 +222,7 @@ def test_interrupted_install_replays_without_reseeding(tmp_path, stage, outcome)
     assert not (prefix / "bin").exists()
     home = prefix / ".elnox"
     inode = _identity(home)
-    config = home / "profiles/morphy/config.yaml"
+    config = home / "profiles/fenko/config.yaml"
     config.write_text("model: user-during-recovery\n", encoding="utf-8")
 
     restored = _install(prefix)
@@ -230,7 +230,7 @@ def test_interrupted_install_replays_without_reseeding(tmp_path, stage, outcome)
     assert restored.stdout.rstrip().endswith(f"({outcome})")
     assert _identity(home) == inode
     assert config.read_text(encoding="utf-8") == "model: user-during-recovery\n"
-    assert _status(prefix)["profile"] == "morphy"
+    assert _status(prefix)["profile"] == "fenko"
 
 
 def test_interrupted_enrollment_refuses_a_copied_data_inode(tmp_path):
