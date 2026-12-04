@@ -3,6 +3,8 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <aclapi.h>
+#include <sddl.h>
+#include <shlobj.h>
 #include <userenv.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -160,9 +162,15 @@ static BOOL verify_process(HANDLE process, HANDLE job, PSID expected_sid)
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile)
 {
+    wchar_t user_local[MAX_PATH];
+    HRESULT status = SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, user_local);
+    if (FAILED(status) || !SetEnvironmentVariableW(L"LOCALAPPDATA", user_local)) {
+        fwprintf(stderr, L"could not resolve the standard user's Windows profile root\n");
+        return 1;
+    }
     PSID sid = NULL;
-    HRESULT status = CreateAppContainerProfile(profile, L"elnox confinement fixture",
-                                               L"Disposable standard-user worker", NULL, 0, &sid);
+    status = CreateAppContainerProfile(profile, L"elnox confinement fixture",
+                                       L"Disposable standard-user worker", NULL, 0, &sid);
     if (FAILED(status)) {
         fwprintf(stderr, L"CreateAppContainerProfile failed (0x%08lx)\n", (unsigned long)status);
         return 1;
@@ -171,6 +179,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     startup.StartupInfo.cb = sizeof(startup);
     PROCESS_INFORMATION child = {0};
     HANDLE job = NULL, unlisted = INVALID_HANDLE_VALUE;
+    PWSTR sid_text = NULL, container_local = NULL;
     SIZE_T size = 0;
     BOOL attributes_ready = FALSE;
     DWORD error = ERROR_SUCCESS, exit_code = 1;
@@ -218,11 +227,21 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                                       &child_policy, sizeof(child_policy), NULL, NULL))
         goto failed;
 
+    phase = L"resolve AppContainer application data";
+    if (!ConvertSidToStringSidW(sid, &sid_text))
+        goto failed;
+    status = GetAppContainerFolderPath(sid_text, &container_local);
+    if (FAILED(status) || !container_local) {
+        fwprintf(stderr, L"GetAppContainerFolderPath failed (0x%08lx)\n", (unsigned long)status);
+        error = ERROR_BAD_ENVIRONMENT;
+        goto finish;
+    }
+
     phase = L"construct isolated startup configuration";
     UINT root_length = GetSystemWindowsDirectoryW(system_root, (UINT)LENGTH(system_root));
     if (!root_length || root_length >= LENGTH(system_root)
-        || swprintf_s(environment, LENGTH(environment), L"SystemRoot=%ls%cTEMP=%ls%cTMP=%ls%c",
-                      system_root, 0, scratch, 0, scratch, 0) < 0
+        || swprintf_s(environment, LENGTH(environment), L"LOCALAPPDATA=%ls%cSystemRoot=%ls%cTEMP=%ls%cTMP=%ls%c",
+                      container_local, 0, system_root, 0, scratch, 0, scratch, 0) < 0
         || swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu",
                       image, foreign, port, GetCurrentProcessId(), (unsigned long long)(uintptr_t)unlisted) < 0) {
         error = ERROR_BAD_ENVIRONMENT;
@@ -284,6 +303,8 @@ finish:
         DeleteProcThreadAttributeList(startup.lpAttributeList);
     if (startup.lpAttributeList)
         HeapFree(GetProcessHeap(), 0, startup.lpAttributeList);
+    CoTaskMemFree(container_local);
+    LocalFree(sid_text);
     FreeSid(sid);
     status = DeleteAppContainerProfile(profile);
     if (FAILED(status)) {
