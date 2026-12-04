@@ -1,6 +1,12 @@
 name: elnox Windows receipt acceptance
 
 on:
+  workflow_dispatch:
+    inputs:
+      capture_wfp:
+        description: Collect temporary WFP diagnostics on the disposable host
+        type: boolean
+        default: false
   push:
     branches: [elnox-development, engineering/windows-canonical-worker]
     paths:
@@ -67,6 +73,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the native confinement fixture.' }
       - name: Verify receipt admission, source install, confinement and Electron as a standard user
         shell: pwsh
+        env:
+          ELNOX_CAPTURE_WFP: ${{ inputs.capture_wfp || false }}
         run: |
           $ErrorActionPreference = 'Stop'
           $lane = Join-Path $env:SystemDrive "elnox-receipt-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
@@ -97,11 +105,18 @@ jobs:
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
             $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
-            New-Item -ItemType Directory -Path $captureDir | Out-Null
-            Push-Location $captureDir
+            $recording = $false
+            if ($env:ELNOX_CAPTURE_WFP -eq 'true') {
+              New-Item -ItemType Directory -Path $captureDir | Out-Null
+              Push-Location $captureDir
+              try {
+                netsh.exe wfp capture start cab=off traceonly=off keywords=none | Out-Null
+                $recording = $LASTEXITCODE -eq 0
+              } finally {
+                Pop-Location
+              }
+            }
             try {
-              netsh.exe wfp capture start cab=off traceonly=off keywords=none | Out-Null
-              $recording = $LASTEXITCODE -eq 0
               $process = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
                 -ArgumentList @('-I', '-B', '-c', "`"$check`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
               if (!$process.WaitForExit(360000)) {
@@ -109,11 +124,16 @@ jobs:
                 throw 'The Windows receipt fixture exceeded its job timeout.'
               }
             } finally {
-              if ($recording) { netsh.exe wfp capture stop | Out-Null }
-              Pop-Location
+              if ($recording) {
+                Push-Location $captureDir
+                try { netsh.exe wfp capture stop | Out-Null } finally { Pop-Location }
+              }
             }
             Get-Content -LiteralPath $stdout, $stderr
-            $captures = @(Get-ChildItem -LiteralPath $captureDir -Filter '*.xml' -File | ForEach-Object FullName)
+            $captures = @()
+            if ($recording) {
+              $captures = @(Get-ChildItem -LiteralPath $captureDir -Filter '*.xml' -File | ForEach-Object FullName)
+            }
             Write-Output "WFP trace session started=$recording XML reports=$($captures.Count)"
             & $python -I -B docs/internal/fixtures/windows_network_evidence.py $stdout @captures
             if ($process.ExitCode -ne 0) { throw "Windows receipt fixture exited $($process.ExitCode)." }
