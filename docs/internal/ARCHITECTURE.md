@@ -46,6 +46,12 @@ The isolated display configuration probe uses the build-pinned bootstrap, the ad
 
 The Desktop renderer entry checks for the restricted preload before starting generic gateway selection. Its owned branch mounts the existing transcript with an in-memory router. Main sends a private readiness notification after attestation and frame binding. The renderer requests the admitted profile and uses the canonical list, create, resume, submit and interrupt operations. On completion it replaces its live projection with the retained transcript from the same owner. The separate native acceptance gate still controls when Electron loads this branch. [Owned chat handoff](NEXT_SESSION.md#owned-desktop-chat-bridge)
 
+## Native Windows and Darwin boundaries
+
+Windows source setup publishes the protected roster, receipt and NTFS desktop lease. `elnox_windows_desktop.py` supervises the pinned installed Electron app inside a Windows job and sends the handoff only to the named pipe's verified client PID. `elnox-windows-window.ts` applies the verified desktop paths and launches the sandboxed local probe. The canonical gateway and retained SQLite authority still use Linux primitives.
+
+Darwin shares the source transaction, exclusive rename and descriptor lease at the POSIX boundary. The Darwin adapter checks ACLs on the open objects before admission. The native Intel fixture covers installation, repeat preservation and lease contention. [Cross-platform test evidence](TEST_RESULTS.md#macos-source-installation-and-lease)
+
 ## Managed agent identity
 
 `elnox_bootstrap.py:AGENT_ROSTER` sets the order and role metadata for Fenko, scout, echo and null. `elnox_provision.py` seeds their normal named-profile directories. The receipt requires a v2 seed that binds Fenko's directory identity. Explicit specialist selection changes the admitted profile for that invocation and preserves `home_agent`. The managed gateway inherits the verified profile through its existing lease and rendezvous. Stored sessions remain bound to profile and database identity. The independent inherited `default` layout remains available to Hermes source paths. See [agent management and migration](BOOTSTRAP_OWNERSHIP.md#installed-agent-management).

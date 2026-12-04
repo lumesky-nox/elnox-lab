@@ -150,3 +150,5 @@ Resumed `elnox-development` at `65d459be973a69bbd415b2f854316f2649a9779c`. Imple
 ## 2026-12-04 — Windows Electron launcher integration
 
 Recovered Alt 1's six pushed checkpoints through `65590eab54` and verified the successful Windows receipt job. Added the installed receipt-bound Windows supervisor, private Electron handoff and controlled sandbox fixture. Ran the focused Linux and Electron regression gates. [Native and host results](TEST_RESULTS.md#windows-native-window-handoff)
+
+The first Windows attempts isolated an unusable inherited input stream and a blank-line startup test failure. The named-pipe build passed one native app startup, and the final Windows run `47364397751` verified the full local-window lifecycle. At `0c4e015cc1` the Intel macOS job passed the new source installer and desktop lease. Apple Silicon was still queued. The next Windows step is to connect the canonical gateway over a mutually checked native control channel and lease the retained SQLite store before enabling Fenko chat. [Test ledger](TEST_RESULTS.md#windows-native-window-handoff)

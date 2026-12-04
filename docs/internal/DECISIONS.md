@@ -31,3 +31,7 @@ Use the installed bootstrap's profile lease and checked file reader for `desktop
 ## Keep desktop chat tickets in the owning process
 
 The isolated client uses a one-use grant from the parent-checked broker. The main process checks the canonical authority on its own direct socket and forwards only admitted text operations and canonical events to the scoped renderer interface. The previous URL-based renderer connection won't be used to hand over an ownership grant. Native renderer activation, product identity selection and external credentials retain separate acceptance requirements. [IPC contract](INTERFACES.md#isolated-owned-chat-ipc)
+
+## Use Windows process custody and a client-checked pipe for Electron
+
+Keep the verified desktop lease in the source supervisor. Attach the supervisor to an unnamed kill-on-close job before creating Electron, so a race before assignment cannot leave a running window with an unowned lease. Electron's GUID-scoped named pipe accepts only the installation SID. The supervisor authenticates the pipe client against the live child before sending the handoff. The installed app reads and verifies it before selecting the owned partition. Inherited standard input proved unavailable as a pipe in Electron GUI mode. Retain the canonical gateway grants above a future duplex control channel with its own mutual process checks. [Native results](TEST_RESULTS.md#windows-native-window-handoff)
