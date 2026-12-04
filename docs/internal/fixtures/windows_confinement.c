@@ -29,12 +29,19 @@ enum fixture_mode {
     DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
     DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE,
     SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE, PYTHON_LISTENER_PROBE, PYTHON_IOCP_PROBE,
-    PYTHON_ASGI_PROBE
+    PYTHON_ASGI_PROBE, PYTHON_EPOCH_PROBE
 };
 enum listener_offer { OWNED_OFFER, STALE_OFFER, SHORT_OFFER, REPLAY_OFFER, WRONG_PORT_OFFER,
                       NO_LISTEN_OFFER, WRONG_PROCESS_OFFER, INVALID_SHARE_OFFER, WRONG_ADDRESS_OFFER,
                       INTERRUPTED_OFFER };
 enum stream_failure { PEER_CLOSED = 1, PEER_TIMEOUT, RESPONSE_LIMIT, BAD_FRAME, BAD_PROVIDER_PROOF, PROVIDER_UNAVAILABLE };
+
+#define EPOCH_OFFER_SIZE (4 + 32 + 32 + 32 + 5 + 8 + 8)
+
+static BOOL uses_asgi(enum fixture_mode mode)
+{
+    return mode == PYTHON_ASGI_PROBE || mode == PYTHON_EPOCH_PROBE;
+}
 
 typedef struct {
     BYTE type;
@@ -794,7 +801,8 @@ static DWORD write_listener_offer(HANDLE pipe, const void *message, DWORD size)
 }
 
 static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_INFOW *info,
-                                   DWORD recipient, unsigned short port, enum listener_offer scenario, char *grants)
+                                   DWORD recipient, unsigned short port, enum listener_offer scenario,
+                                   char *grants, const char *epoch_offer)
 {
     BYTE message[4 + GENERATION_SIZE + 8 + sizeof(*info)] = "ELW1";
     const DWORD identity = 4 + GENERATION_SIZE;
@@ -817,6 +825,8 @@ static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_I
     DWORD error = write_listener_offer(channel->reply, message, length);
     if (!error && scenario == REPLAY_OFFER)
         error = write_listener_offer(channel->reply, message, length);
+    if (!error && epoch_offer)
+        error = write_listener_offer(channel->reply, epoch_offer, EPOCH_OFFER_SIZE);
     if (!error && scenario == INTERRUPTED_OFFER) {
         /* Hold the final byte and EOF until the fixture terminates one endpoint. */
         wprintf(L"ELNOX_PENDING_LISTENER pid=%lu port=%hu\n", recipient, port);
@@ -835,7 +845,7 @@ static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_I
 }
 
 static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, enum fixture_mode mode,
-                                       enum listener_offer scenario)
+                                       enum listener_offer scenario, const char *epoch_offer)
 {
     WSADATA data;
     DWORD error = (DWORD)WSAStartup(MAKEWORD(2, 2), &data);
@@ -859,7 +869,7 @@ static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, e
         error = (DWORD)WSAGetLastError();
     } else if (mode != LISTENER_TRANSFER_PROBE) {
         error = offer_python_listener(channel, &info, recipient, ntohs(address.sin_port), scenario,
-                                      mode == PYTHON_ASGI_PROBE ? grants : NULL);
+                                      uses_asgi(mode) ? grants : NULL, epoch_offer);
     } else {
         error = write_listener_offer(channel->reply, &info, sizeof(info));
         if (!error)
@@ -870,7 +880,7 @@ static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, e
     WSACleanup();
     if (!error) {
         wprintf(L"ELNOX_CONFINED_LISTENER pid=%lu port=%hu\n", worker, ntohs(address.sin_port));
-        if (mode == PYTHON_ASGI_PROBE)
+        if (uses_asgi(mode))
             wprintf(L"ELNOX_FIXTURE_GRANTS %hs\n", grants);
         fflush(stdout);
     }
@@ -881,7 +891,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
                   wchar_t *python_root, enum fixture_mode mode)
 {
-    BOOL python_listener = mode == PYTHON_LISTENER_PROBE || mode == PYTHON_IOCP_PROBE || mode == PYTHON_ASGI_PROBE;
+    BOOL python_listener = mode == PYTHON_LISTENER_PROBE || mode == PYTHON_IOCP_PROBE || uses_asgi(mode);
     BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE || python_listener;
     char generation[GENERATION_SIZE];
     const wchar_t *generation_text = wcsrchr(profile, L'.');
@@ -995,7 +1005,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                                     L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls%ls",
                                     image, python_root, foreign, (unsigned long long)(uintptr_t)request_write,
                                     (unsigned long long)(uintptr_t)reply_read, generation_text,
-                                    mode == PYTHON_ASGI_PROBE ? L" asgi" : mode == PYTHON_IOCP_PROBE ? L" iocp"
+                                    mode == PYTHON_EPOCH_PROBE ? L" epoch" : mode == PYTHON_ASGI_PROBE ? L" asgi"
+                                    : mode == PYTHON_IOCP_PROBE ? L" iocp"
                                     : python_listener ? L" listener" : L"");
     } else if (broker) {
         command_length = swprintf_s(command, LENGTH(command), L"\"%ls\" --worker \"%ls\" %hu %lu %llu %llu %llu %ls %u",
@@ -1044,12 +1055,13 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     if (ResumeThread(child.hThread) != 1)
         goto failed;
     if (broker) {
-        DWORD admission_budget = mode == PYTHON_ASGI_PROBE ? 8000 : BROKER_WAIT_MS;
+        DWORD admission_budget = uses_asgi(mode) ? 8000 : BROKER_WAIT_MS;
         ProviderChannel channel = {request_read, reply_write, child.hProcess, generation, GetTickCount64() + admission_budget};
         if (mode == LISTENER_TRANSFER_PROBE || python_listener) {
             phase = L"transfer the confined worker listener";
             error = publish_confined_listener(&channel, child.dwProcessId, mode,
-                                              python_listener ? (enum listener_offer)port : OWNED_OFFER);
+                                              python_listener ? (enum listener_offer)port : OWNED_OFFER,
+                                              mode == PYTHON_EPOCH_PROBE ? proof : NULL);
         } else {
             phase = L"serve the authenticated streaming provider probe";
             error = serve_provider(&channel, provider_port, proof, mode);
@@ -1127,6 +1139,15 @@ finish:
 
 int wmain(int argc, wchar_t **argv)
 {
+    if (argc == 7 && !wcscmp(argv[1], L"--python-epoch")) {
+        BYTE epoch_offer[EPOCH_OFFER_SIZE], extra;
+        HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+        DWORD count;
+        if (read_exact(input, epoch_offer, sizeof(epoch_offer))
+            || ReadFile(input, &extra, 1, &count, NULL) || GetLastError() != ERROR_BROKEN_PIPE)
+            return 1;
+        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, (const char *)epoch_offer, argv[3], PYTHON_EPOCH_PROBE);
+    }
     if (argc == 7 && !wcscmp(argv[1], L"--python"))
         return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE);
     if (argc == 8 && (!wcscmp(argv[1], L"--python-listener") || !wcscmp(argv[1], L"--python-iocp")

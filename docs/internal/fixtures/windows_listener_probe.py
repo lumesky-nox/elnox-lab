@@ -27,7 +27,7 @@ def _read_exact(pipe: BinaryIO, size: int) -> bytes:
     return bytes(data)
 
 
-def read_offer(pipe: BinaryIO, generation: str, worker: int) -> tuple[int, bytes]:
+def _read_listener(pipe: BinaryIO, generation: str, worker: int) -> tuple[int, bytes]:
     if not re.fullmatch(r"[a-f0-9]{32}", generation):
         raise ListenerRefusal("invalid local listener generation")
     version, claimed, recipient, port, size = _OFFER.unpack(_read_exact(pipe, _OFFER.size))
@@ -36,11 +36,20 @@ def read_offer(pipe: BinaryIO, generation: str, worker: int) -> tuple[int, bytes
     if recipient != worker:
         raise ListenerRefusal("listener offer names a different worker process")
     shared = _read_exact(pipe, size)
-    if pipe.read(1):
-        raise ListenerRefusal("unexpected data after the single listener offer")
     if not any(shared):
         raise ListenerRefusal("empty serialized Winsock descriptor")
     return port, shared
+
+
+def _require_offer_eof(pipe: BinaryIO) -> None:
+    if pipe.read(1):
+        raise ListenerRefusal("unexpected data after the single listener offer")
+
+
+def read_offer(pipe: BinaryIO, generation: str, worker: int) -> tuple[int, bytes]:
+    listener = _read_listener(pipe, generation, worker)
+    _require_offer_eof(pipe)
+    return listener
 
 
 def import_listener(shared: bytes, port: int) -> socket.socket:
@@ -69,13 +78,22 @@ def acknowledge(pipe: BinaryIO, generation: str, port: int, tickets: tuple[str, 
 
 
 def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode="listener", installation="") -> None:
-    port, shared = read_offer(reply, generation, os.getpid())
+    epoch = None
+    if mode == "epoch":
+        from elnox_windows_epoch import OFFER_SIZE, EpochOffer
+
+        port, shared = _read_listener(reply, generation, os.getpid())
+        epoch = EpochOffer.decode(_read_exact(reply, OFFER_SIZE), installation=installation, generation=generation)
+        _require_offer_eof(reply)
+        record("trusted durable Fenko epoch offer verified")
+    else:
+        port, shared = read_offer(reply, generation, os.getpid())
     with import_listener(shared, port) as listener:
-        if mode == "asgi":
+        if mode in {"asgi", "epoch"}:
             import windows_asgi_probe
 
             windows_asgi_probe.verify(listener, lambda tickets: acknowledge(request, generation, port, tickets),
-                                      generation, installation, record)
+                                      generation, installation, record, epoch=epoch)
             return
         if mode == "iocp":
             import windows_iocp_probe

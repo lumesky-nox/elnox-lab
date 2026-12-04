@@ -15,7 +15,8 @@ from zipfile import ZIP_STORED, ZipFile
 
 
 _CANONICAL_SOURCES = frozenset({
-    "elnox_gateway.py", "elnox_windows_provider.py", "gateway/__init__.py", "gateway/run_api.py", "gateway/run_runtime.py",
+    "elnox_gateway.py", "elnox_windows_epoch.py", "elnox_windows_provider.py", "gateway/__init__.py", "gateway/run_api.py",
+    "gateway/run_runtime.py",
     "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
     "agent/__init__.py", "agent/jiter_preload.py", "agent/provider_registry.py",
     "gateway/drain_control.py", "gateway/memory_status.py", "gateway/run_idle_exit.py", "gateway/session_authorities.py",
@@ -67,7 +68,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         # Restrict default DLL resolution to the admitted application directory and System32.
         if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
             raise ctypes.WinError(ctypes.get_last_error())
-        if len(sys.argv) == 6 and sys.argv[5] in {"listener", "iocp", "asgi"}:
+        if len(sys.argv) == 6 and sys.argv[5] in {"listener", "iocp", "asgi", "epoch"}:
             import msvcrt
             import windows_listener_probe
 
@@ -323,7 +324,8 @@ def _reject_changed_file(windows, runtime, manifest, digest, receipt, generation
         checked.write_bytes(approved)
 
 
-def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical, provider_fixture, listener_fixture):
+def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, canonical, provider_fixture, listener_fixture,
+                   epoch_fixture=None):
     runtime = generation / "python"
     scratch = generation / "python-scratch"
     runtime.mkdir(mode=0o700)
@@ -394,6 +396,8 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
     served.result()
     with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
         listener_fixture(launcher, runtime, generation, windows, foreign, identity)
+        if epoch_fixture is not None:
+            epoch_fixture(launcher, runtime, generation, windows, foreign, identity)
 
 
 if __name__ == "__main__":

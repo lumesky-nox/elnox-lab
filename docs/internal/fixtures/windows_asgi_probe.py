@@ -25,12 +25,13 @@ _HEADER_LIMIT = 4096
 class ReadinessProbe:
     """Scope the actual HTTP route to a diagnostic authority in scratch."""
 
-    def __init__(self, port, generation, installation):
+    def __init__(self, port, generation, installation, epoch=None):
         if not re.fullmatch(r"[0-9a-f]{32}", installation):
             raise ValueError("Windows ASGI probe requires an enrolled installation")
         self.installation = installation
         self.generation = generation
-        self.instance = uuid4().hex
+        self.instance = epoch.instance if epoch is not None else uuid4().hex
+        self.epoch = epoch
         self.completions = 0
         self.complete = asyncio.Event()
         home = Path.cwd()
@@ -39,6 +40,8 @@ class ReadinessProbe:
         self.store = TicketStore(self.instance, frozenset({str(home)}))
         descriptor = {"state": "starting", "instance_id": self.instance,
                       "served_profiles": [{"profile_id": str(home), "home": str(home)}]}
+        if epoch is not None:
+            descriptor["authority_epoch"] = epoch.epoch
         self.runner = SimpleNamespace(session_authorities=authorities, session_ticket_store=self.store,
                                       session_runtime_descriptor=descriptor, _draining=False)
         self.home = home
@@ -83,8 +86,10 @@ class ReadinessProbe:
                 message["headers"].extend((
                     (b"x-elnox-installation", self.installation.encode("ascii")),
                     (b"x-elnox-generation", self.generation.encode("ascii")),
-                    (b"x-elnox-scope", b"confined-readiness-probe"),
+                    (b"x-elnox-scope", b"confined-readiness-probe" if self.epoch is None else b"confined-epoch-profile-probe"),
                 ))
+                if self.epoch is not None:
+                    message["headers"].append((b"x-elnox-authority-epoch", str(self.epoch.epoch).encode("ascii")))
             await send(message)
             if authorized and message["type"] == "http.response.body" and not message.get("more_body"):
                 self.completions += 1
@@ -94,8 +99,8 @@ class ReadinessProbe:
         await self.canonical(scope, receive, report)
 
 
-async def _serve(listener, acknowledge, generation, installation, record):
-    probe = ReadinessProbe(listener.getsockname()[1], generation, installation)
+async def _serve(listener, acknowledge, generation, installation, record, epoch):
+    probe = ReadinessProbe(listener.getsockname()[1], generation, installation, epoch)
     config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,
                             proxy_headers=False, access_log=False, h11_max_incomplete_event_size=_HEADER_LIMIT,
                             timeout_graceful_shutdown=2)
@@ -115,9 +120,9 @@ async def _serve(listener, acknowledge, generation, installation, record):
     record("canonical ASGI readiness probe revoked grants and withdrew the listener")
 
 
-def verify(listener, acknowledge, generation, installation, record):
+def verify(listener, acknowledge, generation, installation, record, *, epoch=None):
     # Reuse the canonical read path against a scratch-only, one-profile authority.
     # The worker receives no persistent profile directory or database handle.
     os.environ.update(HERMES_HOME=str(Path.cwd()), HERMES_RUNTIME_DIR=str(Path.cwd()),
                       HERMES_SHARED_AUTH_DIR=str(Path.cwd()), HERMES_DISABLE_LAZY_INSTALLS="1")
-    run(lambda _idle: _serve(listener, acknowledge, generation, installation, record))
+    run(lambda _idle: _serve(listener, acknowledge, generation, installation, record, epoch))
