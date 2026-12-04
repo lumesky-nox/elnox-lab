@@ -12,7 +12,9 @@ python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --
 python3 -B docs/internal/fixtures/packaged_bootstrap.py acp --product-command -- --version
 ```
 
-Each invocation stages the corresponding `elnox` or `elnox-acp` executable in a temporary directory and verifies its installation receipt before displaying help, version or status. The fixture supplies the `default` and `worker` profiles. These launchers currently provide read-only inspection on Linux. Interactive chat, ACP protocol sessions, and service lifecycle operations through these launchers are pending.
+Each invocation stages the corresponding `elnox` or `elnox-acp` executable in a temporary directory and verifies its installation receipt before displaying help, version or status. The fixture supplies the `default` and `worker` profiles.
+
+The separate [Linux session fixture](internal/BOOTSTRAP_OWNERSHIP.md#disposable-linux-text-sessions) also supports `elnox tui`, `elnox chat --prompt 'text'` and `elnox-acp session` with a mock loopback provider. It uses disposable session state. For source development with your own model, use the next section.
 
 ## Run the TUI from source
 
@@ -27,6 +29,10 @@ hermes --tui
 ```
 
 Use `/help` in the TUI to see available commands. Model-backed conversations require a configured provider. Follow your provider's normal setup instructions.
+
+## Optional starter profiles
+
+Install SCOUT, VECTOR, FORGE, AXIOM or ECHO when you want a specialized assistant with its own persona and model settings. The [starter profile guide](../starter-profiles/README.md) covers each role and the local installation commands.
 
 ## Give your assistant a name
 

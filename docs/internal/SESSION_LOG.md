@@ -65,3 +65,9 @@ Added the disposable Linux runtime verifier and its integrity and refusal tests.
 Resumed from `34af904aa1` on `elnox-development`. Pushed the receipt-bound CLI and ACP fixtures and terminal presentation at `7296d25c92`, localized TUI and terminal art at `ace72e1a88`, localized desktop and web presentation at `80c4d92970`, and MORPHY, resumed onboarding and the getting-started guide at `6df424d430`.
 
 Recorded verified Linux CLI and ACP isolation, disposable source TUI and mock-provider dashboard startup, desktop and web builds, localized checks, and persona, prompt and cache checks in TEST_RESULTS.md. Next is the checked Linux handoff to a disposable TUI session. Native startup and production writes remain gated.
+
+## 2026-12-04 — Linux sessions and starter profiles
+
+Resumed from `89083aaa03`. Pushed the five opt-in local starter distributions at `9168c5c42a` and the receipt-bound disposable TUI, CLI and ACP runtime at `211ea2093c`. The runtime uses staged dependencies, the existing text handlers, a private loopback socket and a scratch profile.
+
+Recorded two-turn TUI and ACP behavior, simultaneous CLI launches, stale-receipt and interrupted-update refusals, TUI asset verification and opt-in starter installs. The combined Linux runtime regression passed 79 tests with six skips. The starter-profile scope passed 74 tests with one skip. The next task is checked canonical gateway attachment. See NEXT_SESSION.md.
