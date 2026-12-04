@@ -11,6 +11,9 @@ from uuid import uuid4
 
 
 CONVERSATION = (("user", "Fenko Windows storage fixture"), ("assistant", "Retained canonical reply"))
+_RECOVERY_PRINCIPAL = "elnox-epoch-recovery-fixture"
+_RECOVERY_STARTED = "started-before-owner-loss"
+_RECOVERY_FOLLOWER = "queued-before-owner-loss"
 
 
 def _write(windows, database, session_id):
@@ -79,8 +82,67 @@ def _profile_ownership(windows, home):
             process_ownership.release(home)
 
 
-def _authority(windows, database, installation, generation, offer_output):
+def _seed_recovery(store, session_id, epoch, recovered):
+    from persistence.conversation.sessions import NewSession
+
+    if recovered != 0 or store.sessions.get(session_id) is not None:
+        raise RuntimeError("Windows recovery seed requires a fresh fixture session and no recovered admissions")
+    store.sessions.create(NewSession(session_id, "local", profile_name="fenko"))
+    admissions = store.admissions
+    started, created = admissions.admit(epoch=epoch, principal_id=_RECOVERY_PRINCIPAL, session_id=session_id,
+                                         request_id=_RECOVERY_STARTED, payload={"text": _RECOVERY_STARTED})
+    claimed = admissions.claim(epoch=epoch, session_id=session_id)
+    if not created or not claimed or (claimed.admission_id, claimed.status, claimed.owner_epoch) != (
+            started.admission_id, "started", epoch):
+        raise RuntimeError("Windows recovery seed did not start its canonical admission")
+    follower, created = admissions.admit(epoch=epoch, principal_id=_RECOVERY_PRINCIPAL, session_id=session_id,
+                                          request_id=_RECOVERY_FOLLOWER, payload={"text": _RECOVERY_FOLLOWER})
+    if not created or follower.status != "queued":
+        raise RuntimeError("Windows recovery seed did not queue its canonical follower")
+
+
+@contextmanager
+def _require_recovery_refusal(reason):
+    from persistence.core.errors import AuthorityRefusal
+
+    try:
+        yield
+    except AuthorityRefusal as exc:
+        if exc.reason != reason:
+            raise
+    else:
+        raise RuntimeError(f"Windows recovery write did not refuse with {reason}")
+
+
+def _verify_recovery(store, session_id, epoch, recovered):
+    session = store.sessions.get(session_id)
+    admissions = store.admissions
+    rows = admissions.list(session_id=session_id, pending_only=False)
+    if recovered != 1 or session is None or session.message_count != 0 or len(rows) != 2:
+        raise RuntimeError("Windows recovery did not preserve exactly one interrupted claim and its follower")
+    head, follower = rows
+    prior_epoch = epoch - 1
+    if (head.principal_id, head.request_id, head.status, head.owner_epoch, head.generation, head.outcome) != (
+            _RECOVERY_PRINCIPAL, _RECOVERY_STARTED, "unknown", prior_epoch, 1, None):
+        raise RuntimeError("Windows recovery did not fence the prior owner's claim as unknown")
+    if (follower.principal_id, follower.request_id, follower.status, follower.generation, follower.outcome) != (
+            _RECOVERY_PRINCIPAL, _RECOVERY_FOLLOWER, "queued", None, None):
+        raise RuntimeError("Windows recovery did not preserve its queued follower")
+
+    with _require_recovery_refusal("stale_epoch"):
+        admissions.resolve_unknown(epoch=prior_epoch, admission_id=head.admission_id, generation=head.generation)
+    with _require_recovery_refusal("stale_epoch"):
+        admissions.cancel(epoch=prior_epoch, admission_id=follower.admission_id)
+    with _require_recovery_refusal("unknown_execution"):
+        admissions.claim(epoch=epoch, session_id=session_id)
+    if (admissions.list(session_id=session_id, pending_only=False) != rows or store.sessions.get(session_id) != session
+            or store.runtime.current_epoch() != epoch):
+        raise RuntimeError("Windows recovery changed durable state after refusing a fenced write")
+
+
+def _authority(windows, database, installation, generation, offer_output, recovery=None):
     from elnox_windows_epoch import EpochOffer
+    from persistence import SessionId
     from persistence_assembly import open_persistence, profile_scope, store_location
 
     home = database.parent
@@ -98,13 +160,18 @@ def _authority(windows, database, installation, generation, offer_output):
         # This diagnostic fences the earlier owner and recovers its admission ledger. The
         # remaining runner startup work (legacy backfills and live session restoration) is separate.
         recovered = store.admissions.recover(epoch=epoch)
+        recovery_session = SessionId(f"elnox-epoch-recovery-{installation}")
+        if recovery == "seed":
+            _seed_recovery(store, recovery_session, epoch, recovered)
+        elif recovery == "verify":
+            _verify_recovery(store, recovery_session, epoch, recovered)
         offer_output.write(EpochOffer(installation, generation, instance, epoch, recovered).encode())
         offer_output.flush()
         if sys.stdin.buffer.read(1):
             raise RuntimeError("Windows canonical authority accepts only supervisor shutdown by EOF")
 
 
-def verify(prefix, source, mode, identity, *, offer_output=None):
+def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None):
     fixtures = runpy.run_path(str(Path(__file__).with_name("verify_windows_admission.py")))
     api, store, windows, admit = fixtures["_session_store_fixture"](prefix)
     context = admit()
@@ -126,7 +193,7 @@ def verify(prefix, source, mode, identity, *, offer_output=None):
 
     with store["open_store"](windows, context, api["_unique_record"], admit) as database:
         if mode == "authority":
-            _authority(windows, database, installation, identity, offer_output)
+            _authority(windows, database, installation, identity, offer_output, recovery)
             return
         session_id = SessionId(identity)
         result = _write(windows, database, session_id) if mode == "write" else _restore(database, session_id)
@@ -139,14 +206,17 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("mode", choices=("write", "restore", "authority"))
     parser.add_argument("session_id")
+    parser.add_argument("--recovery", choices=("seed", "verify"))
     args = parser.parse_args()
+    if args.recovery and args.mode != "authority":
+        parser.error("--recovery requires authority mode")
     if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("use the native unelevated Windows fixture with -I -S -B")
     prefix, source = args.prefix.resolve(strict=True), args.source.resolve(strict=True)
     if args.mode == "authority":
         offer_output = sys.stdout.buffer
         with redirect_stdout(sys.stderr):
-            verify(prefix, source, args.mode, args.session_id, offer_output=offer_output)
+            verify(prefix, source, args.mode, args.session_id, offer_output=offer_output, recovery=args.recovery)
     else:
         verify(prefix, source, args.mode, args.session_id)
 

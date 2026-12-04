@@ -256,7 +256,8 @@ def _stage_runtime(runtime, resolver, canonical, installation):
         shutil.copyfile(source / "DLLs" / name, runtime / name)
     for name in ("_datetime.pyd", "math.pyd", "_struct.pyd", "libffi-8.dll", "libffi-7.dll",
                  "_asyncio.pyd", "_queue.pyd", "_hashlib.pyd", "_ssl.pyd", "libcrypto-3.dll", "libssl-3.dll",
-                 "zlib.pyd", "_multiprocessing.pyd", "_bz2.pyd", "_decimal.pyd", "_lzma.pyd", "_uuid.pyd", "_zoneinfo.pyd"):
+                 "zlib.pyd", "_multiprocessing.pyd", "_bz2.pyd", "_decimal.pyd", "_lzma.pyd", "_uuid.pyd", "_zoneinfo.pyd",
+                 "unicodedata.pyd"):
         if (source / "DLLs" / name).is_file():
             shutil.copyfile(source / "DLLs" / name, runtime / name)
 

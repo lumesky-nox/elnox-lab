@@ -522,14 +522,14 @@ def _attestation(output, prefix):
 
 
 @contextmanager
-def _live_worker(windows, pid, *, terminate=False):
+def _live_worker(windows, pid, *, terminate=False, inherit=False):
     kernel = c.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
     kernel.OpenProcess.restype = w.HANDLE
     kernel.WaitForSingleObject.argtypes = (w.HANDLE, w.DWORD)
     kernel.WaitForSingleObject.restype = w.DWORD
     rights = 0x100000 | (0x0001 if terminate else 0)  # SYNCHRONIZE and optional PROCESS_TERMINATE
-    handle = kernel.OpenProcess(rights, False, pid)
+    handle = kernel.OpenProcess(rights, inherit, pid)
     if not handle:
         raise c.WinError(c.get_last_error())
     try:
@@ -862,12 +862,13 @@ def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, instal
     print(f"Terminating the authenticated ASGI supervisor signaled worker {pid} and withdrew its listener.")
 
 
-def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale, *, abrupt=False, epoch=None):
+def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale, *, abrupt=False, epoch=None,
+                           startupinfo=None, stop_storage=None):
     started = time.monotonic()
     with (windows.checked(scratch, directory=True, share_write=True),
           subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
                            stdin=subprocess.PIPE if epoch is not None else subprocess.DEVNULL,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, startupinfo=startupinfo) as process,
           ThreadPoolExecutor(max_workers=1) as pool):
         try:
             if epoch is not None:
@@ -880,6 +881,16 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
             if abrupt:
                 _terminate_asgi_supervisor(process, windows, pid, port, grants[0], nonce, installation)
                 return None
+            if stop_storage is not None:
+                with _live_worker(windows, pid) as (kernel, handle):
+                    _read_asgi_profile(port, grants[0], nonce, installation, epoch)
+                    stop_storage()
+                    if (process.wait(timeout=5) != 1 or kernel.WaitForSingleObject(handle, 0) != 0
+                            or "trusted storage owner withdrew (Win32 result 1067)" not in process.stderr.read()):
+                        raise RuntimeError("storage owner termination did not withdraw the exact worker")
+                _require_listener_withdrawal(port)
+                print("Terminating the trusted storage owner withdrew the real runner and its listener.")
+                return grants[-1], epoch.instance
             result = _check_asgi_requests(port, grants, nonce, installation, stale, epoch)
             if process.wait(timeout=6):
                 raise RuntimeError("canonical readiness server did not drain")
@@ -900,20 +911,30 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
 
 
 @contextmanager
-def _trusted_epoch(prefix, source, install_id, nonce, protocol):
+def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery):
     script = Path(__file__).resolve().with_name("windows_canonical_store.py")
     command = [sys.executable, "-I", "-S", "-B", script, prefix, source, "authority", nonce]
+    if recovery is not None:
+        command.extend(("--recovery", recovery))
     started = time.monotonic()
     with (subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE) as owner,
           ThreadPoolExecutor(max_workers=1) as pool):
+        forced = False
+
+        def interrupt():
+            nonlocal forced
+            owner.kill()
+            owner.wait(timeout=5)
+            forced = True
+
         try:
             raw = pool.submit(owner.stdout.read, protocol["OFFER_SIZE"]).result(timeout=20)
             if owner.poll() is not None or len(raw) != protocol["OFFER_SIZE"]:
                 raise RuntimeError("trusted storage exited before handing off its durable epoch")
             epoch = protocol["EpochOffer"].decode(raw, installation=install_id, generation=nonce)
             print(f"Trusted canonical epoch {epoch.epoch} ready in {round((time.monotonic() - started) * 1000)} ms.")
-            yield epoch
+            yield epoch, owner.pid, interrupt
         except (OSError, RuntimeError, ValueError) as exc:
             if owner.poll() is None:
                 owner.kill()
@@ -928,37 +949,47 @@ def _trusted_epoch(prefix, source, install_id, nonce, protocol):
                 owner.kill()
                 owner.wait(timeout=5)
                 raise
-        if code or owner.stdout.read(1):
+        if not forced and (code or owner.stdout.read(1)):
             raise RuntimeError(f"trusted storage did not close its lease cleanly: {owner.stderr.read()!r}")
 
 
 def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows, foreign, installation):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
-    def command(scratch, nonce):
-        return [launcher, "--python-epoch", runtime / "pythonw.exe", runtime, scratch, foreign, f"elnox.listener.{nonce}"]
-
     previous = stale = None
-    for attempt in (1, 2):
+    for attempt, recovery in enumerate((None, "seed", "verify"), start=1):
         scratch = generation / f"python-epoch-{attempt}"
         scratch.mkdir(mode=0o700)
         nonce = uuid4().hex
-        with _trusted_epoch(prefix, source, installation, nonce, protocol) as epoch:
-            if previous is not None and (epoch.epoch != previous.epoch + 1 or epoch.instance == previous.instance):
-                raise RuntimeError("fresh trusted storage generation did not advance its durable epoch and instance")
-            stale, _ = _verify_asgi_readiness(command(scratch, nonce), scratch, windows, nonce, installation, stale, epoch=epoch)
+        with (_trusted_epoch(prefix, source, installation, nonce, protocol, recovery) as (epoch, pid, interrupt),
+              _live_worker(windows, pid, inherit=True) as (_, watch)):
+            cmd = [launcher, "--python-epoch", runtime / "pythonw.exe", runtime, scratch, foreign,
+                   f"elnox.listener.{nonce}", str(watch)]
+            startup = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [watch]})
+            if previous is not None:
+                if epoch.epoch != previous.epoch + 1 or epoch.instance == previous.instance:
+                    raise RuntimeError("fresh trusted storage generation did not advance its durable epoch and instance")
+                if recovery == "verify":
+                    if epoch.recovered != 1:
+                        raise RuntimeError("fresh trusted storage did not recover the interrupted canonical admission")
+                    _reject_stale_epoch(cmd, generation, windows, startup, previous)
+            stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
+                                             startupinfo=startup, stop_storage=interrupt if recovery == "seed" else None)
             previous = epoch
+    print("Confined profile readiness advanced after storage-owner death and refused a previous-generation epoch offer.")
 
+
+def _reject_stale_epoch(command, generation, windows, startup, previous):
     scratch = generation / "python-epoch-stale"
     scratch.mkdir(mode=0o700)
+    rejected = [*command[:4], scratch, command[5], f"elnox.listener.{uuid4().hex}", command[-1]]
     with windows.checked(scratch, directory=True, share_write=True):
-        result = subprocess.run(command(scratch, uuid4().hex), cwd=launcher.parent, env=_environment(),
+        result = subprocess.run(rejected, cwd=command[0].parent, env=_environment(), startupinfo=startup,
                                 input=previous.encode(), capture_output=True, timeout=15, check=False)
     report = _listener_worker_report(scratch)
     if (result.returncode != 1 or b"ELNOX_CONFINED_LISTENER" in result.stdout
             or "epoch offer does not match the installation and generation" not in report):
         raise RuntimeError(f"confined runtime did not refuse a previous-generation storage offer: {report}")
-    print("Confined profile readiness verified two trusted durable epochs and refused a previous-generation epoch offer.")
 
 
 def _verify_provider_streams(launcher, worker, generation, windows, foreign):

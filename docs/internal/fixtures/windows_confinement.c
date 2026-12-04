@@ -528,12 +528,15 @@ typedef struct {
     HANDLE request;
     HANDLE reply;
     HANDLE worker;
+    HANDLE storage_owner;
     const char *generation;
     ULONGLONG deadline;
 } ProviderChannel;
 
 static DWORD live_channel(const ProviderChannel *channel)
 {
+    if (channel->storage_owner && WaitForSingleObject(channel->storage_owner, 0) != WAIT_TIMEOUT)
+        return ERROR_PROCESS_ABORTED;
     if (WaitForSingleObject(channel->worker, 0) != WAIT_TIMEOUT)
         return ERROR_BROKEN_PIPE;
     return GetTickCount64() < channel->deadline ? ERROR_SUCCESS : WAIT_TIMEOUT;
@@ -875,6 +878,8 @@ static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, e
         if (!error)
             error = wait_listener_ack(channel, (const BYTE *)"R", 1, NULL);
     }
+    if (!error && channel->storage_owner && WaitForSingleObject(channel->storage_owner, 0) != WAIT_TIMEOUT)
+        error = ERROR_PROCESS_ABORTED;
     if (listener != INVALID_SOCKET)
         closesocket(listener);
     WSACleanup();
@@ -889,7 +894,7 @@ static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, e
 
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
-                  wchar_t *python_root, enum fixture_mode mode)
+                  wchar_t *python_root, enum fixture_mode mode, HANDLE storage_owner)
 {
     BOOL python_listener = mode == PYTHON_LISTENER_PROBE || mode == PYTHON_IOCP_PROBE || uses_asgi(mode);
     BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE || python_listener;
@@ -1056,7 +1061,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         goto failed;
     if (broker) {
         DWORD admission_budget = uses_asgi(mode) ? 8000 : BROKER_WAIT_MS;
-        ProviderChannel channel = {request_read, reply_write, child.hProcess, generation, GetTickCount64() + admission_budget};
+        ProviderChannel channel = {request_read, reply_write, child.hProcess, storage_owner,
+                                   generation, GetTickCount64() + admission_budget};
         if (mode == LISTENER_TRANSFER_PROBE || python_listener) {
             phase = L"transfer the confined worker listener";
             error = publish_confined_listener(&channel, child.dwProcessId, mode,
@@ -1077,7 +1083,14 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         fflush(stdout);
     }
     phase = L"wait for confined worker";
-    DWORD wait = WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);
+    HANDLE observed[] = {child.hProcess, storage_owner};
+    DWORD wait = storage_owner ? WaitForMultipleObjects(2, observed, FALSE, FIXTURE_WAIT_MS)
+                               : WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);
+    if (storage_owner && wait == WAIT_OBJECT_0 + 1) {
+        phase = L"trusted storage owner withdrew";
+        error = ERROR_PROCESS_ABORTED;
+        goto finish;
+    }
     if (wait == WAIT_TIMEOUT) {
         error = WAIT_TIMEOUT;
         goto finish;
@@ -1139,17 +1152,24 @@ finish:
 
 int wmain(int argc, wchar_t **argv)
 {
-    if (argc == 7 && !wcscmp(argv[1], L"--python-epoch")) {
+    if (argc == 8 && !wcscmp(argv[1], L"--python-epoch")) {
         BYTE epoch_offer[EPOCH_OFFER_SIZE], extra;
         HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+        wchar_t *end;
+        HANDLE owner = (HANDLE)(uintptr_t)wcstoull(argv[7], &end, 10);
         DWORD count;
-        if (read_exact(input, epoch_offer, sizeof(epoch_offer))
+        if (!owner || *end || !SetHandleInformation(owner, HANDLE_FLAG_INHERIT, 0)
+            || WaitForSingleObject(owner, 0) != WAIT_TIMEOUT
+            || read_exact(input, epoch_offer, sizeof(epoch_offer))
             || ReadFile(input, &extra, 1, &count, NULL) || GetLastError() != ERROR_BROKEN_PIPE)
             return 1;
-        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, (const char *)epoch_offer, argv[3], PYTHON_EPOCH_PROBE);
+        int result = launch(argv[2], argv[4], argv[5], 0, argv[6], 0, (const char *)epoch_offer,
+                            argv[3], PYTHON_EPOCH_PROBE, owner);
+        CloseHandle(owner);
+        return result;
     }
     if (argc == 7 && !wcscmp(argv[1], L"--python"))
-        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE);
+        return launch(argv[2], argv[4], argv[5], 0, argv[6], 0, NULL, argv[3], DIRECT_PROBE, NULL);
     if (argc == 8 && (!wcscmp(argv[1], L"--python-listener") || !wcscmp(argv[1], L"--python-iocp")
                      || !wcscmp(argv[1], L"--python-asgi"))) {
         wchar_t *end;
@@ -1159,14 +1179,14 @@ int wmain(int argc, wchar_t **argv)
             return 1;
         enum fixture_mode mode = !wcscmp(argv[1], L"--python-asgi") ? PYTHON_ASGI_PROBE
             : !wcscmp(argv[1], L"--python-iocp") ? PYTHON_IOCP_PROBE : PYTHON_LISTENER_PROBE;
-        return launch(argv[2], argv[4], argv[5], (unsigned short)scenario, argv[6], 0, NULL, argv[3], mode);
+        return launch(argv[2], argv[4], argv[5], (unsigned short)scenario, argv[6], 0, NULL, argv[3], mode, NULL);
     }
     if (argc == 9 && !wcscmp(argv[1], L"--python-stream")) {
         char proof[PROVIDER_PROOF_SIZE];
         if (!load_identifier(argv[8], proof))
             return 1;
         return launch(argv[2], argv[4], argv[5], 0, argv[6], (unsigned short)wcstoul(argv[7], NULL, 10),
-                      proof, argv[3], PYTHON_STREAM_PROBE);
+                      proof, argv[3], PYTHON_STREAM_PROBE, NULL);
     }
     if (argc != 8 && argc != 9)
         return 1;
@@ -1182,6 +1202,6 @@ int wmain(int argc, wchar_t **argv)
         mode = (enum fixture_mode)selected;
     }
     return launch(argv[1], argv[2], argv[3], (unsigned short)wcstoul(argv[4], NULL, 10), argv[5],
-                  (unsigned short)wcstoul(argv[6], NULL, 10), proof, NULL, mode);
+                  (unsigned short)wcstoul(argv[6], NULL, 10), proof, NULL, mode, NULL);
 }
 #endif
