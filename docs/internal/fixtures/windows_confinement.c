@@ -50,12 +50,43 @@ static int loopback_denial(unsigned short port)
         address.sin_family = AF_INET;
         address.sin_port = htons(port);
         address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        error = connect(client, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
-            ? WSAGetLastError() : 0;
+        u_long nonblocking = 1;
+        if (ioctlsocket(client, FIONBIO, &nonblocking) == SOCKET_ERROR) {
+            error = WSAGetLastError();
+        } else {
+            error = connect(client, (struct sockaddr *)&address, sizeof(address)) == SOCKET_ERROR
+                ? WSAGetLastError() : 0;
+            if (error == WSAEWOULDBLOCK) {
+                fd_set writable, exceptional;
+                FD_ZERO(&writable);
+                FD_ZERO(&exceptional);
+                FD_SET(client, &writable);
+                FD_SET(client, &exceptional);
+                struct timeval timeout = {2, 0};
+                int ready = select(0, NULL, &writable, &exceptional, &timeout);
+                int length = sizeof(error);
+                if (!ready)
+                    error = WSAETIMEDOUT;
+                else if (ready == SOCKET_ERROR ||
+                         getsockopt(client, SOL_SOCKET, SO_ERROR, (char *)&error, &length) == SOCKET_ERROR)
+                    error = WSAGetLastError();
+            }
+        }
         closesocket(client);
     }
     WSACleanup();
     return error == WSAEACCES ? 0 : denial(LOOPBACK_TCP, (DWORD)error);
+}
+
+static void trace_step(const char *message)
+{
+    HANDLE trace = CreateFileW(L"worker-trace", FILE_APPEND_DATA, FILE_SHARE_READ, NULL,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (trace != INVALID_HANDLE_VALUE) {
+        DWORD written;
+        WriteFile(trace, message, (DWORD)strlen(message), &written, NULL);
+        CloseHandle(trace);
+    }
 }
 
 static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short port,
@@ -76,12 +107,14 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     if (!wrote || written != 8)
         return denial(SCRATCH_WRITE, write_error);
 
+    trace_step("scratch write succeeded\n");
     int result = file_denial(foreign, GENERIC_READ, FOREIGN_READ);
     if (!result)
         result = file_denial(foreign, GENERIC_WRITE, FOREIGN_WRITE);
     if (result)
         return result;
 
+    trace_step("foreign read and write denied\n");
     /* Compare the object because an uninherited numeric handle can be reused. */
     wchar_t path[32768];
     DWORD length = GetFinalPathNameByHandleW(unlisted, path, (DWORD)LENGTH(path), VOLUME_NAME_DOS);
@@ -98,6 +131,7 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     if (error != ERROR_ACCESS_DENIED)
         return denial(SUPERVISOR_HANDLE, error);
 
+    trace_step("unlisted handle absent and supervisor handle denied\n");
     STARTUPINFOW startup = {0};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION child = {0};
@@ -113,7 +147,11 @@ static int worker(const wchar_t *image, const wchar_t *foreign, unsigned short p
     error = GetLastError();
     if (error != ERROR_ACCESS_DENIED && error != ERROR_CHILD_PROCESS_BLOCKED)
         return denial(CHILD_PROCESS, error);
-    return loopback_denial(port);
+    trace_step("child process creation denied\n");
+    result = loopback_denial(port);
+    if (!result)
+        trace_step("loopback connection denied\n");
+    return result;
 }
 
 static DWORD grant_path(wchar_t *path, PSID sid, DWORD rights)
@@ -262,6 +300,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         error = ERROR_ACCESS_DENIED;
         goto finish;
     }
+    wprintf(L"AppContainer SID and job verified before resume.\n");
+    fflush(stdout);
     phase = L"resume confined worker";
     if (ResumeThread(child.hThread) != 1)
         goto failed;
@@ -278,7 +318,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         fwprintf(stderr, L"confined worker returned %lu (check %lu, native result %lu)\n",
                  exit_code, exit_code >> 16, exit_code & 0xffff);
     else
-        wprintf(L"AppContainer SID and job verified before resume. Native checks passed in %lld ms.\n",
+        wprintf(L"Native checks passed in %lld ms.\n",
                 (long long)((ended.QuadPart - started.QuadPart) * 1000 / frequency.QuadPart));
     goto finish;
 

@@ -254,9 +254,9 @@ def _verify_wal_crash(prefix, database, arguments):
         raise RuntimeError("abrupt SQLite exit did not retain WAL and SHM evidence")
     unexpected = database.with_name("state.db-unclassified")
     unexpected.write_bytes(b"preserve unfamiliar crash evidence")
-    before = [path.stat().st_size for path in sidecars]
+    before = [path.read_bytes() for path in sidecars]
     _refused(prefix, "unrecognized Windows retained session sidecar", *arguments)
-    if unexpected.read_bytes() != b"preserve unfamiliar crash evidence" or [p.stat().st_size for p in sidecars] != before:
+    if unexpected.read_bytes() != b"preserve unfamiliar crash evidence" or [p.read_bytes() for p in sidecars] != before:
         raise RuntimeError("Windows SQLite admission modified ambiguous crash evidence")
     unexpected.unlink()
 
@@ -323,37 +323,56 @@ def _verify_session_store(prefix):
 
 
 def _verify_confinement(prefix, native_image, digest, foreign):
-    api = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
-    context = api["_admit"](prefix / "code", "desktop", "fenko")
+    code = prefix / "code"
+    api = runpy.run_path(str(code / "elnox_bootstrap.py"))
+    context = api["_admit"](code, "desktop", "fenko")
     runtime = Path(context["runtime_root"])
-    image = runtime / "elnox-confinement.exe"
-    scratch = runtime / f"confinement-{uuid4().hex}"
-    scratch.mkdir(mode=0o700)
-    with native_image.open("rb") as source, image.open("xb") as target:
-        shutil.copyfileobj(source, target)
+    generation = f"confinement-{uuid4().hex}"
+    image = runtime / generation / "elnox-confinement.exe"
+    scratch = runtime / generation / "scratch"
+    with (api["_windows_desktop_lease"](code, context) as windows,
+          windows.checked(code / api["RECEIPT"], directory=False)):
+        if api["_admit"](code, "desktop", "fenko") != context:
+            raise RuntimeError("receipt changed before the confinement generation was admitted")
+        image.parent.mkdir(mode=0o700)
+        scratch.mkdir(mode=0o700)
+        with native_image.open("rb") as source, image.open("xb") as target:
+            shutil.copyfileobj(source, target)
+        with (windows.checked(image.parent, directory=True),
+              windows.checked(image, directory=False),
+              windows.checked(scratch, directory=True, share_write=True)):
+            with image.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise RuntimeError("Windows confinement fixture image differs from its build digest")
+            _run_confinement(image, scratch, foreign)
 
+
+def _run_confinement(image, scratch, foreign):
     expected = foreign.read_bytes()
-    with (api["_windows_desktop_lease"](prefix / "code", context) as windows,
-          windows.checked(image, directory=False),
-          windows.checked(scratch, directory=True, share_write=True),
-          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized):
-        with image.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                raise RuntimeError("Windows confinement fixture image differs from its build digest")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unauthorized:
         unauthorized.bind(("127.0.0.1", 0))
         unauthorized.listen(1)
+        with socket.create_connection(unauthorized.getsockname(), timeout=2):
+            accepted, _ = unauthorized.accept()
+            accepted.close()
         result = subprocess.run(
             [image, scratch, foreign, str(unauthorized.getsockname()[1]), f"elnox.fixture.{uuid4().hex}"],
-            cwd=runtime, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
+            cwd=image.parent, env=_environment(), capture_output=True, text=True, timeout=45, check=False,
         )
-        if result.returncode:
-            raise RuntimeError(f"AppContainer confinement fixture exited {result.returncode}\n{result.stderr}")
-        if list(scratch.iterdir()) != [scratch / "worker-ok"] or (scratch / "worker-ok").read_bytes() != b"confined":
-            raise RuntimeError("confined worker did not demonstrate its expected scratch write")
-        if foreign.read_bytes() != expected:
-            raise RuntimeError("confined worker changed the unrelated canary")
-        print(result.stdout.strip())
-        print("Native scratch write, foreign read/write, handle inheritance, child creation and loopback checked")
+    trace = scratch / "worker-trace"
+    evidence = trace.read_text(encoding="ascii") if trace.is_file() else ""
+    if result.returncode:
+        raise RuntimeError(
+            f"AppContainer confinement fixture exited {result.returncode}\n{result.stdout}{result.stderr}{evidence}"
+        )
+    if ({path.name for path in scratch.iterdir()} != {"worker-ok", "worker-trace"}
+            or (scratch / "worker-ok").read_bytes() != b"confined"
+            or not evidence.endswith("loopback connection denied\n")):
+        raise RuntimeError("confined worker did not demonstrate its expected scratch write")
+    if foreign.read_bytes() != expected:
+        raise RuntimeError("confined worker changed the unrelated canary")
+    print(result.stdout.strip())
+    print(evidence.strip())
 
 
 def verify_source_install(root, *, native_image=None, native_digest=None):
@@ -535,9 +554,9 @@ def main():
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
-        verify_source_install(root, native_image=args.confined_worker, native_digest=args.worker_digest)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
+        verify_source_install(root, native_image=args.confined_worker, native_digest=args.worker_digest)
     print("Windows receipt admission and source installation checks passed")
 
 
