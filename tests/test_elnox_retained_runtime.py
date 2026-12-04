@@ -511,3 +511,44 @@ registerHooks({{
     assert len(generations) == 2
     assert [row["id"] for row in _sessions(installed, "fenko")] == [saved["id"]]
     assert len(provider.requests) == 1
+
+
+def test_owned_desktop_chat_ipc_streams_and_resumes_against_installed_gateways(installed):
+    prefix, peer, env, provider = installed
+    _cli(installed, "chat", "--prompt", "Enroll the retained store for the desktop fixture")
+    _enroll_desktop(prefix, peer, env)
+    node = shutil.which("node")
+    driver = peer.parent / "owned-chat.mjs"
+    fixture = _SOURCE / "docs/internal/fixtures/owned_desktop_chat.mjs"
+    build = f"""
+import {{ elnoxDesktopBuild }} from {json.dumps((_SOURCE / 'apps/desktop/scripts/bundle-electron-main.mjs').as_uri())};
+import {{ workspaceTool }} from {json.dumps((_SOURCE / 'scripts/build/frontend-common.mjs').as_uri())};
+import {{ pathToFileURL }} from 'node:url';
+const [source, out, prefix, python, fixture] = process.argv.slice(1);
+const {{ build }} = await import(pathToFileURL(workspaceTool(source, 'apps/desktop', 'esbuild')).href);
+await build({{ platform: 'node', format: 'esm', bundle: true, outfile: out, entryPoints: [fixture],
+  banner: {{ js: "import {{ createRequire }} from 'node:module'; const require = createRequire(import.meta.url);" }},
+  define: {{ __ELNOX_DESKTOP_BUILD__: JSON.stringify(elnoxDesktopBuild(source, prefix, python)) }} }});
+"""
+    subprocess.run([node, "--input-type=module", "-e", build, str(_SOURCE), str(driver), str(prefix),
+                    str(Path(sys.executable).resolve()), str(fixture)],
+                   cwd=_SOURCE, check=True, capture_output=True, text=True, timeout=30)
+
+    def run(*args):
+        result = subprocess.run([node, driver, *args], cwd=peer, env=env, capture_output=True,
+                                text=True, check=False, timeout=90)
+        assert result.returncode == 0, result.stderr
+        assert not list((prefix / "runtime").iterdir())
+        assert not list((prefix / "desktop-state").glob("Singleton*"))
+        return json.loads(result.stdout)
+
+    first = run()
+    resumed = run(first["session_id"])
+    assert first["instance_id"] != resumed["instance_id"]
+    assert resumed["session_id"] == first["session_id"]
+    assert len(provider.requests) == 3
+    final_messages = provider.requests[-1]["body"]["messages"]
+    assert [(row["role"], _user_text(row["content"])) for row in final_messages if row["role"] in {"user", "assistant"}] == [
+        ("user", "First desktop chat turn"), ("assistant", "Retained fixture answer."),
+        ("user", "Continue the desktop chat"),
+    ]

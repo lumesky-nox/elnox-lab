@@ -50,7 +50,7 @@ function installedDesktopReceipt(code, uid) {
   }
 }
 
-function elnoxDesktopBuild(source, install, interpreter) {
+export function elnoxDesktopBuild(source, install, interpreter) {
   const uid = process.getuid?.()
   if (process.platform !== 'linux' || !uid || uid !== process.geteuid?.() || process.getgid?.() !== process.getegid?.()) {
     throw new Error('The elnox desktop admission build requires unprivileged Linux')

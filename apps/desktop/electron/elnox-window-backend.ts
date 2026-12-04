@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { type Readable } from 'node:stream'
 
 import { checkedBackend, type leaseElnoxDesktopState } from './elnox-startup'
@@ -67,7 +68,7 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
   stderr.on('data', (chunk: string) => { diagnostics = (diagnostics + chunk).slice(-MAX_FRAME) })
   sourcePipe.end(source)
 
-  async function readStatus() {
+  async function exchange<T>(command: string | undefined, decode: (response: string) => T): Promise<T> {
     if (pending || stopping || failure) {
       throw new Error('owned desktop backend cannot accept another status read')
     }
@@ -77,7 +78,7 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
     try {
       lease.checkState()
 
-      if (instance) { stdin.write('status\n') }
+      if (command) { stdin.write(command + '\n') }
       const frame = await within(responses.next(), instance ? 10000 : 45000)
 
       if (frame === TIMEOUT) {
@@ -96,7 +97,21 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
       }
 
       lease.checkState()
-      const checked = checkedBackend(frame.value, lease.context)
+
+      return decode(frame.value)
+    } catch (error) {
+      // One request owns the pending stdout read. After a failure a late
+      // response must never be mistaken for the answer to another command.
+      failure = error instanceof Error ? error : new Error('owned desktop backend exchange failed')
+      throw failure
+    } finally {
+      pending = false
+    }
+  }
+
+  function readStatus() {
+    return exchange(instance ? 'status' : undefined, frame => {
+      const checked = checkedBackend(frame, lease.context)
 
       if (instance && instance !== checked.instance) {
         throw new Error('owned desktop backend generation changed during the window lifetime')
@@ -105,9 +120,33 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
       instance = checked.instance
 
       return checked
-    } finally {
-      pending = false
+    })
+  }
+
+  function chatGrant() {
+    if (!instance) {
+      return Promise.reject(new Error('the owned backend status must be verified before opening chat'))
     }
+
+    return exchange('chat-grant', frame => {
+      const grant = JSON.parse(frame) as { url?: unknown; protocols?: unknown; profile_id?: unknown;
+        instance_id?: unknown; authority_epoch?: unknown } | null
+
+      const listener = typeof grant?.url === 'string' && /^ws:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/api\/ws$/.exec(grant.url)
+      const profile = grant?.profile_id
+      const protocols = grant?.protocols
+      const epoch = grant?.authority_epoch
+
+      if (!listener || Number(listener[1]) > 65535 || typeof profile !== 'string'
+          || path.dirname(profile) !== lease.context.runtime_root || !/^elnox-session-[a-f0-9]{32}$/.test(path.basename(profile))
+          || !Array.isArray(protocols) || protocols.length !== 2 || protocols[0] !== 'hermes-gateway-v1'
+          || typeof protocols[1] !== 'string' || !/^hermes-gateway-ticket\.[A-Za-z0-9_-]{43}$/.test(protocols[1])
+          || grant?.instance_id !== instance || typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 1) {
+        throw new Error('the chat grant does not match the verified desktop gateway')
+      }
+
+      return { url: listener[0], protocols: [protocols[0], protocols[1]], profile, instance, epoch }
+    })
   }
 
   function stop() {
@@ -134,5 +173,5 @@ export function startElnoxWindowBackend(lease: ReturnType<typeof leaseElnoxDeskt
     return stopping
   }
 
-  return { readStatus, stop }
+  return { readStatus, chatGrant, stop }
 }

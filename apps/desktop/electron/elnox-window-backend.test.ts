@@ -6,8 +6,17 @@ import { expect, test, vi } from 'vitest'
 import { startElnoxWindowBackend } from './elnox-window-backend'
 
 const INITIAL_INSTANCE = 'a'.repeat(32)
+const RUNTIME = '/owned/runtime'
 
-function checkedBroker(nextInstance = INITIAL_INSTANCE) {
+const CHAT_GRANT = {
+  url: 'ws://127.0.0.1:48110/api/ws',
+  protocols: ['hermes-gateway-v1', 'hermes-gateway-ticket.' + 'T'.repeat(43)],
+  profile_id: RUNTIME + '/elnox-session-' + 'a'.repeat(32),
+  instance_id: INITIAL_INSTANCE,
+  authority_epoch: 1
+}
+
+function checkedBroker(nextInstance = INITIAL_INSTANCE, grant = CHAT_GRANT) {
   const snapshot = (instance: string) => ({
     health: { ok: true, auth_required: true, version: 'fixture' },
     active_profile: { active: 'fenko', current: 'fenko', instance_id: instance },
@@ -21,10 +30,10 @@ function checkedBroker(nextInstance = INITIAL_INSTANCE) {
     const readline = require('node:readline')
     process.stdout.write(process.argv[1] + '\\n')
     readline.createInterface({ input: process.stdin }).on('line', command => {
-      if (command !== 'status') process.exit(1)
-      process.stdout.write(process.argv[2] + '\\n')
+      if (command !== 'status' && command !== 'chat-grant') process.exit(1)
+      process.stdout.write(process.argv[command === 'status' ? 2 : 3] + '\\n')
     })
-  `, JSON.stringify(snapshot(INITIAL_INSTANCE)), JSON.stringify(snapshot(nextInstance))])
+  `, JSON.stringify(snapshot(INITIAL_INSTANCE)), JSON.stringify(snapshot(nextInstance)), JSON.stringify(grant)])
 
   return controller(child)
 }
@@ -36,7 +45,7 @@ function controller(child: ChildProcess) {
     checkState,
     context: {
       identity: { product: 'elnox', installation_id: 'fixture', principal: 'fixture' },
-      code_root: '', data_root: '', runtime_root: '', desktop_user_data: '', profile_home: '', shared_auth_dir: '',
+      code_root: '', data_root: '', runtime_root: RUNTIME, desktop_user_data: '', profile_home: '', shared_auth_dir: '',
       profile: 'fenko'
     },
     spawnBroker: () => ({ child, sourcePipe: new PassThrough().resume(), source: Buffer.from('fixture') })
@@ -95,6 +104,38 @@ test('reports a readiness deadline separately from an early exit', async () => {
     await read
   } finally {
     vi.useRealTimers()
+    await backend.stop()
+  }
+})
+
+test('opens chat after verifying broker status for the admitted instance', async () => {
+  const { backend } = checkedBroker()
+
+  try {
+    await expect(backend.chatGrant()).rejects.toThrow('status must be verified')
+    await backend.readStatus()
+    await expect(backend.chatGrant()).resolves.toMatchObject({
+      instance: INITIAL_INSTANCE, profile: CHAT_GRANT.profile_id, epoch: 1, url: CHAT_GRANT.url
+    })
+  } finally {
+    await backend.stop()
+  }
+})
+
+test.each([
+  { url: 'ws://example.invalid:48110/api/ws' },
+  { url: CHAT_GRANT.url + '?ticket=raw' },
+  { profile_id: '/foreign/elnox-session-' + 'a'.repeat(32) },
+  { instance_id: 'b'.repeat(32) },
+  { authority_epoch: 0 }
+])('refuses a chat grant outside the pinned authority', async (wrong) => {
+  const { backend } = checkedBroker(INITIAL_INSTANCE, { ...CHAT_GRANT, ...wrong })
+
+  try {
+    await backend.readStatus()
+    await expect(backend.chatGrant()).rejects.toThrow('does not match the verified desktop gateway')
+    await expect(backend.chatGrant()).rejects.toThrow('cannot accept')
+  } finally {
     await backend.stop()
   }
 })

@@ -1175,9 +1175,12 @@ def main() -> int:
             if broker_fd is not None:
                 if args.hold_desktop_window_backend is not None:
                     _check_window_channel()
+                    operation = "desktop-window-broker"
                 elif not stat.S_ISFIFO(os.fstat(0).st_mode):
                     raise BootstrapRefusal("the owned desktop backend requires a private supervisor pipe")
-                return _launch_disposable_session(code, result, "desktop-broker", None, surface="desktop")
+                else:
+                    operation = "desktop-broker"
+                return _launch_disposable_session(code, result, operation, None, surface="desktop")
     except (BootstrapRefusal, OSError, ValueError, ImportError, SyntaxError, subprocess.TimeoutExpired) as exc:
         print(f"elnox bootstrap refused: {exc}", file=sys.stderr)
         return 1

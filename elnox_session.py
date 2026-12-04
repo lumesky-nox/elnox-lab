@@ -502,24 +502,27 @@ def _desktop_backend_probe(gateway, profile, installation):
     return {"health": health, "active_profile": active, "status": status}
 
 
-def _desktop_backend_broker(gateway, profile, installation):
+def _desktop_backend_broker(gateway, profile, installation, *, window=False):
     """Hold one checked backend for the supervisor pipe's lifetime."""
     from select import select
 
-    status_command = b"status\n"
+    commands = (b"status\n", b"chat-grant\n") if window else (b"status\n",)
+    limit = max(map(len, commands))
     pending = b""
     print(json.dumps(_desktop_backend_probe(gateway, profile, installation)), flush=True)
     while gateway.process.poll() is None:
         if not select([0], [], [], 0.25)[0]:
             continue
-        chunk = os.read(0, len(status_command) + 1 - len(pending))
+        chunk = os.read(0, limit + 1 - len(pending))
         if not chunk:
             return  # The desktop closed its pipe or died.
         pending += chunk
-        if pending == status_command:
-            print(json.dumps(_desktop_backend_probe(gateway, profile, installation)), flush=True)
+        if pending in commands:
+            result = (_desktop_backend_probe(gateway, profile, installation) if pending == b"status\n"
+                      else {**gateway.grant(), "authority_epoch": gateway.identity[1]})
+            print(json.dumps(result), flush=True)
             pending = b""
-        elif not status_command.startswith(pending):
+        elif not any(command.startswith(pending) for command in commands):
             raise ValueError("unsupported owned desktop backend command")
     raise ValueError("the owned desktop gateway generation exited")
 
@@ -537,8 +540,8 @@ def run(code, worker_root, root_fd, operation, prompt, profile, *, surface, prof
         if operation == "desktop-probe":
             print(json.dumps(_desktop_backend_probe(gateway, profile_name, installation)))
             return 0
-        if operation == "desktop-broker":
-            _desktop_backend_broker(gateway, profile_name, installation)
+        if operation in ("desktop-broker", "desktop-window-broker"):
+            _desktop_backend_broker(gateway, profile_name, installation, window=operation == "desktop-window-broker")
             return 0
         sys.path.insert(0, str(worker_root / "dependencies"))
         asyncio.run(_text_client(gateway, operation, prompt, profile, retained, resume))
