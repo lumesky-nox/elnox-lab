@@ -240,14 +240,18 @@ def test_upgrade_refusals_do_not_write(installed_and_candidate, repository, case
 
 
 @pytest.mark.platforms("linux", "macos")
-def test_staging_cannot_use_a_redirected_hermes_temp_directory(repository):
+@pytest.mark.parametrize("alias", [False, True])
+def test_staging_cannot_use_a_redirected_hermes_temp_directory(repository, alias):
     path, pin = package_for(repository, commit(repository))
     peer = path.parent / "Hermes home fixture"
     peer.mkdir()
     sentinel = peer / "existing"
     sentinel.write_bytes(b"fixture")
     prefix = path.parent / "elnox"
-    env = dict(os.environ, HERMES_HOME=str(peer), TMPDIR=str(peer))
+    redirected = path.parent / "temp alias" if alias else peer
+    if alias:
+        redirected.symlink_to(peer, target_is_directory=True)
+    env = dict(os.environ, HERMES_HOME=str(peer), TMPDIR=str(redirected))
     result = subprocess.run(
         [sys.executable, "-I", "-S", "-B", str(ROOT / "scripts/elnox_distribution.py"),
          "install", "--package", str(path), "--manifest-sha256", pin, "--prefix", str(prefix)],
@@ -257,3 +261,41 @@ def test_staging_cannot_use_a_redirected_hermes_temp_directory(repository):
     assert "overlaps a foreign root" in result.stderr
     assert {item.name: item.read_bytes() for item in peer.iterdir()} == {"existing": b"fixture"}
     assert not prefix.exists()
+
+
+@pytest.mark.platforms("linux", "macos")
+def test_staging_refuses_shared_writable_nonsticky_parent(tmp_path, monkeypatch):
+    from scripts.elnox_dist.staging import private_stage
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o777)
+    monkeypatch.setenv("TMPDIR", str(shared))
+    with pytest.raises(source.DistributionRefusal, match="writable by another principal"), private_stage([]):
+        pytest.fail("unprotected staging parent was used")
+    assert not list(shared.iterdir())
+
+
+@pytest.mark.platforms("linux", "macos")
+def test_upgrade_refuses_an_ancestor_as_a_rollback(installed_and_candidate):
+    prefix, _, command = installed_and_candidate
+    baseline = Path(command[command.index("--installed-package") + 1])
+    baseline_pin = command[command.index("--installed-manifest-sha256") + 1]
+    candidate = Path(command[command.index("--package") + 1])
+    candidate_pin = command[command.index("--manifest-sha256") + 1]
+    newer = prefix.parent / "newer installation"
+    subprocess.run([*command[:5], "install", "--package", str(candidate),
+                    "--manifest-sha256", candidate_pin, "--prefix", str(newer)],
+                   check=True, capture_output=True, timeout=30)
+    newer_receipt = newer / "code/.elnox-install.json"
+    before = newer_receipt.read_bytes()
+    for flag, value in (
+        ("--prefix", newer), ("--installation-id", json.loads(before)["installation_id"]),
+        ("--installed-package", candidate), ("--installed-manifest-sha256", candidate_pin),
+        ("--package", baseline), ("--manifest-sha256", baseline_pin),
+    ):
+        _set_arg(command, flag, value)
+    code, refusal = _plan(command)
+    assert code == 2
+    assert "rollback is unapproved" in refusal["message"]
+    assert newer_receipt.read_bytes() == before

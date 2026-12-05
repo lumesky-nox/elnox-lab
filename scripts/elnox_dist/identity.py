@@ -71,7 +71,7 @@ def _binary_identity(target: str, value: object, app_id: str) -> PackageIdentity
     if (system == "darwin" and package_id != app_id) or "hermes" in package_id.casefold():
         raise DistributionRefusal("package identifier does not match elnox product identity")
     publisher = _text(config, "publisher", r"CN=[^\r\n]{1,120}" if system == "win32" else r"[^\r\n]{1,120}")
-    if "nous research" in publisher.casefold() or "nousresearch" in publisher.casefold():
+    if not publisher.strip() or "nous research" in publisher.casefold() or "nousresearch" in publisher.casefold():
         raise DistributionRefusal("upstream publisher is outside the elnox distribution")
     signing = _text(config, "signing", _FORMATS[system][package_format])
     signing_identity = _text(config, "signing_identity", r"[^\x00-\x20]{1,160}")

@@ -67,20 +67,24 @@ Unchanged installed bytes can match several commits, so preserve the initial
 verified package and its digest in the deployment record. The plan records
 this association and rechecks installed evidence at the end.
 
-Candidate ZIPs are complete inputs. An interrupted package fails verification.
-A new rehearsal uses a new private staging directory and never consumes a
-leftover one. Successful and refused plans leave the installed state
-untouched. They contain `activation: unavailable`. No apply, rollback, download,
-runtime stop or lease-acquisition command is exposed.
+Preparation proceeds through package verification, native observation,
+baseline and ancestry checks, optional staging, and a final native
+observation. Any refusal ends the attempt. An interrupted package fails
+verification and must be supplied again. A new rehearsal creates a new private
+stage. Plans and refusals report `activation: unavailable` and leave the
+installation untouched.
 
 The Desktop may display `result`, `message` on refusal, and the candidate
 commit, file changes and restart requirements on a successful plan. Alt 1
-owns any future checked API to return the native installation ID, native
-directory and payload observations, and receipt revision. Actual application
-needs durable source revision enrollment, atomic receipt mutation coordinated
-with an exclusive native runtime lease, and a recovery protocol that covers
-interrupted replacement. The planner uses the retained native verifier for
-observations and leaves those interfaces unchanged.
+owns any future checked API to return the native installation ID, principal,
+target, canonical directories and identities, a receipt generation, the
+enrolled source commit and package digest, and the native payload/runtime
+digest inventory. Runtime enrollment should accept verified artifact
+descriptors bound to that installation, target and expected receipt
+generation. Applying an upgrade requires a fresh check of the generation,
+an exclusive native runtime lease, atomic receipt mutation, and recovery
+across interrupted replacement. The planner currently reuses the retained
+native verifier for read-only observations.
 
 ## Binary release identity input
 
@@ -191,6 +195,37 @@ remain as recorded in [UPSTREAM.md](UPSTREAM.md).
    decision list. Integrate through the maintainer's reviewed branch workflow.
 
 ## Verification
+
+### Owned source distribution milestones
+
+| Coverage | Result and boundary |
+| --- | --- |
+| Local Linux x64 | Native unprivileged installation, repeated setup, launcher status/version, both coexistence orders with a synthetic Hermes survivor, overlap and damaged receipt refusal, interrupted package refusal, stale staging and concurrent setup. |
+| Hosted Ubuntu x64, macOS Intel and Apple Silicon, Windows x64 | All four native source lanes passed at `989129b0`. The fixture checks the retained receipt-admission entry on macOS and Windows and asserts the existing product-command gate. Windows exercises PowerShell and CMD under a standard user. [Native CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47486266885) |
+| Earlier hosted attempt | Ubuntu passed. Both macOS jobs exposed the existing product-command gate. The Windows fixture inherited the administrator's profile paths. The next run exercised the supported native admission route and corrected the Windows account environment. [First native CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47485860810) |
+| Offline fixtures | Deterministic ZIPs from immutable Git objects, changed bytes and missing notices, unsupported targets, independent config validation, checkout ancestry and rollback refusal, concurrent read-only plans, and preserved installation evidence. |
+| Pending native capabilities | Linux ARM64 runner evidence, a killed process during Windows or macOS native prefix publication, real Hermes services and installed runtime ownership, ordinary packaged macOS/Windows product commands, and signed upgrades. The tested survivors use synthetic configuration, credentials and runtime markers. |
+
+The final focused Linux suite passed 158 tests with zero failures and one
+Windows-only legacy staged-Git case skipped. It covered the source package,
+package identity, existing installers and upstream separation. Ruff, staged
+repository checks, Bash syntax and actionlint passed.
+
+The touched surfaces are the three `scripts/install-elnox*` wrappers,
+`scripts/elnox_distribution.py`, `scripts/elnox_dist/`, the native rehearsal
+driver and workflow, and the source-package and release-identity test files.
+Adopt the offline verifier first, then have Desktop display the read-only
+plan result. The next integration is Alt 1's stable installed-build
+observation and source revision enrollment. Owner-selected identities and
+native signed receiver verification precede a binary adapter.
+
+On environments with an unmapped or shared-writable system temporary
+directory, set `TMPDIR` to an existing account-owned directory outside
+installed roots. Native source setup also checks its own prefix, roster and
+receipt. The ZIP and config pins identify bytes from an independent trusted
+record. Rehearsal sources do not carry production signatures.
+
+### Inherited distribution guard baseline
 
 - The broad focused Python run passed 494 tests across 25 files. It skipped
   15 Windows-only cases on Linux. The final follow-up passed 283 tests across

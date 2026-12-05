@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 from uuid import uuid4
 
@@ -25,19 +26,30 @@ def _check_stage(path: Path, protected: list[Path]) -> None:
         from elnox_bootstrap import WindowsReceipt
         from scripts.install_elnox_windows import _check_prefix, _peer_roots
 
-        _check_prefix(WindowsReceipt(), path, Path(__file__).resolve().parents[2], _peer_roots(protected))
+        windows = WindowsReceipt()
+        with windows.checked(path.parent, directory=True):
+            _check_prefix(windows, path, Path(__file__).resolve().parents[2], _peer_roots(protected))
     else:
         from scripts.install_elnox import _check_peer_boundaries, _read_only_peer_roots
 
-        _check_peer_boundaries(path, _read_only_peer_roots(os.getuid(), protected))
+        uid = os.getuid()
+        _check_peer_boundaries(path, _read_only_peer_roots(uid, protected))
+        for ancestor in path.parents:
+            if ancestor == ancestor.parent:
+                continue  # Replacing the filesystem root requires OS-level authority.
+            info = ancestor.lstat()
+            mode = info.st_mode
+            if (not stat.S_ISDIR(mode) or info.st_uid not in {0, uid}
+                    or (mode & 0o022 and not mode & stat.S_ISVTX)):
+                raise DistributionRefusal("source staging directory is writable by another principal")
 
 
 @contextmanager
 def private_stage(protected: list[Path]):
     parent = _temporary_parent()
     path = parent / f"elnox-source-{uuid4().hex}"
-    _check_stage(path, protected)
     parent_id = parent.stat()
+    _check_stage(path, protected)
     path.mkdir(mode=0o700)
     identity = path.lstat()
     try:

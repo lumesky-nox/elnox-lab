@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -40,6 +41,18 @@ def _seed_hermes(peer):
     (peer / ".env").write_text("SYNTHETIC_HERMES_VALUE=fixture\n", encoding="utf-8")
     (peer / "hermes_bootstrap.py").touch()
     (peer / "config.yaml").write_text("model: synthetic-hermes\n", encoding="utf-8")
+    (peer / "install-stamp.json").write_text('{"product":"hermes","distribution":"fixture"}', encoding="utf-8")
+    runtime = peer / "runtime"
+    runtime.mkdir()
+    (runtime / "owner.json").write_text('{"product":"hermes","identity":"synthetic-peer"}', encoding="utf-8")
+    commands = peer / "bin"
+    commands.mkdir()
+    launcher = commands / ("hermes.cmd" if sys.platform == "win32" else "hermes")
+    command = "@echo off\necho synthetic Hermes launcher\n" if sys.platform == "win32" else (
+        "#!/bin/sh\nprintf '%s\\n' 'synthetic Hermes launcher'\n"
+    )
+    launcher.write_text(command, encoding="utf-8")
+    launcher.chmod(0o700)
 
 
 def _check_native(prefix, env):
@@ -66,7 +79,8 @@ def _coexistence(tools, lane, package, pin, *, hermes_first):
     lane.mkdir(mode=0o700)
     prefix = lane / ("elnox name with spaces " * 3 + "prefix")
     peer = lane / ".hermes"
-    env = dict(os.environ, HERMES_HOME=str(peer), ELNOX_PYTHON=sys.executable)
+    env = dict(os.environ, HERMES_HOME=str(peer), HERMES_RUNTIME_DIR=str(peer / "runtime"),
+               ELNOX_PYTHON=sys.executable)
     if hermes_first:
         _seed_hermes(peer)
     survivor = _snapshot(peer)
@@ -87,6 +101,10 @@ def _coexistence(tools, lane, package, pin, *, hermes_first):
     refusal = _run(_installer(tools, package, pin, peer, peer, cmd=True), env, succeeds=False)
     if "refused" not in refusal.stderr or _snapshot(peer) != survivor or _snapshot(prefix) != installed:
         raise RuntimeError("repeat setup or overlap refusal changed an existing installation")
+    command = "hermes.cmd" if sys.platform == "win32" else "hermes"
+    search = os.pathsep.join((str(peer / "bin"), env.get("PATH", os.defpath)))
+    if Path(shutil.which(command, path=search) or "") != peer / "bin" / command:
+        raise RuntimeError("Hermes executable selection changed during elnox installation")
     receipt = prefix / "code/.elnox-install.json"
     receipt.write_bytes(b"{}")
     refusal = _run(_installer(tools, package, pin, prefix, peer), env, succeeds=False)
