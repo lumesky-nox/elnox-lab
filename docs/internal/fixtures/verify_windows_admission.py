@@ -309,6 +309,7 @@ def _verify_session_store(prefix):
             if not all(database.with_name(database.name + extension).is_file() for extension in ("-wal", "-shm")):
                 raise RuntimeError("leased Windows SQLite did not create its expected sidecars")
             _verify_pinned_sidecar_commit(windows, database, connection)
+    _verify_store_hard_link(prefix, database, arguments)
 
     result = _run(prefix, *arguments)
     if result.returncode or json.loads(result.stdout) != {"profile": "fenko", "storage": "ready"}:
@@ -329,6 +330,16 @@ def _verify_session_store(prefix):
     displaced.rename(database)
     print("Windows retained SQLite identity, lock contention, replacement refusal and reopen passed")
     _verify_wal_crash(prefix, database, arguments)
+
+
+def _verify_store_hard_link(prefix, database, arguments):
+    alias = database.with_name("fixture-db-alias")
+    os.link(database, alias)
+    try:
+        _refused(prefix, "unexpected object type or hard-linked file", *arguments)
+    finally:
+        alias.unlink()
+    print("Windows refused the enrolled database while a second NTFS hard link existed.")
 
 
 def _verify_partial_wal_refusal(store, windows, database):
@@ -355,8 +366,8 @@ def _verify_partial_wal_refusal(store, windows, database):
 def _verify_pinned_sidecar_commit(windows, database, connection):
     sidecars = tuple(database.with_name(database.name + suffix) for suffix in ("-wal", "-shm"))
     with ExitStack() as pins:
-        for path in sidecars:
-            pins.enter_context(windows.checked(path, directory=False, share_write=True))
+        identities = tuple(pins.enter_context(windows.checked(path, directory=False, share_write=True))[1]
+                           for path in sidecars)
         connection.execute("BEGIN IMMEDIATE")
         connection.execute("CREATE TABLE pinned_wal_probe (id TEXT PRIMARY KEY)")
         connection.execute("INSERT INTO pinned_wal_probe VALUES (?)", ("pinned-wal",))
@@ -367,7 +378,13 @@ def _verify_pinned_sidecar_commit(windows, database, connection):
                 continue
             raise RuntimeError(f"Windows allowed replacement of the pinned {path.name} during a transaction")
         connection.commit()
-    print("NTFS pins refused live WAL and SHM replacement through the SQLite commit.")
+        if connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0):
+            raise RuntimeError("SQLite could not checkpoint and truncate the pinned Windows WAL")
+        for path, expected in zip(sidecars, identities, strict=True):
+            with windows.checked(path, directory=False, share_write=True) as (_, actual):
+                if actual != expected:
+                    raise RuntimeError(f"SQLite changed the NTFS identity of {path.name} during checkpoint")
+    print("NTFS pins kept WAL and SHM identities through SQLite commit and truncate checkpoint.")
 
 
 def _verify_canonical_store(prefix, source):

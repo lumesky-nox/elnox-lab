@@ -1,10 +1,12 @@
 """Exercise the private Windows session verbs against the actual SQLite repositories."""
 
+import asyncio
 from contextlib import closing, contextmanager
 from dataclasses import replace
 from io import BytesIO
 import json
 import sqlite3
+from threading import Event
 
 import pytest
 
@@ -380,3 +382,32 @@ def test_provider_settlement_rolls_back_transcript_and_result_on_terminal_write_
     history = store.messages.read_resume_conversations(sid)
     for projection in (history.model, history.display):
         assert [(row.role, row.content) for row in projection] == [("user", "Name?"), ("assistant", "Fenko")]
+
+
+@pytest.mark.asyncio
+async def test_trusted_owner_cancels_claim_while_provider_is_opening(enrolled_store):
+    store, offer, database = enrolled_store
+    scope = str(database.parent / "sessions")
+    sid, _ = seed_local_receipt(store, offer.epoch, database.parent, compressed=False)
+    entered, ready = Event(), Event()
+
+    @contextmanager
+    def open_stream(_nonce):
+        entered.set()
+        assert ready.wait(3)
+        yield None  # A pre-dispatch cancel must skip stream.start().
+
+    owner = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
+    owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    owner.bind_text_provider(sid, "approved fixture", open_stream)
+    started = await owner._run_text_turn("stop-before-dispatch", "Name?", streaming=True)
+    admission = started["admission"]
+    control = f"{admission['admission_id']}\0{admission['execution_generation']}".encode()
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        assert await owner._turn_control(Operation.INTERRUPT_TURN, control) == (0, {"status": "requested"})
+    finally:
+        ready.set()
+    result = await asyncio.wait_for(owner._exchange.task, 3)
+    assert (result["admission"]["outcome"], result["response"]) == ("interrupted", "")
+    assert not store.messages.read_resume_conversations(sid).model
