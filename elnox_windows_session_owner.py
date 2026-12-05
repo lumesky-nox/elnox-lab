@@ -12,7 +12,7 @@ from elnox_windows_session_wire import (
     COMMAND_LIMIT, REQUEST, REQUEST_LIMIT, RESPONSE, RESPONSE_LIMIT, Operation, Refusal, receive, send,
 )
 from persistence.conversation.messages import ResumeTooLarge
-from persistence.conversation.sessions import NewSession
+from persistence.conversation.sessions import NewSession, SessionOrder, SessionQuery, SessionWindow
 from persistence.core.errors import AuthorityRefusal
 from persistence.core.identity import SessionId
 
@@ -23,6 +23,7 @@ _CLAIM_GENERATION = re.compile(rb"[1-9][0-9]{0,18}")
 _TRANSCRIPT_ROWS = 256
 _RECOVERY_BINDINGS = 64
 _PENDING_RECEIPTS = 64
+_LIST_ROWS = 64
 
 
 def _owned_local_lineage(store, binding):
@@ -276,30 +277,75 @@ class SessionOwner:
         except AuthorityRefusal as exc:
             return (Refusal.STALE_CLAIM if exc.reason == "stale_generation" else Refusal.AUTHORITY), None
 
+    def _owns_row(self, row):
+        return (row is not None and row.profile_name == self.epoch.profile
+                and (self._actor is None or row.user_id == self._actor.subject))
+
+    def _list_sessions(self):
+        from gateway.session_policy import STORED_AS_LOCAL, SURFACES
+
+        local_sources = {"local", *STORED_AS_LOCAL, *(SURFACES[source] for source in STORED_AS_LOCAL)}
+        query = SessionQuery(sources=tuple(sorted(local_sources)), order=SessionOrder.LAST_ACTIVE)
+        entries = self.store.sessions.list_sessions(query, SessionWindow(limit=_LIST_ROWS), compact_rows=True)
+        sessions = []
+        for entry in entries:
+            lineage = entry.lineage_ids
+            if not self._owns_row(entry.session) or not all(
+                    self._owns_row(self.store.sessions.get(sid)) for sid in lineage):
+                continue
+            sessions.append({**_session_metadata(entry.session), "last_active": entry.last_active,
+                             "lineage_root": entry.lineage_root_id, "lineage": list(lineage)})
+        return 0, {"sessions": sessions}
+
+    def _end_idle(self, raw):
+        refusal, ref = self._bound_ref(raw)
+        if refusal:
+            return refusal, None
+        try:
+            self._authority.authorize(self._actor, ref, "session:control")
+            target = self._bound[ref.session_id]["target"]
+            self.store.bindings.end_idle(epoch=self.epoch.epoch, session_id=ref.session_id,
+                                         target_id=target, reason="desktop_close")
+        except AuthorityRefusal:
+            return Refusal.AUTHORITY, None
+        return 0, _session_metadata(self.store.sessions.get(target))
+
     def _resume(self, raw):
         if not _SESSION_ID.fullmatch(raw):
             return Refusal.INPUT, None
         session_id = SessionId(raw.decode("ascii"))
         row = self.store.sessions.get(session_id)
-        if row is None or row.profile_name != self.epoch.profile:
+        if not self._owns_row(row):
             return Refusal.MISSING, None
+        target = session_id
+        if self._actor is not None and self.store.bindings.binding_marks(session_id).policy:
+            try:
+                receipt = self.store.bindings.receipt(session_id)
+                if (receipt.principal_id != self._actor.subject or len(receipt.lineage) > _TRANSCRIPT_ROWS
+                        or not _owned_local_lineage(self.store, receipt)):
+                    return Refusal.MISSING, None
+                target = self.store.bindings.validate_lineage(receipt)
+            except AuthorityRefusal:
+                return Refusal.MISSING, None
         # Both projections can contain rows from the compression lineage. Validate the
         # complete lineage before projecting either view, including imported legacy rows.
-        lineage = self.store.lineage.resume_lineage_ids(session_id)
+        lineage = self.store.lineage.resume_lineage_ids(target)
         if len(lineage) > _TRANSCRIPT_ROWS:
             return Refusal.LIMIT, None
         for member in lineage:
             segment = self.store.sessions.get(member)
-            if segment is None or segment.profile_name != self.epoch.profile:
+            if not self._owns_row(segment):
                 return Refusal.MISSING, None
         try:
-            self.store.messages.assert_resume_safe(session_id, max_messages=_TRANSCRIPT_ROWS)
+            self.store.messages.assert_resume_safe(target, max_messages=_TRANSCRIPT_ROWS)
         except ResumeTooLarge:
             return Refusal.LIMIT, None
-        history = self.store.messages.read_resume_conversations(session_id)
-        return 0, {"session": _session_metadata(row),
-                   "model": [item.as_openai_message() for item in history.model],
-                   "display": [item.as_openai_message() for item in history.display]}
+        history = self.store.messages.read_resume_conversations(target)
+        reply = {"session": _session_metadata(row), "model": [item.as_openai_message() for item in history.model],
+                 "display": [item.as_openai_message() for item in history.display]}
+        if target != session_id:
+            reply["target"] = target
+        return 0, reply
 
     def _dispatch(self, tag, body):
         if tag == Operation.RECOVERY and not body and not self._initialized:
@@ -309,13 +355,18 @@ class SessionOwner:
             return Refusal.OPERATION, None
         if tag == Operation.CREATE and not body:
             sid = SessionId(uuid4().hex)
-            self.store.sessions.create(NewSession(sid, "local", profile_name=self.epoch.profile))
+            subject = self._actor.subject if self._actor is not None else None
+            self.store.sessions.create(NewSession(sid, "local", profile_name=self.epoch.profile, user_id=subject))
             return 0, _session_metadata(self.store.sessions.get(sid))
         if tag == Operation.RESUME:
             return self._resume(body)
         if tag == Operation.RECOVERED and not body and self._authority is not None:
             return 0, {"bindings": list(self._bound.values())}
         if self._authority is not None:
+            if tag == Operation.LIST and not body:
+                return self._list_sessions()
+            if tag == Operation.END_IDLE:
+                return self._end_idle(body)
             if tag in {Operation.RESOLVE, Operation.PENDING}:
                 return self._inspect(tag, body)
             if tag in {Operation.DISCARD, Operation.CANCEL}:

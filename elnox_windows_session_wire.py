@@ -24,6 +24,8 @@ class Operation(IntEnum):
     PENDING = 6
     DISCARD = 7
     CANCEL = 8
+    LIST = 9
+    END_IDLE = 10
 
 
 class Refusal(IntEnum):
@@ -137,3 +139,9 @@ class TrustedSessions:
 
     def cancel(self, session_id, admission_id):
         return self._request(Operation.CANCEL, b"\0".join((session_id.encode("ascii"), admission_id.encode("ascii"))))
+
+    def list_sessions(self):
+        return self._request(Operation.LIST)
+
+    def end_idle(self, session_id):
+        return self._request(Operation.END_IDLE, session_id.encode("ascii"))

@@ -9,7 +9,8 @@ import sqlite3
 import pytest
 
 from docs.internal.fixtures.windows_canonical_store import (
-    _LOCAL_PRINCIPAL, _seed_recovery, _verify_recovery, _verify_successor_claim, seed_local_receipt,
+    _append_fixture_transcript, _LOCAL_PRINCIPAL, _seed_recovery, _verify_recovery, _verify_successor_claim,
+    seed_local_receipt,
 )
 from elnox_windows_epoch import EpochOffer
 from elnox_windows_session_owner import SessionOwner, recover_storage
@@ -245,3 +246,44 @@ def test_live_authority_preserves_fifo_until_explicit_discard(enrolled_store):
     assert replies[6][3] == replies[7][3]
     assert [row["admission_id"] for row in json.loads(replies[8][3])["pending"]] == [follower.admission_id]
     _verify_successor_claim(owner, sid)
+
+
+def test_closed_compressed_session_lists_and_resumes_in_next_epoch(enrolled_store):
+    store, first, database = enrolled_store
+    home = database.parent
+    scope = str(home / "sessions")
+    sid, child = seed_local_receipt(store, first.epoch, home)
+    _append_fixture_transcript(store, child)
+    foreign = SessionId("another-owner-history")
+    store.sessions.create(NewSession(foreign, "local", profile_name="fenko", user_id="another-owner"))
+    owner = SessionOwner(store, first, recover_storage(store, first.epoch, routing_scope=scope))
+    owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    binding = first.encode()
+    output = BytesIO()
+    owner.serve(_request_bytes(((1, Operation.RECOVERY, b"", None), (2, Operation.END_IDLE, sid.encode(), None),
+                                (3, Operation.END_IDLE, sid.encode(), None)), binding), output)
+    output.seek(0)
+    frames = list(iter(lambda: receive(output, RESPONSE, RESPONSE_LIMIT), None))
+    assert frames[1][3] == frames[2][3]
+    assert json.loads(frames[1][3])["end_reason"] == "desktop_close"
+
+    instance = "f" * 32
+    offer = replace(first, generation="e" * 32, instance=instance, epoch=store.runtime.begin_epoch(instance_id=instance))
+    successor = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
+    successor.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    output = BytesIO()
+    successor.serve(_request_bytes(((1, Operation.RECOVERY, b"", None), (2, Operation.LIST, b"", None),
+                                    (3, Operation.RESUME, sid.encode(), None),
+                                    (4, Operation.RESUME, foreign.encode(), None)), offer.encode()), output)
+    output.seek(0)
+    frames = list(iter(lambda: receive(output, RESPONSE, RESPONSE_LIMIT), None))
+    assert frames[3][1] == Refusal.MISSING
+    listed = json.loads(frames[1][3])["sessions"]
+    assert [(row["session_id"], row["lineage_root"], row["end_reason"]) for row in listed] == [
+        (child, sid, "desktop_close")]
+    retained = json.loads(frames[2][3])
+    assert retained["target"] == child
+    canonical = store.messages.read_resume_conversations(child)
+    for view in ("model", "display"):
+        assert [item["role"] for item in retained[view]] == ["user", "assistant"]
+        assert retained[view] == [row.as_openai_message() for row in getattr(canonical, view)]

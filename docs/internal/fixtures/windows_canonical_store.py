@@ -41,17 +41,22 @@ def _write(windows, database, session_id):
     return {"session_id": session_id, "rows": len(CONVERSATION), "pinned_sidecars": [path.name for path in sidecars]}
 
 
-def _write_transcript(store, session_id):
-    from persistence.conversation.messages import NewMessage
+def _write_transcript(store, session_id, *, subject=None):
     from persistence.conversation.sessions import NewSession
 
-    store.sessions.create(NewSession(session_id, "local", profile_name="fenko"))
+    store.sessions.create(NewSession(session_id, "local", profile_name="fenko", user_id=subject))
+    _append_fixture_transcript(store, session_id)
+    store.sessions.end(session_id, "desktop_close")
+
+
+def _append_fixture_transcript(store, session_id):
+    from persistence.conversation.messages import NewMessage
+
     batch = store.messages.append_batch(session_id, (
         NewMessage(*CONVERSATION[0]), NewMessage(*CONVERSATION[1], finish_reason="stop"),
     ))
     if batch.inserted != len(CONVERSATION):
         raise RuntimeError("canonical writer did not commit both transcript rows")
-    store.sessions.end(session_id, "desktop_close")
 
 
 def _restore(database, session_id):
@@ -241,13 +246,16 @@ def _authority(windows, database, installation, generation, offer_output, recove
         verdict = recover_storage(store, epoch, routing_scope=routing_scope)
         transcript = SessionId(f"elnox-runtime-transcript-{installation}")
         if store.sessions.get(transcript) is None:
-            _write_transcript(store, transcript)
+            _write_transcript(store, transcript, subject=_LOCAL_PRINCIPAL)
             store.sessions.create(NewSession(SessionId(f"elnox-runtime-foreign-{installation}"), "local",
                                              profile_name="scout"))
+            store.sessions.create(NewSession(SessionId(f"elnox-runtime-other-owner-{installation}"), "local",
+                                             profile_name="fenko", user_id="another-owner"))
         recovery_session = local_session_id(str(home), _LOCAL_PRINCIPAL, _LIVE_REQUEST)
         if recovery == "seed":
             seed_local_receipt(store, epoch, home, request_id=_LIVE_REQUEST, compressed=False)
-            seed_local_receipt(store, epoch, home)
+            _, child = seed_local_receipt(store, epoch, home)
+            _append_fixture_transcript(store, child)
         elif recovery == "verify":
             sid = local_session_id(str(home), _LOCAL_PRINCIPAL, _LOCAL_REQUEST)
             if (verdict["local_receipts_recovered"], verdict["local_compressions_adopted"],
@@ -302,7 +310,7 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("mode", choices=("write", "restore", "authority"))
     parser.add_argument("session_id")
-    parser.add_argument("--recovery", choices=("seed", "verify"))
+    parser.add_argument("--recovery", choices=("seed", "verify", "reopen"))
     args = parser.parse_args()
     if args.recovery and args.mode != "authority":
         parser.error("--recovery requires authority mode")

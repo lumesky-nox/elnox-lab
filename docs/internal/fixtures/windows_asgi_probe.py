@@ -165,7 +165,12 @@ def _verify_trusted_sessions(runner, epoch, storage):
         if (tuple((row["role"], row["content"]) for row in retained[view]) != expected
                 or any(not row.get("_row_id") for row in retained[view])):
             raise RuntimeError("trusted repository changed the canonical transcript projection")
-    _verify_live_authority(repository, epoch)
+    listed = repository.list_sessions()["sessions"]
+    listed_ids = {row["session_id"] for row in listed}
+    another_owner = f"elnox-runtime-other-owner-{epoch.installation}"
+    if not {created["session_id"], retained_id} <= listed_ids or another_owner in listed_ids:
+        raise RuntimeError("canonical Windows listing omitted its owned session rows")
+    _verify_live_authority(repository, epoch, listed)
     _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
     sequence = repository._sequence + 1
     _require_storage_refusal(storage, sequence, 255, binding, Refusal.OPERATION)
@@ -173,12 +178,13 @@ def _verify_trusted_sessions(runner, epoch, storage):
     foreign_id = f"elnox-runtime-foreign-{epoch.installation}".encode("ascii")
     _require_storage_refusal(storage, sequence + 2, Operation.RESUME, binding, Refusal.MISSING, foreign_id)
     _require_storage_refusal(storage, sequence + 3, Operation.RESOLVE, binding, Refusal.MISSING, foreign_id)
+    _require_storage_refusal(storage, sequence + 4, Operation.RESUME, binding, Refusal.MISSING, another_owner.encode())
     return hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
 
 
-def _verify_live_authority(repository, epoch):
+def _verify_live_authority(repository, epoch, listed):
     bindings = repository.recovered()["bindings"]
-    if len(bindings) != epoch.epoch - 1:
+    if len(bindings) != {1: 0, 2: 1, 3: 2, 4: 1}[epoch.epoch]:
         raise RuntimeError("unexpected canonical authority recovery publication")
     states = set()
     for local in bindings:
@@ -196,8 +202,29 @@ def _verify_live_authority(repository, epoch):
         states.add(state)
         if state in {"running", "unknown"}:
             _verify_live_fifo(repository, sid, state)
-    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}}[epoch.epoch]:
+        if epoch.epoch == 3 and target != sid:
+            _verify_compressed_history(repository, sid)
+            closed = repository.end_idle(sid)
+            if (closed["session_id"], closed["end_reason"]) != (target, "desktop_close"):
+                raise RuntimeError("Windows idle close did not select the compressed session tip")
+            if repository.end_idle(sid) != closed:
+                raise RuntimeError("Windows idle close changed its receipt on exact retry")
+    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}, 4: {"idle"}}[epoch.epoch]:
         raise RuntimeError("canonical authority did not reflect the interrupted claim")
+    if epoch.epoch == 4:
+        closed = [row for row in listed if row["lineage_root"] and row["end_reason"] == "desktop_close"]
+        if len(closed) != 1:
+            raise RuntimeError("Windows listing did not restore the closed compression lineage")
+        _verify_compressed_history(repository, closed[0]["lineage_root"])
+
+
+def _verify_compressed_history(repository, sid):
+    history = repository.resume(sid)
+    expected = (("user", "Fenko Windows storage fixture"), ("assistant", "Retained canonical reply"))
+    for projection in ("model", "display"):
+        if (tuple((row["role"], row["content"]) for row in history[projection]) != expected
+                or any(not row.get("_row_id") for row in history[projection])):
+            raise RuntimeError("Windows restore changed the compressed transcript")
 
 
 def _verify_live_fifo(repository, sid, state):
@@ -207,6 +234,8 @@ def _verify_live_fifo(repository, sid, state):
     head_state = "unknown" if state == "unknown" else "started"
     if [row["status"] for row in rows] != [head_state, "queued", "queued"]:
         raise RuntimeError("canonical live authority changed FIFO admission order")
+    if repository.end_idle(sid)["ended_at"] is not None:
+        raise RuntimeError("Windows idle close advanced a live or unknown FIFO")
     if state != "unknown":
         return
     head, follower, later = rows

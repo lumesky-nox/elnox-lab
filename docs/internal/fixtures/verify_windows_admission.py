@@ -986,7 +986,7 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
     previous = stale = transcript = None
-    for attempt, recovery in enumerate((None, "seed", "verify"), start=1):
+    for attempt, recovery in enumerate((None, "seed", "verify", "reopen"), start=1):
         scratch = generation / f"python-epoch-{attempt}"
         scratch.mkdir(mode=0o700)
         nonce = uuid4().hex
@@ -1017,6 +1017,7 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     print("The trusted successor recovered the owned local receipt and adopted its durable compression target.")
     print("The confined runner resolved the recovered route through the real trusted SessionAuthority.")
     print("Canonical FIFO blocked a successor until authorized discard, then claimed and returned that exact successor.")
+    print("A fourth generation listed the closed compressed session and restored its exact retained transcript.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):
