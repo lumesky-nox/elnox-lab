@@ -110,7 +110,7 @@ hosted source installation rehearsal. Windows receipt acceptance passed
 the new storage checks and failed the strict network subcheck in both
 standard and opt-in WFP runs. [Native matrix](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511361520) · [Source installers](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511666613) · [Windows receipt](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511344358) · [WFP capture](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511446934)
 
-### Takeover verification and release gates
+### Initial takeover verification and release gates
 
 | Status | Evidence and remaining scope |
 | --- | --- |
@@ -137,9 +137,25 @@ platform icon, loader and asset inventories, source/license notices, and
 [Packaging requirements](REBRAND_DISTRIBUTION_HANDOFF.md#integration-and-remaining-release-work)
 · [Runtime review](WINDOWS_CANONICAL_WORKER_REVIEW.md)
 
-The next storage milestone is a standard-user Windows recovery fixture that
-halts once a real legacy reconciliation or a PASSIVE checkpoint has started,
-then reopens under the exclusive lease and verifies the original file and
-sidecar IDs, schema state and exact transcript. Keep inherited repair,
-backup publication and deletion outside the trusted diagnostic authority
-until their own file operations have verified native ownership.
+### Native runtime continuation from `86a9fff0`
+
+The standard-user Windows fixture terminated the leased owner before the
+first legacy `ALTER`, between two `ALTER`s, and after the native database
+page write inside a reader-limited PASSIVE checkpoint. Successors preserved
+the database, WAL and SHM identities, exact model and display histories and
+terminal receipt. The unknown head kept its follower queued across a second
+restart. [Native recovery](https://github.com/lumesky-nox/elnox-lab/actions/runs/47514116636/job/145655706487)
+
+| Status | Continuation scope |
+| --- | --- |
+| Verified on Windows | Guarded backup staging survived owner death during a page write. The successor refused stale and repeated publication, a substituted stage and an occupied destination. The exact canonical snapshot and original database and sidecar identities were preserved. [Windows snapshot](https://github.com/lumesky-nox/elnox-lab/actions/runs/47515533977/job/145660122577) |
+| Diagnostic-only | Real Windows WebSocket clients verified streaming, viewer loss, replay, exact-generation cancellation and contextual follow-up across authority epochs. The restricted `hermes-gateway-v1` endpoint uses the transferred native socket and typed pipes to the trusted SQLite owner from the zero-capability AppContainer. [Native Windows](https://github.com/lumesky-nox/elnox-lab/actions/runs/47515762399/job/145660828330) |
+| Blocked | The scoped WFP net-event query now succeeds. The terminating event attributed to the recorded worker and socket tuple is still missing. Repair, quarantine and sidecar deletion need a native recovery protocol. [Network and storage blockers](BLOCKERS.md#windows-canonical-worker-review) |
+| Unverified | The full inherited Desktop boot under the owned runtime, live overlap with stock Hermes on Windows and the complete installed native dependency graph still need acceptance. [Review boundary](WINDOWS_CANONICAL_WORKER_REVIEW.md) |
+| Independent review and owner approval required | Review must cover the precise installed runtime inputs, process and network confinement, storage, listener and tickets. The owner controls receipt transitions, production chat and credential activation, signing, distribution and promotion. [Owner actions](OWNER_ACTIONS.md) |
+
+The full inherited Desktop navigation still uses legacy startup and IPC. The
+first release requires the existing renderer under a receipt-bound Electron
+entry with purpose-scoped bridges for the supported surfaces. The controlled
+Windows window and diagnostic Fenko renderer provide evidence for individual
+parts. [Desktop startup contract](WINDOWS_CANONICAL_WORKER_REVIEW.md#first-release-desktop-startup-contract)

@@ -11,13 +11,20 @@ writer requires an existing WAL database, with automatic quarantine, schema
 repair and reopen-after-close disabled on this path. The native job is
 still blocked on attributable network enforcement. [Combined test ledger](TEST_RESULTS.md#combined-candidate-takeover) · [Windows blockers](BLOCKERS.md#windows-canonical-worker-review)
 
-Use the existing standard-user fixture and pinned SQLite 3.54.1 next. Halt
-the owner at a real migration or checkpoint boundary. Recover under a fresh
-lease and verify the original NTFS identities, precise migration progress,
-and transcript and receipt consistency before implementing native backup
-publication or sidecar removal. The exact worker dependency graph, native
-WebSocket authority, stock Windows coexistence and installed enrollment
-remain open.
+Continuation from `86a9fff0` verified interruptions at two real schema
+boundaries and the native page write inside a reader-limited PASSIVE
+checkpoint. Native Windows also verified the handle-checked snapshot after
+owner death and refused stale and repeated publication. The same Windows
+lane completed eight authority epochs and served real diagnostic WebSockets
+in epochs one, two and four for reconnect and ordered replay, cancellation
+and retained follow-up.
+Start with the diagnostic and storage jobs in the continuation ledger.
+The direct-network gate requires a terminating event attributable to the
+confined worker. For storage maintenance, begin with a lease-bound native
+file operation plan for the database and its WAL/SHM pair. Preserve native
+identities and a verified snapshot through every possible interruption.
+Qualify a separate, pinned stock Hermes installation for the Windows overlap
+test before recording coexistence as verified. [Continuation ledger](TEST_RESULTS.md#windows-native-runtime-continuation) · [Acceptance gates](BLOCKERS.md#windows-canonical-worker-review)
 
 ## Original Windows workstream handoff
 
