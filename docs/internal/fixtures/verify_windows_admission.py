@@ -1142,7 +1142,7 @@ def _verify_provider_history(report, attempt, histories):
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):
-    scratch = generation / "python-epoch-stale"
+    scratch = generation / f"{command[4].name}-stale"
     scratch.mkdir(mode=0o700)
     rejected = [*command[:4], scratch, command[5], f"elnox.listener.{uuid4().hex}", *command[7:]]
     with windows.checked(scratch, directory=True, share_write=True):
