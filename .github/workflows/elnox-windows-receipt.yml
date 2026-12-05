@@ -36,6 +36,9 @@ on:
       - gateway/run_runtime.py
       - gateway/run_runtime_init.py
       - gateway/run_startup.py
+      - gateway/session_authorities.py
+      - gateway/session_local_recovery.py
+      - gateway/session_transcript.py
       - agent/safe_worker_policy.py
       - agent/process_bootstrap.py
       - gateway/runtime_bootstrap.py
