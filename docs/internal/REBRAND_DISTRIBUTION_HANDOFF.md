@@ -19,7 +19,7 @@ fonts carry OFL 1.1. KaTeX code carries MIT. Codicon's font carries CC BY
 All 23 renderer images, eight aggregate stylesheets and 74 packaging
 artwork inputs have explicit release blockers. The reviewed ledger is
 `blocked` and the independent pin
-`042b0c4feda0abf9026f6b60ca199087c4a1c2ccc061e6a8be7f9ec28433e083`
+`2b157966892d193abbe8f908eee2cfcb1bd12a2d55d214647cffda473e404514`
 identifies that evidence only. [Asset review and source-owner corrections](FIRST_RELEASE_DESKTOP_ASSETS.md)
 
 ### Portable inspection evidence
@@ -108,6 +108,14 @@ Linux x64 partial package still verifies as `missing-required-artifact`
 against its original manifest and trust pins. The production Electron
 refusal, stock Hermes publication safeguards and installer/updater behavior
 remain covered by the focused suites.
+
+The push-triggered Desktop packaging rehearsal at
+`9857bb62d353de5d91e3a62d247fa874a754fadd` passed all five native targets
+(Linux x64 and ARM64, Windows x64, macOS x64 and ARM64). Those jobs cover
+the existing partial-input qualification and Linux x64 candidate ZIP repeatability.
+The focused local tests cover the complete-build asset review using
+fixtures. The subsequent handoff update changes only documentation.
+[Packaging rehearsal](https://github.com/lumesky-nox/elnox-lab/actions/runs/47512718158)
 
 ## First-release source build and packaging readiness
 

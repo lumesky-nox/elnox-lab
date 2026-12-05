@@ -5,7 +5,7 @@ The reviewed Linux x64 build used source commit
 `2d6609bf013723e1317eff5c9a89e77ef5457c2b`. The existing inspection ASAR
 verified all 1,137 members, including its unpacked binding. The asset
 ledger is canonical JSON with SHA-256
-`042b0c4feda0abf9026f6b60ca199087c4a1c2ccc061e6a8be7f9ec28433e083`.
+`2b157966892d193abbe8f908eee2cfcb1bd12a2d55d214647cffda473e404514`.
 Each ledger entry records the bytes, matched origin and version, author
 where established, license evidence, notice requirements and release
 eligibility. This review reused the compiled outputs and performed no
@@ -19,7 +19,7 @@ build, installation or gateway startup.
 | KaTeX 0.19.0, 59 standalone font files and one CSS-embedded font | The fonts match the lock-pinned npm tarball. Font name records identify Design Science and Khan Academy, OFL 1.1 and the applicable Reserved Font Names. Ship the OFL text and recorded font attribution. Retain the separate MIT notice for the KaTeX code. |
 | JetBrains Mono 2.305, three WOFF2 files | All three match upstream bytes at `19371302b95d218af43299bce79ddbddd0bc364d` and embed the JetBrains Mono authors' OFL 1.1 notice. Ship the exact upstream OFL and retained font attribution. The archived OFL copy decodes to the untouched upstream text. The Apache-2.0 comment in `src/styles.css:95` is incorrect for these bytes. |
 | Codicon 0.0.45, one WOFF2 file | The font matches the lock-pinned npm tarball. Preserve Microsoft / VS Code Codicons attribution and CC BY 4.0 for the font, with the package's separate MIT code notice. The archived notice copies decode to the original CRLF bytes. |
-| Lucide React 0.577.0 | The selected npm package supplies JavaScript-rendered glyphs. Preserve its exact ISC notice and included MIT attribution. SVG files emitted separately by the Desktop build have their own ledger entries. |
+| Lucide React 0.577.0 | Both the Lucide icon factory and the Puzzle glyph's exact upstream SVG path are present in `dist/assets/thread-BfSUeHm4.js`. Preserve the package's exact ISC notice and included MIT attribution. The ledger pins the glyph path and its compiled chunk. |
 | Electron 44.10.2 and Chromium | Preserve `LICENSE` and `LICENSES.chromium.html` from the exact pinned Linux x64 Electron ZIP. The ledger records both upstream locations and byte hashes. |
 | Hermes-derived source | Preserve the exact root `LICENSE` and `docs/internal/UPSTREAM.md` from the built revision. Source licensing and asset redistribution require distinct evidence. |
 
