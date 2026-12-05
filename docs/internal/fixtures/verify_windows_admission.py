@@ -1913,6 +1913,7 @@ def main():
     parser.add_argument("--canonical-wheelhouse", type=Path)
     parser.add_argument("--storage-source", type=Path)
     parser.add_argument("--sqlite-candidate-extension")
+    parser.add_argument("--stock-root", type=Path)
     parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -1936,10 +1937,23 @@ def main():
         root = Path(scratch).resolve(strict=True)
         if args.sqlite_candidate_extension:
             _verify_sqlite_candidate(root, args.sqlite_candidate_extension)
+        if args.stock_root:
+            stock = runpy.run_path(str(Path(__file__).with_name("windows_stock_hermes.py")))
+            try:
+                stock["verify_stock"](args.stock_root, root / "Hermes qualification")
+            except (OSError, RuntimeError, ValueError, AssertionError, subprocess.TimeoutExpired) as exc:
+                stock_failure = exc
+                print(f"Native stock Hermes qualification failed: {exc}", flush=True)
+            else:
+                stock_failure = None
+        else:
+            stock_failure = None
         verify(root)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
         verify_source_install(root, native_assets=native_assets, canonical=canonical, storage_source=args.storage_source)
+        if stock_failure:
+            raise RuntimeError("native stock Hermes qualification failed") from stock_failure
     print("Windows receipt admission and source installation checks passed")
 
 

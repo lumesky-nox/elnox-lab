@@ -17,6 +17,9 @@ on:
       - .github/workflows/elnox-windows-receipt.yml
       - apps/desktop/electron/elnox-windows-window*.ts
       - docs/internal/fixtures/verify_windows_admission.py
+      - docs/internal/fixtures/prepare_windows_stock_hermes.ps1
+      - docs/internal/fixtures/windows_stock_hermes.py
+      - docs/internal/fixtures/windows_live_coexistence.py
       - docs/internal/fixtures/windows_confinement.c
       - docs/internal/fixtures/windows_canonical_store.py
       - docs/internal/fixtures/windows_maintenance_cases.py
@@ -66,7 +69,7 @@ permissions:
 jobs:
   windows-receipt:
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
@@ -157,13 +160,26 @@ jobs:
             Copy-Item -Path elnox_bootstrap.py,product_ownership.py,elnox_agents.py,elnox_provision.py,elnox_windows_desktop.py,elnox_windows_gateway.py,elnox_windows_store.py,elnox_windows_epoch.py,SOUL.md,LICENSE,uv.lock -Destination $source
             $installScripts = New-Item -ItemType Directory -Path (Join-Path $source 'scripts')
             Copy-Item -Path scripts/install_elnox.py,scripts/install_elnox_windows.py -Destination $installScripts.FullName
-            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_gateway_runtime_sources.txt,docs/internal/fixtures/windows_canonical_store.py,docs/internal/fixtures/windows_maintenance_cases.py,docs/internal/fixtures/windows_listener_probe.py,docs/internal/fixtures/windows_iocp_probe.py,docs/internal/fixtures/windows_asgi_probe.py,docs/internal/fixtures/windows_diagnostic_socket.py -Destination $fixtures
+            Copy-Item -Path docs/internal/fixtures/packaged_bootstrap.py,docs/internal/fixtures/verify_windows_admission.py,docs/internal/fixtures/windows_runtime_probe.py,docs/internal/fixtures/windows_gateway_runtime_sources.txt,docs/internal/fixtures/windows_canonical_store.py,docs/internal/fixtures/windows_maintenance_cases.py,docs/internal/fixtures/windows_listener_probe.py,docs/internal/fixtures/windows_iocp_probe.py,docs/internal/fixtures/windows_asgi_probe.py,docs/internal/fixtures/windows_diagnostic_socket.py,docs/internal/fixtures/windows_stock_hermes.py -Destination $fixtures
             $storage = Join-Path $lane 'storage-source'
             Expand-Archive -LiteralPath $storageArchive -DestinationPath $storage
             Expand-Archive -LiteralPath $yamlArchive -DestinationPath (Join-Path $storage 'dependencies')
             Copy-Item -LiteralPath $launcherImage,$workerImage,$canonical -Destination $lane
             Copy-Item -LiteralPath $wheels -Destination $lane -Recurse
             Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
+            $stockArgument = ''
+            $stockFailure = $null
+            if ($env:GITHUB_REF_NAME -eq 'integration/rebrand-candidate') {
+              try {
+                $stockRoot = Join-Path $lane 'stock'
+                New-Item -ItemType Directory -Path $stockRoot | Out-Null
+                & docs/internal/fixtures/prepare_windows_stock_hermes.ps1 -Root $stockRoot
+                $stockArgument = ", '--stock-root', 'stock'"
+              } catch {
+                $stockFailure = $_
+                Write-Output "Native stock Hermes preparation failed: $stockFailure"
+              }
+            }
             $fixturePython = $python
             $candidateArgument = ''
             if ($env:ELNOX_SQLITE_CANDIDATE -eq 'true') {
@@ -204,7 +220,7 @@ jobs:
                 throw 'The stock runtime failed to seed SQLite compatibility data.'
               }
             }
-            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--canonical-wheelhouse', 'canonical-wheels', '--storage-source', 'storage-source'$candidateArgument]; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--canonical-wheelhouse', 'canonical-wheels', '--storage-source', 'storage-source'$candidateArgument$stockArgument]; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
             $entry = Join-Path $lane 'verify-receipt.py'
             Set-Content -LiteralPath $entry -Value $check -Encoding utf8
             $recording = $false
@@ -215,7 +231,7 @@ jobs:
             try {
               $process = Start-Process -FilePath $fixturePython -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
                 -ArgumentList @('-I', '-B', "`"$entry`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-              if (!$process.WaitForExit(360000)) {
+              if (!$process.WaitForExit(480000)) {
                 $process.Kill($true)
                 throw 'The Windows receipt fixture exceeded its job timeout.'
               }
@@ -231,7 +247,9 @@ jobs:
             }
             Write-Output "WFP trace session started=$recording XML reports=$($captures.Count)"
             & $python -I -B docs/internal/fixtures/windows_network_evidence.py $stdout @captures
+            if ($stockFailure) { Write-Output "Stock Hermes was unavailable during this receipt run: $stockFailure" }
             if ($process.ExitCode -ne 0) { throw "Windows receipt fixture exited $($process.ExitCode)." }
+            if ($stockFailure) { throw $stockFailure }
           } finally {
             if (Test-Path -LiteralPath $captureDir) { Remove-Item -LiteralPath $captureDir -Recurse -Force }
             Remove-LocalUser -SID $user.SID
