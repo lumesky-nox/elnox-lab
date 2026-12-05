@@ -126,7 +126,8 @@ def sqlite_check(scratch: Path) -> dict:
 
 def windows_libraries(libraries: list[str], stage: Path, host_record: Path, images: dict) -> dict:
     root = Path(os.environ["SystemRoot"]).resolve()
-    system = (root / "System32", root / "WinSxS")
+    system = root / "System32"
+    servicing = root / "WinSxS"
     defender = Path(os.environ["ProgramData"]).resolve() / "Microsoft/Windows Defender/Platform"
     baseline = {Path(path): digest for path, digest in json.loads(host_record.read_bytes()).items()}
     host = {}
@@ -136,7 +137,7 @@ def windows_libraries(libraries: list[str], stage: Path, host_record: Path, imag
             name = resolved.relative_to(stage).as_posix()
             if name not in images or file_hash(resolved) != images[name]["sha256"]:
                 raise RuntimeError(f"mapped native file is missing from the exact staged inventory: {filename}")
-        elif not any(resolved.is_relative_to(directory) for directory in system):
+        elif resolved.parent != system and not resolved.is_relative_to(servicing):
             if (resolved.name.casefold() != "mpoav.dll" or resolved.parent.parent != defender
                     or resolved not in baseline or baseline[resolved] != file_hash(resolved)):
                 raise RuntimeError(f"an unexpected native module was loaded: {filename}")
