@@ -149,11 +149,16 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch)
 def verify(listener, acknowledge, generation, installation, record, *, epoch=None):
     # Reuse the canonical read path against a scratch-only, one-profile authority.
     # The worker receives no persistent profile directory or database handle.
-    scratch = str(Path.cwd())
-    os.environ.update(HERMES_HOME=scratch, HERMES_RUNTIME_DIR=scratch, HERMES_SHARED_AUTH_DIR=scratch,
-                      HERMES_DISABLE_LAZY_INSTALLS="1", TEMP=scratch, TMP=scratch, TMPDIR=scratch)
+    scratch = Path.cwd()
+    root = str(scratch)
+    os.environ.update(HERMES_HOME=root, HERMES_RUNTIME_DIR=root, HERMES_SHARED_AUTH_DIR=root,
+                      HERMES_DISABLE_LAZY_INSTALLS="1", TEMP=root, TMP=root, TMPDIR=root)
     if epoch is not None:
-        # Windows rewrites TEMP for AppContainer processes. Use the already checked
-        # scratch binding directly so imports do not search ambient temp directories.
-        tempfile.tempdir = scratch
+        # CPython's Windows Path.home uses USERPROFILE. Bind both path conventions
+        # before canonical imports, including stdlib discovery inside dependencies.
+        os.environ.update(USERPROFILE=root, HOME=root, APPDATA=str(scratch / "Roaming"),
+                          LOCALAPPDATA=str(scratch / "Local"))
+        tempfile.tempdir = root
+        if Path.home() != scratch or Path(tempfile.gettempdir()) != scratch:
+            raise RuntimeError("confined profile imports require the admitted scratch home")
     run(lambda _idle: _serve(listener, acknowledge, generation, installation, record, epoch))
