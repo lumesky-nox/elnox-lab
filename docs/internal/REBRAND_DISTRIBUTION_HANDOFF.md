@@ -1,5 +1,58 @@
 # elnox installer, updater and distribution handoff
 
+## First-release stylesheet attribution and artwork clearance
+
+Distribution started at `3d3081d2b357dbc4ad6013194354ce1f239fbeab`.
+The refreshed read-only integration head was
+`36479ecdbdc41f5624107f03ae04d76c9e1575ab`. The inspected Linux x64 build
+remains at `2fb8154cb828a75e9bfdfe3125fc570ac00ef04c` and its original ASAR
+pin is `3d4601298a325fe52b867c84c12b7b8d7bd0fd2597e94214ab8bcca327daee3b`.
+All eight stylesheets reproduced exactly in a renderer-only Vite trace.
+That replay and the frozen npm tarballs resolve every observed stylesheet
+source contributor. Four new exact MIT files cover five package notices
+because Tailwind CSS and Tailwind Typography share the same license bytes.
+The completed source mapping retains the referenced wing SVG's open rights
+decision. [Stylesheet evidence and commands](FIRST_RELEASE_DESKTOP_ASSETS.md#compiled-stylesheet-attribution)
+
+The ledger pin is
+`e8c60f9b5c65f3afa71e479d34f47bf6b79a5d996ac74b70b328c0caaf20a3a1`.
+Its 23 renderer images classify as four required, nine optional and ten
+with no confirmed production reference. The 75 packaging-side inputs
+include 71 selected by platform or packaging recipe and four development
+or uncertain inputs. This includes the previously unlisted
+`apps/desktop/packaging/nous-dmg-2b.tiff`. The 98 paths collapse to 81
+digest groups, including 16 duplicate groups covering 33 paths. The
+ledger remains blocked with no selected application icon.
+[Artwork and owner decision records](FIRST_RELEASE_DESKTOP_ASSETS.json)
+
+The existing asset review now requires complete CSS source attribution,
+hashed inputs, exact component/version and notice matches, and reviewed
+local CSS reference targets. The application manifest and the independently
+pinned asset-review contract remain v1. Synthetic replacement tests refused
+the stale application pin, stale asset digest and stale review pin, then
+verified the new bytes with independent refreshed pins. Focused local
+verification passed 134 tests with seven skips and zero failures. The
+unchanged Linux x64 partial package still verifies as
+`missing-required-artifact`. This change uses platform-independent
+verification, so the native matrix was skipped.
+
+- **Desktop source owner.** Supply rights evidence or authorized replacements
+  for the core Apple-touch/brand assets and wing SVG, the catalog and billing
+  illustrations, and the optional chat backdrop. Confirm whether the ten
+  unreferenced public Hermes files can be excluded. Preserve the inherited
+  first-release surfaces and regenerate affected asset and CSS records when
+  a source revision or output changes.
+- **Release owner.** Select platform icon and installer recipes and record
+  each digest group's decision. A Linux-only package can omit Windows and
+  macOS artwork. A macOS ZIP can omit both DMG resources. Approve source
+  ownership and layer rights for Composer inputs if selecting that target.
+  See the review for the installed Dock and dark-variant exclusion scope.
+- **Alt 1.** The future authorized build still needs the native startup and
+  installed admission contract that binds the source, runtime, application
+  and native bytes to the installation receipt. Distribution can qualify
+  the replacement inputs against new independent pins once that build and
+  the recorded owner decisions are available.
+
 ## First-release asset provenance and build integrity
 
 Distribution started at `d0831334e27bc1e62a82db960fc8587e9a7ff2ac`.
@@ -16,9 +69,9 @@ font, 74 tracked packaging artwork inputs and exact source, Electron and
 third-party notices. KaTeX's 60 font payloads and JetBrains Mono's three
 fonts carry OFL 1.1. KaTeX code carries MIT. Codicon's font carries CC BY
 4.0 with a separate MIT code notice. Lucide retains ISC and MIT attribution.
-All 23 renderer images, eight aggregate stylesheets and 74 packaging
-artwork inputs have explicit release blockers. The reviewed ledger is
-`blocked` and the independent pin
+That checkpoint recorded blockers on all 23 renderer images, eight
+aggregate stylesheets and 74 packaging artwork inputs. The earlier ledger
+is `blocked` and its independent pin
 `2b157966892d193abbe8f908eee2cfcb1bd12a2d55d214647cffda473e404514`
 identifies that evidence only. [Asset review and source-owner corrections](FIRST_RELEASE_DESKTOP_ASSETS.md)
 
@@ -60,7 +113,7 @@ same prepared inputs and compiler setup.
 1. **Desktop source owner.** Review the HUD title, browser refusal copy,
    gateway diagnostic and fallback branding in the asset review. Supply
    exact authorized artwork and per-target icons or existing approved
-   replacements, plus the generated stylesheets' complete notice map.
+   replacements, plus a refreshed notice map for outputs affected by those changes.
    Keep the inherited UI, the `elnox desktop` label and the approved
    roster. The selected source's renderer entry, inherited and restricted
    main/preload hashes, and Linux x64 node-pty digest are listed below.

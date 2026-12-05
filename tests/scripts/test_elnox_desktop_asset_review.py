@@ -16,13 +16,15 @@ FONT = "dist/assets/rehearsal.woff2"
 CSS = "dist/assets/rehearsal.css"
 NOTICE = "notices/assets/fixture.txt"
 INLINE = CSS + "#asset-data-uri-1"
+DEPENDENCY_NOTICE = "notices/assets/dependency.txt"
 
 
 @pytest.fixture
 def inputs(build_input):
     files, build = build_input
     files[FONT] = b"synthetic font"
-    files[CSS] = b'p{background:url("data:image/png;base64,' + base64.b64encode(b"inline image") + b'")}'
+    files[CSS] = (b'/* url("ignored.png") */ .quoted\\"{display:block} @font-face{src:url("data:font/woff2;base64,'
+                  + base64.b64encode(b"inline font") + b'")}i{mask:url(../icon.png?v=1)}')
     files[NOTICE] = b"exact approved fixture notice"
     build["components"] = [{"name": "Fixture", "version": "1", "origin": "locked fixture origin", "license": "MIT",
                             "notice": NOTICE, "files": [IMAGE, FONT, CSS]}]
@@ -36,7 +38,19 @@ def inputs(build_input):
 
     record.update(format=asset_review.FORMAT, schema=1, product="elnox", status="evidence-complete",
                   files={path: entry(files[path]) for path in (IMAGE, FONT, CSS)},
-                  embedded_assets={INLINE: entry(b"inline image")})
+                  embedded_assets={INLINE: entry(b"inline font")})
+    files[DEPENDENCY_NOTICE] = b"exact fixture dependency notice"
+    dependency = {"name": "Dependency", "version": "2", "origin": "locked dependency origin", "license": "MIT"}
+    build["components"].append({**dependency, "notice": DEPENDENCY_NOTICE, "files": [CSS]})
+    record["files"][CSS]["stylesheet"] = {
+        "status": "complete", "unresolved": [], "references": {IMAGE: source.digest(files[IMAGE])},
+        "contributors": [
+            {"component": dict(component), "sources": {"src/app.css": source.digest(b"source stylesheet")},
+             "notices": {NOTICE: source.digest(files[NOTICE])}},
+            {"component": dependency, "sources": {"pkg/dist/base.css": source.digest(b"dependency stylesheet")},
+             "notices": {DEPENDENCY_NOTICE: source.digest(files[DEPENDENCY_NOTICE])}},
+        ],
+    }
     return files, build, record
 
 
@@ -96,6 +110,73 @@ def test_asset_review_cannot_authorize_itself_with_a_new_embedded_hash(inputs):
     record["files"][IMAGE]["sha256"] = "0" * 64
     with pytest.raises(source.DistributionRefusal, match="independent pin"):
         asset_review.read(source.canonical_json(record), pin)
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ("notice-missing", "notice pins"),
+    ("dependency-version", "component or version"),
+    ("css-bytes", "verified source bytes"),
+    ("reference", "references differ"),
+    ("external-reference", "unexpected CSS asset reference"),
+    ("inline-font", "verified source bytes"),
+    ("missing-attribution", "incomplete component provenance"),
+    ("omitted-contributor", "missing component attribution"),
+    ("notice-bytes", "notice differs"),
+    ("new-css", "reviewed file inventory"),
+    ("ambiguous-source", "ambiguous or incomplete"),
+    ("unresolved-source", "source attribution is incomplete"),
+])
+def test_stylesheet_review_refuses_invalid_attribution(inputs, change, message):
+    files, build, record = inputs
+    css = record["files"][CSS]
+    attribution = css["stylesheet"]
+    dependency = attribution["contributors"][1]
+    mutations = {
+        "notice-missing": lambda: dependency["notices"].clear(),
+        "dependency-version": lambda: build["components"][1].update(version="3"),
+        "css-bytes": lambda: files.update({CSS: files[CSS] + b" p{color:red}"}),
+        "reference": lambda: files.update({CSS: files[CSS].replace(b"../icon.png?v=1", b"rehearsal.woff2")}),
+        "external-reference": lambda: files.update({CSS: files[CSS].replace(b"../icon.png?v=1", b"//assets.test/x.png")}),
+        "inline-font": lambda: files.update({CSS: files[CSS].replace(base64.b64encode(b"inline font"),
+                                                                    base64.b64encode(b"different font"))}),
+        "missing-attribution": lambda: dependency.pop("component"),
+        "omitted-contributor": lambda: attribution["contributors"].pop(),
+        "notice-bytes": lambda: files.update({DEPENDENCY_NOTICE: b"wrong license text"}),
+        "new-css": lambda: files.update({"dist/assets/additional.css": b"a{color:red}"}),
+        "ambiguous-source": lambda: dependency["sources"].update(attribution["contributors"][0]["sources"]),
+        "unresolved-source": lambda: attribution["unresolved"].append("ambiguous archived source"),
+    }
+    mutations[change]()
+    if change in {"reference", "external-reference", "inline-font"}:
+        css["sha256"] = source.digest(files[CSS])
+    with pytest.raises(source.DistributionRefusal, match=message):
+        application.manifest(_app(files, build), reviewed_assets=record)
+
+
+def test_replacement_requires_fresh_application_and_review_pins(inputs, tmp_path):
+    files, build, record = inputs
+    original_review = source.digest(source.canonical_json(record))
+    original_package = tmp_path / "original.zip"
+    original = _app(files, build)
+    original_pin = write_package(original_package, application.manifest(original), original)
+
+    files[IMAGE] = b"synthetic replacement artwork"
+    replacement_package = tmp_path / "replacement.zip"
+    replacement = _app(files, build)
+    replacement_pin = write_package(replacement_package, application.manifest(replacement), replacement)
+    assert original_pin != replacement_pin
+    with pytest.raises(source.DistributionRefusal, match="pin"):
+        application.open_build(replacement_package.read_bytes(), original_pin)
+    with pytest.raises(source.DistributionRefusal, match="verified source bytes"):
+        application.manifest(replacement, reviewed_assets=record)
+
+    record["files"][IMAGE]["sha256"] = source.digest(files[IMAGE])
+    record["files"][CSS]["stylesheet"]["references"][IMAGE] = source.digest(files[IMAGE])
+    reviewed_bytes = source.canonical_json(record)
+    with pytest.raises(source.DistributionRefusal, match="independent pin"):
+        asset_review.read(reviewed_bytes, original_review)
+    reviewed = asset_review.read(reviewed_bytes, source.digest(reviewed_bytes))
+    assert application.open_build(replacement_package.read_bytes(), replacement_pin, reviewed_assets=reviewed)
 
 
 def test_new_complete_assembly_requires_a_pin_separate_from_the_build(tmp_path):
