@@ -86,12 +86,13 @@ def test_a_failed_git_call_names_its_class_from_the_argv_and_fixed_phrases(stder
     assert _zip_stop_class(ValueError("x"), downloaded=False) == "download_failed"
 
 
-def test_exits_before_the_receipt_opens_count_once_and_leave_the_holders_receipt_alone(rows, monkeypatch):
+def test_exits_before_the_receipt_opens_count_once_and_leave_the_holders_receipt_alone(rows, monkeypatch, tmp_path):
     """Invariant: the update-lock refusal and the Git-operation refusal fire before this run's
     receipt opens; each still yields exactly one row with its class, and neither writes a receipt
     (``latest.json`` belongs to the update holding the lock)."""
     from hermes_cli import main, update_cmd, update_lock, update_owning_install
 
+    monkeypatch.setattr(main, "PROJECT_ROOT", tmp_path)
     update_receipt.begin_update_receipt()  # the holder's open run
     holders = (rows.home / "logs/update_receipts/latest.json").read_bytes()
     update_receipt._current.set(None)
@@ -228,7 +229,7 @@ def test_a_checkout_move_names_a_held_index_lock_apart_from_a_permission_error(r
     ("pause", RuntimeError("Could not stop Windows gateway service x"), "gateway_pause_failed"),
 ])
 def test_an_exception_before_the_apply_names_its_exit_through_the_command_boundary(
-        rows, monkeypatch, site, raised, expected):
+        rows, monkeypatch, tmp_path, site, raised, expected):
     """Invariant: an exception that leaves ``_cmd_update_impl`` before the apply mark is recorded by
     the exit that raised it; the command boundary (main.cmd_update) never has to read its type name,
     so it never collapses to ``exception``."""
@@ -249,6 +250,7 @@ def test_an_exception_before_the_apply_names_its_exit_through_the_command_bounda
         def release(self):
             pass
 
+    monkeypatch.setattr(main, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(update_owning_install, "retarget_to_owning_install", lambda root: None)
     monkeypatch.setattr(main, "_update_preflight_handled", lambda args: False)
     monkeypatch.setattr(main, "_install_hangup_protection", lambda **kw: None)

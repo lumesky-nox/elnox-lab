@@ -22,7 +22,8 @@ def _args(**overrides):
 
 
 @pytest.fixture
-def _quiet_preflight(monkeypatch):
+def _quiet_preflight(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli_main, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr("hermes_cli.config.is_managed", lambda: False)
     # No live psutil lookups: the fixture tuple IS the process table.
     monkeypatch.setattr(update_cmd_windows, "_psutil", lambda: None)

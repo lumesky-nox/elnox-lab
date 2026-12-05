@@ -623,8 +623,10 @@ def _cmd_update_check(branch: str = "main", *, branch_explicit: bool = False, ch
     from hermes_cli.update_contract import (
         evaluate_update_admission,
         record_refusal_receipt,
+        require_hermes_update_distribution,
     )
 
+    require_hermes_update_distribution(_m().PROJECT_ROOT)
     refusal = evaluate_update_admission(_m().PROJECT_ROOT)
     if refusal is not None:
         print(refusal.message)
@@ -1778,6 +1780,9 @@ def _cmd_update_impl(args, gateway_mode: bool):
     # _old_updater.in_historical_update(); historical on-disk updaters do not
     # declare this local, so only they hand off through retired shims.
     _hermes_current_updater_frame = True
+    from hermes_cli.update_contract import require_hermes_update_distribution
+
+    require_hermes_update_distribution(_m().PROJECT_ROOT)
     _commit.begin_update_attempt()  # nothing an earlier update in this process armed is ours (O5)
     from hermes_cli.update_proxy_env import prefer_dotenv_proxy_env
     prefer_dotenv_proxy_env()  # the .env loaded at import beats a system proxy the Desktop injected

@@ -69,7 +69,8 @@ test('source multiarch prepares isolated native and packaging inputs before each
 
 test('strict builder refuses absent inputs before loading electron-builder', () => {
   const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'run-electron-builder.mjs'),
-    '--prepared', path.join(import.meta.dirname, 'missing-prepared.json'), '--native-deps', 'missing', '--dir'], { encoding: 'utf8' })
+    '--prepared', path.join(import.meta.dirname, 'missing-prepared.json'), '--native-deps', 'missing', '--dir'],
+  { encoding: 'utf8', env: { ...process.env, GITHUB_REPOSITORY: 'NousResearch/hermes-agent' } })
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /run preparation again/)
   assert.doesNotMatch(result.stdout, /electron-builder\s+version/)
@@ -82,7 +83,7 @@ test('pnpm run builder forwards an apostrophe path to the wrapper verbatim', () 
     // pnpm is a native executable (pnpm.exe on Windows): no shell joins argv here.
     const result = spawnSync('pnpm', ['--silent', 'run', 'builder',
       '--prepared', manifest, '--native-deps', 'missing', '--dir'],
-    { cwd: path.join(import.meta.dirname, '..'), encoding: 'utf8' })
+    { cwd: path.join(import.meta.dirname, '..'), encoding: 'utf8', env: { ...process.env, GITHUB_REPOSITORY: 'NousResearch/hermes-agent' } })
     assert.notEqual(result.status, 0)
     assert.ok(result.stderr.includes(manifest), result.stderr)
   } finally {

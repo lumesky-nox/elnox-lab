@@ -86,11 +86,14 @@ def test_disposable_scope_is_opt_in_and_lease_bound(monkeypatch):
     assert publisher.reader.base_url == "https://archive.example/ci-disposable/456/123"
 
 
-def test_release_parser_preserves_plain_oneoff_dispatch(monkeypatch):
+def test_release_parser_preserves_plain_oneoff_dispatch(monkeypatch, tmp_path):
     import sys
     from scripts import release
     from scripts.releases import commit_build
     calls = []
+    monkeypatch.setattr(release, "REPO_ROOT", tmp_path)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.delenv("ELNOX_DISTRIBUTION", raising=False)
     monkeypatch.setattr(commit_build, "cmd_build_commit", lambda args: calls.append(("oneoff", args.build_commit)))
     monkeypatch.setattr(sys, "argv", ["release.py", "--build-commit", "main"])
     release.main()

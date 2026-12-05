@@ -1,0 +1,149 @@
+name: elnox native runtime rehearsal
+
+on:
+  push:
+    branches: [engineering/rebrand-distribution]
+    paths:
+      - '.github/workflows/elnox-runtime-rehearsal.yml'
+      - 'scripts/elnox_dist/**'
+      - 'scripts/elnox_runtime*.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'lumesky-nox/elnox-lab'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: win32-x64
+            architecture: x64
+          - runner: ubuntu-24.04
+            target: linux-x64
+            architecture: x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+            architecture: arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+            architecture: x64
+          - runner: macos-26
+            target: darwin-arm64
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13.17'
+          architecture: ${{ matrix.architecture }}
+      - name: Select the local rehearsal ref
+        shell: bash
+        run: |
+          set -eu
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+          git update-ref refs/heads/elnox-runtime-rehearsal "$GITHUB_SHA"
+      - name: Acquire locked inputs on POSIX
+        if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          lane="$(cd "$RUNNER_TEMP" && pwd -P)"
+          python -I -S -B scripts/elnox_runtime_distribution.py acquire --repo . --commit "$GITHUB_SHA" --target "$TARGET" --inputs "$lane/runtime-inputs"
+      - name: Verify the offline chain on POSIX
+        if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          lane="$(cd "$RUNNER_TEMP" && pwd -P)"
+          mkdir -m 700 "$lane/native-stage-parent"
+          export TMPDIR="$lane/native-stage-parent"
+          set --
+          if [ "$TARGET" = "linux-x64" ]; then set -- --reproduce; fi
+          python -I -S -B scripts/elnox_runtime_rehearsal.py --repo . --commit "$GITHUB_SHA" --target "$TARGET" \
+            --inputs "$lane/runtime-inputs" --output "$lane/runtime-rehearsal" --ref refs/heads/elnox-runtime-rehearsal "$@"
+      - name: Acquire locked inputs on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lane = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
+          python -I -S -B scripts/elnox_runtime_distribution.py acquire --repo . --commit $env:GITHUB_SHA --target win32-x64 --inputs (Join-Path $lane 'runtime-inputs')
+          if ($LASTEXITCODE -ne 0) { throw 'Locked runtime acquisition failed.' }
+      - name: Verify the offline chain on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
+          $lane = Join-Path $env:SystemDrive "elnox-diag-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $tools = New-Item -ItemType Directory -Path (Join-Path $lane 'tools/scripts') -Force
+          $sourcePin = python -I -S -B scripts/elnox_distribution.py prepare --repo . --commit $env:GITHUB_SHA --output (Join-Path $lane 'source.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'Offline source preparation failed.' }
+          Set-Content -LiteralPath (Join-Path $lane 'source.pin') -Value $sourcePin -Encoding ascii
+          $runtimePin = python -I -S -B scripts/elnox_runtime_distribution.py prepare --repo . --commit $env:GITHUB_SHA --target win32-x64 `
+            --source-package (Join-Path $lane 'source.zip') --source-pin $sourcePin --inputs (Join-Path $scratch 'runtime-inputs') --output (Join-Path $lane 'runtime.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'Offline runtime preparation failed.' }
+          Set-Content -LiteralPath (Join-Path $lane 'runtime.pin') -Value $runtimePin -Encoding ascii
+          Copy-Item scripts/elnox_dist, scripts/elnox_runtime_distribution.py, scripts/install_elnox_windows.py -Recurse -Destination $tools.FullName
+          Copy-Item elnox_bootstrap.py, elnox_provision.py, elnox_agents.py, product_ownership.py -Destination $tools.Parent.FullName
+          @'
+          import ctypes
+          import os
+          from pathlib import Path
+          import runpy
+          import sys
+
+          if ctypes.windll.shell32.IsUserAnAdmin():
+              raise RuntimeError("native runtime fixture requires a standard user")
+          root = Path.cwd()
+          home = root / "account"
+          for directory in (home, home / "Temp", home / "Local", home / "Roaming"):
+              directory.mkdir()
+          os.environ.update(USERPROFILE=str(home), APPDATA=str(home / "Roaming"),
+                            LOCALAPPDATA=str(home / "Local"), TEMP=str(home / "Temp"),
+                            TMP=str(home / "Temp"), TMPDIR=str(home / "Temp"))
+          entry = root / "tools/scripts/elnox_runtime_distribution.py"
+          sys.argv = [str(entry), "native-check", "--package", str(root / "runtime.zip"),
+                      "--pin", (root / "runtime.pin").read_text(encoding="ascii").strip()]
+          runpy.run_path(str(entry), run_name="__main__")
+          '@ | Set-Content -LiteralPath (Join-Path $lane 'run.py') -Encoding ascii
+          $name = 'elnox-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)M" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not scope the runtime diagnostic directory.' }
+            Start-Service -Name seclogon
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $stderr = Join-Path $scratch 'runtime-native-stderr'
+            $process = Start-Process -FilePath (Get-Command python.exe).Source -WorkingDirectory $lane -Credential $credential -LoadUserProfile -PassThru `
+              -ArgumentList @('-I', '-S', '-B', 'run.py') -RedirectStandardOutput (Join-Path $lane 'native-evidence.json') -RedirectStandardError $stderr
+            if (!$process.WaitForExit(180000)) {
+              $process.Kill($true)
+              throw 'Native runtime inspection timed out.'
+            }
+            Get-Content -LiteralPath $stderr
+            if ($process.ExitCode -ne 0) { throw "Native runtime inspection exited $($process.ExitCode)." }
+          } finally {
+            Remove-LocalUser -SID $user.SID
+          }
+          python -I -S -B scripts/elnox_runtime_rehearsal.py --repo . --commit $env:GITHUB_SHA --target win32-x64 `
+            --prepared $lane --output (Join-Path $scratch 'runtime-rehearsal') --ref refs/heads/elnox-runtime-rehearsal
+          if ($LASTEXITCODE -ne 0) { throw 'Offline native runtime chain failed.' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: elnox-runtime-evidence-${{ matrix.target }}
+          path: ${{ runner.temp }}/runtime-rehearsal/verification.json
+          if-no-files-found: error
+          retention-days: 3

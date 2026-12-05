@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "product": "elnox",
+  "application_id": null,
+  "executable": "elnox",
+  "source": {
+    "repository": null,
+    "refs": []
+  },
+  "channel": {
+    "name": null,
+    "feed": null
+  },
+  "provenance": {
+    "upstream_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "notices": [
+      "LICENSE",
+      "docs/internal/UPSTREAM.md"
+    ]
+  },
+  "packages": {}
+}

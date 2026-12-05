@@ -48,6 +48,8 @@ concurrency:
 
 jobs:
   admit:
+    # Lab builds have their own CI and no release claim on Hermes infrastructure.
+    if: github.repository == 'NousResearch/hermes-agent'
     name: Admit the claim
     # A read token cannot see a draft release, so gh release view answers
     # "release not found" for a draft that exists. Write is the permission
@@ -420,7 +422,7 @@ jobs:
     # The recorded smoke results are the calls' own workflow results: a
     # call's stable-phase-result fails when its smokes fail, so a failed
     # smoke fails this job's RELEASE_NEEDS check and stages no manifest.
-    if: always() && fromJSON(needs.admit.outputs.jobs)['candidate-manifest']
+    if: always() && needs.admit.result == 'success' && fromJSON(needs.admit.outputs.jobs)['candidate-manifest']
     needs: [admit, candidates-darwin-arm64, candidates-win32-arm64,
             candidates-win32-x64, candidates-win32-bundle, candidates-termux]
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -528,7 +530,7 @@ jobs:
 
   acceptance:
     name: All release acceptance checks pass
-    if: always()
+    if: always() && github.repository == 'NousResearch/hermes-agent'
     needs: [admit, ci, docker, nix, pm-bundle, termux-checks, windows-live, install-e2e,
             candidates-darwin-arm64, candidates-win32-arm64,
             candidates-win32-x64, candidates-win32-bundle, candidates-termux,
@@ -795,7 +797,7 @@ jobs:
 
   publication:
     name: All artifact publication succeeded
-    if: always()
+    if: always() && github.repository == 'NousResearch/hermes-agent'
     needs: [admit, acceptance, publish-docker, publish-bundles, publish-canary, publish-commit]
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
@@ -813,7 +815,7 @@ jobs:
 
   complete:
     name: Stable release is green
-    if: always()
+    if: always() && github.repository == 'NousResearch/hermes-agent'
     needs: [admit, ci, docker, acceptance, candidate-manifest, publication, publish-docker,
             publish-canary, windows-packaged, macos-packaged-arm64]
     # imagetools needs no BuildKit, but it reads the current builder's buildkitd.toml

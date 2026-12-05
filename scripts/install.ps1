@@ -1057,7 +1057,49 @@ function Get-RealDirectoryPath([string]$Path) {
     return $real
 }
 
+function Test-ElnoxRepository([string]$url) {
+    return $url -match '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)lumesky-nox/elnox(-lab)?(\.git)?/?$'
+}
+
+function Test-ElnoxInstallTarget([string]$root) {
+    return (Test-Path -LiteralPath (Join-Path $root '.elnox-install.json')) -or
+        (Test-Path -LiteralPath (Join-Path $root 'code/.elnox-install.json')) -or
+        ((Test-Path -LiteralPath (Join-Path $root 'elnox_bootstrap.py')) -and
+         (Test-Path -LiteralPath (Join-Path $root 'elnox_provision.py'))) -or
+        ((Split-Path -Leaf $root) -eq '.elnox' -and
+         (Test-Path -LiteralPath (Join-Path $root '../code/.elnox-install.json')))
+}
+
+function Assert-HermesInstallTarget {
+    foreach ($root in @($InstallDir, $HermesHome)) {
+        if (Test-ElnoxInstallTarget $root) {
+            Fail "This is an elnox installation or checkout. Use trusted Python with -I -S -B scripts/install_elnox.py." dir_not_checkout
+        }
+    }
+    if ($env:ELNOX_DISTRIBUTION -or (Test-ElnoxRepository $RepoUrl)) {
+        Fail "This is the Hermes installer. To install elnox, run scripts/install_elnox.py from verified elnox source." dir_not_checkout
+    }
+}
+
+function Assert-HermesCheckoutOrigin {
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallDir '.git')) -or
+        -not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return }
+    $ceiling = $env:GIT_CEILING_DIRECTORIES
+    $env:GIT_CEILING_DIRECTORIES = Split-Path -Parent (Get-RealDirectoryPath $InstallDir)
+    try {
+        $origins = Invoke-Native { git -C $InstallDir config --local --no-includes --get-all remote.origin.url 2>$null }
+        foreach ($originUrl in $origins) {
+            if (Test-ElnoxRepository $originUrl) {
+                Fail "This checkout belongs to elnox. Run scripts/install_elnox.py from verified elnox source." dir_not_checkout
+            }
+        }
+    } finally {
+        $env:GIT_CEILING_DIRECTORIES = $ceiling
+    }
+}
+
 function Stage-Repository {
+    Assert-HermesInstallTarget
     $pinned = $false
     # Not $channel: variables are case-insensitive, and the helpers below read the -Channel
     # parameter through this scope.
@@ -1073,7 +1115,9 @@ function Stage-Repository {
             Fail "$InstallDir exists and is not a Hermes git checkout. Move it aside, or install elsewhere with -InstallDir <path>." dir_not_checkout
         }
     }
+    Assert-HermesCheckoutOrigin
     if (-not (Ensure-Git)) { Fail "no pinned Git artifact for this Windows architecture" unsupported_platform }
+    Assert-HermesCheckoutOrigin
     # An interrupted clone from an older installer can leave a .git with no
     # initial commit, where stash/checkout abort ("You do not have the initial
     # commit yet", #40998); a killed update or a sync tool can leave one git
@@ -1330,6 +1374,9 @@ function Stage-Repository {
                     Fail "could not check out $what; no checkout published$(Get-NativeDetail)" git_checkout_failed
                 }
                 $pinned = [bool]$Commit
+            }
+            if (Test-ElnoxInstallTarget $tree) {
+                Fail "The selected source contains elnox. Use trusted Python with -I -S -B scripts/install_elnox.py." dir_not_checkout
             }
             Move-Item -LiteralPath $tree -Destination $InstallDir
             Disable-TreelessGraphWrites $InstallDir
@@ -1678,6 +1725,7 @@ function New-DesktopShortcuts {
 }
 
 function Invoke-StageByName([string]$name) {
+    Assert-HermesInstallTarget
     switch ($name) {
         "prerequisites" { Stage-Prerequisites }
         "repository" { Invoke-WithoutGitLocationEnv { Stage-Repository } }
@@ -1759,6 +1807,15 @@ if ($Stage) {
 
 # No -Stage: run the whole ladder — the same authoritative list the
 # manifest prints, so -IncludeDesktop inserts desktop here too.
+try {
+    Assert-HermesInstallTarget
+    Invoke-WithoutGitLocationEnv { Assert-HermesCheckoutOrigin }
+} catch {
+    Write-Err "$_"
+    if ($script:RunAsFile) { exit 1 }
+    $global:LASTEXITCODE = 1
+    return
+}
 $script:InstallStarted = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $script:InstallStage = "prerequisites"
 $script:InstallReceiptWritten = $false

@@ -12,6 +12,10 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+if (process.env.ELNOX_DISTRIBUTION) {
+  throw new Error('elnox packaging requires an owner-approved package identity and update feed')
+}
+
 const feedContract = require('./update-feed.cjs')
 const { createMacSigner } = require('./scripts/mac-sign.mjs')
 

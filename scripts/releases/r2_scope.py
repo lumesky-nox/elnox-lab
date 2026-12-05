@@ -78,7 +78,11 @@ class R2Scope:
         return root
 
 
-def channel_public_base(explicit: str | None = None) -> str:
+def channel_public_base(explicit: str | None = None, *, repository: str = "") -> str:
+    from scripts.releases.distribution_product import ELNOX_DISTRIBUTION_REFUSAL, elnox_release_context
+
+    if elnox_release_context(repository=repository):
+        raise ValueError(ELNOX_DISTRIBUTION_REFUSAL)
     scope = R2Scope.configured()
     configured = os.environ.get("CLOUDFLARE_R2_PUBLIC_URL", "")
     if scope.prefix:

@@ -1,2 +1,11 @@
 #!/bin/sh
-exec python3 -I -S -B "$(dirname -- "$0")/install_elnox.py" "$@"
+script_dir=$(dirname -- "$0") || exit 2
+for arg in "$@"; do
+    case "$arg" in
+        --package|--package=*|--manifest-sha256|--manifest-sha256=*)
+            exec "${ELNOX_PYTHON:-python3}" -I -S -B "$script_dir/elnox_distribution.py" install "$@"
+            ;;
+    esac
+done
+# Preserve the existing developer path for an already trusted local checkout.
+exec "${ELNOX_PYTHON:-python3}" -I -S -B "$script_dir/install_elnox.py" "$@"

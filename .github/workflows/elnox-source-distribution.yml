@@ -1,0 +1,105 @@
+name: elnox source distribution rehearsal
+
+on:
+  push:
+    branches: [engineering/rebrand-distribution]
+    paths:
+      - '.github/workflows/elnox-source-distribution.yml'
+      - 'scripts/elnox_dist/**'
+      - 'scripts/elnox_distribution*.py'
+      - 'scripts/install-elnox*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  posix-source:
+    if: github.repository == 'lumesky-nox/elnox-lab'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+            arch: x64
+          - runner: macos-15-intel
+            target: darwin-x64
+            arch: x64
+          - runner: macos-26
+            target: darwin-arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.arch }}
+      - name: Prepare, verify and rehearse source setup
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          test "$(id -u)" != 0
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+          lane="$(cd "$RUNNER_TEMP" && pwd -P)"
+          package="$lane/elnox.zip"
+          pin="$lane/elnox-manifest-sha256"
+          python -I -S -B scripts/elnox_distribution.py prepare --repo . --commit "$GITHUB_SHA" --output "$package" > "$pin"
+          python -I -S -B scripts/elnox_distribution_acceptance.py --target "$TARGET" --package "$package" \
+            --pin-file "$pin" --scratch "$lane/elnox-source" --repo .
+
+  windows-source:
+    if: github.repository == 'lumesky-nox/elnox-lab'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Rehearse the PowerShell and CMD installers as a standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lane = Join-Path $env:SystemDrive "elnox-dist-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $name = 'elnox-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            $tools = New-Item -ItemType Directory -Path (Join-Path $lane 'tools/scripts') -Force
+            icacls.exe $lane /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($user.SID):(OI)(CI)M"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not scope the disposable source rehearsal directory.' }
+            Copy-Item scripts/elnox_dist, scripts/elnox_distribution.py, scripts/elnox_distribution_acceptance.py, scripts/install-elnox.ps1, scripts/install-elnox.cmd -Recurse -Destination $tools.FullName
+            Copy-Item elnox_bootstrap.py, elnox_provision.py, elnox_agents.py, product_ownership.py -Destination $tools.Parent.FullName
+            Copy-Item scripts/install_elnox.py, scripts/install_elnox_windows.py -Destination $tools.FullName
+            $python = (Get-Command python.exe).Source
+            git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+            if ($LASTEXITCODE -ne 0) { throw 'Could not record the local source authority.' }
+            $pin = & $python -I -S -B scripts/elnox_distribution.py prepare --repo . --commit $env:GITHUB_SHA --output (Join-Path $lane 'elnox.zip')
+            if ($LASTEXITCODE -ne 0) { throw 'Offline source preparation failed.' }
+            Set-Content -LiteralPath (Join-Path $lane 'pin.txt') -Value $pin -Encoding ascii
+            $stdout = Join-Path $env:RUNNER_TEMP 'elnox-dist-stdout'
+            $stderr = Join-Path $env:RUNNER_TEMP 'elnox-dist-stderr'
+            Start-Service -Name seclogon
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $process = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile -PassThru `
+              -ArgumentList @('-I', '-S', '-B', 'tools\scripts\elnox_distribution_acceptance.py', '--target', 'win32-x64', '--package', 'elnox.zip', '--pin-file', 'pin.txt', '--scratch', 'cases') `
+              -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (!$process.WaitForExit(480000)) {
+              $process.Kill($true)
+              throw 'Native source rehearsal timed out.'
+            }
+            Get-Content -LiteralPath $stdout, $stderr
+            if ($process.ExitCode -ne 0) { throw "Native source rehearsal exited $($process.ExitCode)." }
+          } finally {
+            Remove-LocalUser -SID $user.SID
+          }

@@ -1,0 +1,69 @@
+name: elnox Desktop packaging rehearsal
+
+on:
+  push:
+    branches: [engineering/rebrand-distribution]
+    paths:
+      - '.github/workflows/elnox-desktop-rehearsal.yml'
+      - 'scripts/elnox_desktop_dist/**'
+      - 'scripts/elnox_desktop_*.py'
+      - 'tests/scripts/test_elnox_desktop_distribution.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-artifacts:
+    if: github.repository == 'lumesky-nox/elnox-lab'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: win32-x64
+            architecture: x64
+          - runner: ubuntu-24.04
+            target: linux-x64
+            architecture: x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+            architecture: arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+            architecture: x64
+          - runner: macos-26
+            target: darwin-arm64
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13.17'
+          architecture: ${{ matrix.architecture }}
+      - name: Stage and verify native Desktop inputs
+        shell: pwsh
+        env:
+          ELNOX_TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+          if ($LASTEXITCODE -ne 0) { throw 'Could not select the offline source authority.' }
+          git update-ref refs/heads/elnox-desktop-rehearsal $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Could not bind the local fixture ref.' }
+          $arguments = @('-I', '-S', '-B', 'scripts/elnox_desktop_rehearsal.py', '--repo', '.', '--commit',
+                         $env:GITHUB_SHA, '--target', $env:ELNOX_TARGET, '--output', (Join-Path $env:RUNNER_TEMP 'desktop-rehearsal'),
+                         '--ref', 'refs/heads/elnox-desktop-rehearsal')
+          if ($env:ELNOX_TARGET -eq 'linux-x64') { $arguments += '--reproduce' }
+          python @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop packaging rehearsal failed.' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: elnox-desktop-evidence-${{ matrix.target }}
+          path: ${{ runner.temp }}/desktop-rehearsal/verification.json
+          if-no-files-found: error
+          retention-days: 3

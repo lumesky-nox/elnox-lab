@@ -176,4 +176,16 @@ function sourceFormats(args) {
   return formats.length ? formats : platform === 'darwin' ? ['dmg', 'zip'] : platform === 'win32' ? ['msix'] : ['AppImage']
 }
 
-if (isMain(import.meta.url)) process.exitCode = runElectronBuilder(process.argv.slice(2))
+if (isMain(import.meta.url)) {
+  const args = process.argv.slice(2)
+  const repository = process.env.GITHUB_REPOSITORY?.toLowerCase()
+  const elnoxSource = ['elnox_bootstrap.py', 'elnox_provision.py'].every(file => fs.existsSync(path.join(source, file)))
+  const elnoxRepository = repository === 'lumesky-nox/elnox-lab' || repository === 'lumesky-nox/elnox'
+  if (!args.includes('--validate-only') && (process.env.ELNOX_DISTRIBUTION || elnoxRepository ||
+    (elnoxSource && repository !== 'nousresearch/hermes-agent'))) {
+    console.error('elnox packaging requires an owner-approved package identity and update feed')
+    process.exitCode = 2
+  } else {
+    process.exitCode = runElectronBuilder(args)
+  }
+}
