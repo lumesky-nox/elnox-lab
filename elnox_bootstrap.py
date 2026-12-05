@@ -256,24 +256,27 @@ class WindowsReceipt:
                              _OPEN_DIRECTORY_OR_REPARSE_POINT, None)
         _require(handle not in {None, c.c_void_p(-1).value})
         try:
-            info = _FileInformation()
-            _require(self.info(handle, c.byref(info)))
-            final = c.create_unicode_buffer(32768)
-            length = self.path(handle, final, len(final), 0)
-            if not 0 < length < len(final):
-                raise WindowsReceiptError("cannot determine final handle path")
-            _validate_windows_handle_path(str(path), final.value, info.attributes,
-                                 directory=directory, links=info.links)
-            if owned:
-                self._verify_security(handle)
-            identity = _FileId()
-            _require(self.file_id(handle, _FILE_ID_INFO, c.byref(identity), c.sizeof(identity)))
-            index = int.from_bytes(identity.identifier, "little")
-            if not index:
-                raise WindowsReceiptError("missing native file identity")
-            yield handle, (identity.volume, index)
+            yield handle, self.checked_identity(handle, path, directory=directory, owned=owned)
         finally:
             self.close(handle)
+
+    def checked_identity(self, handle, path, *, directory=False, owned=True):
+        info = _FileInformation()
+        _require(self.info(handle, c.byref(info)))
+        final = c.create_unicode_buffer(32768)
+        length = self.path(handle, final, len(final), 0)
+        if not 0 < length < len(final):
+            raise WindowsReceiptError("cannot determine final handle path")
+        _validate_windows_handle_path(str(path), final.value, info.attributes,
+                                     directory=directory, links=info.links)
+        if owned:
+            self._verify_security(handle)
+        identity = _FileId()
+        _require(self.file_id(handle, _FILE_ID_INFO, c.byref(identity), c.sizeof(identity)))
+        index = int.from_bytes(identity.identifier, "little")
+        if not index:
+            raise WindowsReceiptError("missing native file identity")
+        return identity.volume, index
 
     def read_record(self, path, limit):
         with self.checked(path, directory=False) as (handle, _):
