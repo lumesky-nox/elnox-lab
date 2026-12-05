@@ -1791,6 +1791,20 @@ def _verify_native_pair(root, prefix, native_assets, survivor, canonical, storag
         result = _setup(root, attempted, "--foreign-root", home)
         if result.returncode != 1 or "overlaps a foreign root" not in result.stderr or attempted.exists():
             raise RuntimeError(f"Windows setup accepted a live stock profile: {result.stderr}")
+        alias = root / "stock-profile-junction"
+        cmd = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
+        subprocess.run([cmd, "/d", "/c", "mklink", "/j", alias, home],
+                       capture_output=True, check=True, timeout=10)
+        try:
+            if not alias.is_junction() or alias.resolve(strict=True) != home.resolve(strict=True):
+                raise RuntimeError("the stock profile junction did not target the live peer")
+            refused = _setup(root, alias / "blocked-elnox", "--foreign-root", home)
+            if refused.returncode != 1 or "reparse point" not in refused.stderr or attempted.exists():
+                raise RuntimeError(f"Windows setup accepted a junction to the stock peer: {refused.stderr}")
+        finally:
+            # Remove only the NTFS junction. The target is the live peer's profile.
+            alias.rmdir()
+        print("Windows install refused both the live stock profile and a native junction alias.", flush=True)
 
     fixture = runpy.run_path(str(Path(__file__).with_name("windows_live_coexistence.py")))
     with fixture["coexistence"](stock_root, prefix, _listener_owners, _require_listener_exclusive, reject_peer) as pair:
