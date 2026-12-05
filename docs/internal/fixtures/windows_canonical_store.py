@@ -32,6 +32,7 @@ _LOCAL_REQUEST = "before-owner-loss"
 _LIVE_REQUEST = "active-live-authority"
 _PROVIDER_REQUEST = "trusted-text-provider"
 _LEGACY_COLUMNS = ("billing_mode", "prompt_cache_clock")
+_MAINTENANCE_SESSION = "windows-maintenance-evidence"
 
 
 def _assert_replacement_refused(paths):
@@ -166,20 +167,25 @@ def _turn_snapshot(store, session_id):
             "display": [message.as_openai_message() for message in history.display]}
 
 
-def _seed_storage_interruption(windows, database, scope, pin_wal, session_id):
+def _seed_committed_turn(store, session_id, epoch):
     from persistence.authority.admissions import CompletedTextTurn
     from persistence.conversation.sessions import NewSession
+
+    store.sessions.create(NewSession(session_id, "local", profile_name="fenko", user_id=_LOCAL_PRINCIPAL))
+    admitted, _ = store.admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
+                                         request_id="durable", payload={"text": CONVERSATION[0][1]})
+    claim = store.admissions.claim(epoch=epoch, session_id=session_id)
+    store.admissions.settle(epoch=epoch, admission_id=admitted.admission_id, generation=claim.generation,
+                            outcome="completed", result={"result": {"final_response": CONVERSATION[1][1]}},
+                            completion=CompletedTextTurn(session_id, claim.transcript_mark, CONVERSATION[1][1]))
+
+
+def _seed_storage_interruption(windows, database, scope, pin_wal, session_id):
     from persistence.sqlite._schema_ddl import SCHEMA_VERSION
 
     with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
         epoch = store.runtime.begin_epoch(instance_id=uuid4().hex)
-        store.sessions.create(NewSession(session_id, "local", profile_name="fenko", user_id=_LOCAL_PRINCIPAL))
-        admitted, _ = store.admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
-                                             request_id="durable", payload={"text": CONVERSATION[0][1]})
-        claim = store.admissions.claim(epoch=epoch, session_id=session_id)
-        store.admissions.settle(epoch=epoch, admission_id=admitted.admission_id, generation=claim.generation,
-                                outcome="completed", result={"result": {"final_response": CONVERSATION[1][1]}},
-                                completion=CompletedTextTurn(session_id, claim.transcript_mark, CONVERSATION[1][1]))
+        _seed_committed_turn(store, session_id, epoch)
         snapshot = _turn_snapshot(store, session_id)
     with _pinned_fixture_connection(windows, database, pin_wal) as connection, connection:
         # Model an earlier declared schema while retaining a real canonical receipt in the same database.
@@ -309,6 +315,121 @@ def _storage_interruption_stage(windows, database, store_api, session_id, stage)
     if stage == "checkpoint":
         _interrupt_checkpoint(windows, database, scope, pin_wal, session_id, store_api["_windows_vfs"])
     return _recover_storage_interruption(windows, database, scope, pin_wal, session_id)
+
+
+def _maintenance_state(store, session_id):
+    return {"turn": _turn_snapshot(store, session_id),
+            "pending": [(row.request_id, row.status) for row in store.admissions.list(session_id=session_id)]}
+
+
+def _seed_maintenance(windows, database, scope, pin_wal, session_id, *, damage_fts):
+    instance = uuid4().hex
+    with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
+        with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+            if connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0):
+                raise RuntimeError("could not checkpoint the empty maintenance seed")
+        epoch = store.runtime.begin_epoch(instance_id=uuid4().hex)
+        _seed_committed_turn(store, session_id, epoch)
+        admissions = store.admissions
+        for key, prompt in (("unknown", "unresolved"), ("follower", "queued")):
+            admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
+                             request_id=key, payload={"text": prompt})
+            if key == "unknown":
+                admissions.claim(epoch=epoch, session_id=session_id)
+        epoch = store.runtime.begin_epoch(instance_id=instance)
+        if admissions.recover(epoch=epoch) != 1:
+            raise RuntimeError("maintenance seed did not establish an unresolved claim")
+        if damage_fts:
+            with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection, connection:
+                connection.execute("INSERT INTO messages_fts(messages_fts) VALUES ('delete-all')")
+        state = _maintenance_state(store, session_id)
+    main_only = database.as_uri() + "?mode=ro&immutable=1"
+    with closing(sqlite3.connect(main_only, uri=True)) as connection:
+        if connection.execute("SELECT count(*) FROM messages").fetchone() != (0,):
+            raise RuntimeError("maintenance seed did not leave the committed transcript solely in WAL")
+    return {**state, "epoch": epoch, "instance": instance, "ids": _storage_ids(windows, database)}
+
+
+def _inspect_maintenance(windows, database, scope, pin_wal, session_id, *, checkpoint=False):
+    from persistence.sqlite.admin._windows_maintenance import _fts_healthy
+
+    with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
+        health = _maintenance_state(store, session_id)
+        with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            health["fts_ok"] = _fts_healthy(connection)
+            connection.rollback()
+            if checkpoint and connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0):
+                raise RuntimeError("SQLite did not reset the canonical WAL under its own guarded lifecycle")
+    return {**health, "ids": _storage_ids(windows, database)}
+
+
+def _maintenance_interrupt(module, windows, store, context, boundary):
+    if boundary is None:
+        return nullcontext()
+    if boundary == "repair-write":
+        repair = module._repair_fts
+        wal = Path(context["profile_home"]) / "state.db-wal"
+
+        def interrupt(*args, **kwargs):
+            with _observe_database_write(windows, wal, store["_windows_vfs"], boundary):
+                repair(*args, **kwargs)
+
+        return patch.object(module, "_repair_fts", interrupt)
+    cells = {"before-plan": (module._Maintenance, "_prepare"), "planned": (module._Maintenance, "_prepare"),
+             "first-file": (module, "_copy_member"), "staged": (module._Maintenance, "_copy_set"),
+             "repair-committed": (module, "_repair_fts"), "published": (module._Maintenance, "_resume")}
+    target, name = cells[boundary]
+    original = getattr(target, name)
+
+    def pause(*args, **kwargs):
+        if boundary == "before-plan":
+            _pause_storage_owner(boundary)
+        result = original(*args, **kwargs)
+        _pause_storage_owner(boundary)
+        return result
+
+    return patch.object(target, name, pause)
+
+
+def _maintenance_fixture(windows, store, api, admit, context, args):
+    from persistence import SessionId
+    from persistence.sqlite.admin import _windows_maintenance as maintenance
+    from persistence_assembly import profile_scope
+
+    operation, request, epoch, instance, interruption = args
+    source = Path(context["profile_home"])
+    scope, session_id = profile_scope(home=source), SessionId(_MAINTENANCE_SESSION)
+    unique, pin_wal = api["_unique_record"], store["pin_canonical_wal"]
+    if operation in {"quarantine", "repair-fts"}:
+        receipt = Path(context["code_root"]) / api["RECEIPT"]
+        with _maintenance_interrupt(maintenance, windows, store, context, interruption):
+            final = maintenance.maintain(windows, store, context, unique, admit, operation=operation, request=request,
+                                         epoch=int(epoch), instance=instance, receipt=receipt)
+        if interruption:
+            raise RuntimeError("Windows maintenance did not reach the requested interruption")
+        return {"published": final.name}
+    if operation == "inspect-quarantine":
+        directory = source / store["_MAINTENANCE"] / "quarantined"
+        ready = json.loads(windows.read_record(directory / "ready.json", 8192))
+        stage = directory / ready["name"]
+        with TemporaryDirectory(dir=Path(context["runtime_root"])) as scratch:
+            copy = Path(scratch) / "profiles/fenko"
+            copy.mkdir(parents=True)
+            with maintenance._files(windows, stage) as files:
+                for name, (handle, _) in files.items():
+                    maintenance._copy_member(windows, handle, copy / name)
+            return {"archive": _inspect_maintenance(windows, copy / "state.db", profile_scope(home=copy),
+                                                   pin_wal, session_id),
+                    "original_ids": _storage_ids(windows, source / "state.db")}
+    with store["open_store"](windows, context, unique, admit) as database:
+        if operation in {"seed", "seed-repair"}:
+            return _seed_maintenance(windows, database, scope, pin_wal, session_id, damage_fts=operation == "seed-repair")
+        if operation == "wrong-version":
+            with _pinned_fixture_connection(windows, database, pin_wal) as connection, connection:
+                connection.execute("UPDATE schema_version SET version=2147483647")
+            return {"unsupported": True}
+        return _inspect_maintenance(windows, database, scope, pin_wal, session_id, checkpoint=operation == "cleanup")
 
 
 def _verify_backup_rename_refusals(windows, context, unique_record, admit, store_api):
@@ -605,7 +726,7 @@ def _native_provider(launcher, port, proof, watch, nonce):
 
 
 def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, provider_broker=None,
-           storage_stage=None, backup_epoch=None, backup_crash=False):
+           storage_stage=None, backup_epoch=None, backup_crash=False, maintenance=None):
     fixtures = runpy.run_path(str(Path(__file__).with_name("verify_windows_admission.py")))
     api, store, windows, admit = fixtures["_session_store_fixture"](prefix)
     context = admit()
@@ -625,6 +746,10 @@ def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, 
                       HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_SKIP_PIP="1")
     from persistence import SessionId
 
+    if mode == "maintenance":
+        result = _maintenance_fixture(windows, store, api, admit, context, maintenance)
+        print(json.dumps(result), flush=True)
+        return
     if mode == "backup":
         _backup_fixture(windows, context, api["_unique_record"], admit, store, identity, backup_epoch, backup_crash)
         return
@@ -657,7 +782,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path)
     parser.add_argument("source", type=Path)
-    parser.add_argument("mode", choices=("write", "restore", "authority", "storage", "backup"))
+    parser.add_argument("mode", choices=("write", "restore", "authority", "storage", "backup", "maintenance"))
     parser.add_argument("session_id")
     parser.add_argument("--recovery", choices=("seed", "verify", "reopen", "turn-crash", "turn-recover"))
     parser.add_argument("--provider-broker", nargs=3)
@@ -665,6 +790,12 @@ def main():
                                                     "checkpoint", "recover"))
     parser.add_argument("--backup-epoch", type=int)
     parser.add_argument("--backup-crash", action="store_true")
+    parser.add_argument("--maintenance", choices=("seed", "seed-repair", "inspect", "inspect-quarantine", "cleanup",
+                                                  "quarantine", "repair-fts", "wrong-version"))
+    parser.add_argument("--epoch", type=int)
+    parser.add_argument("--instance")
+    parser.add_argument("--interrupt", choices=("before-plan", "planned", "first-file", "staged", "repair-write",
+                                                "repair-committed", "published"))
     args = parser.parse_args()
     if (args.recovery or args.provider_broker) and args.mode != "authority":
         parser.error("recovery and provider brokering require authority mode")
@@ -672,6 +803,10 @@ def main():
         parser.error("storage mode requires exactly one storage stage")
     if (args.backup_epoch is not None) != (args.mode == "backup") or (args.backup_crash and args.mode != "backup"):
         parser.error("backup mode requires an authority epoch")
+    if (args.maintenance is not None) != (args.mode == "maintenance"):
+        parser.error("maintenance mode requires an operation")
+    if args.maintenance in {"quarantine", "repair-fts"} and (args.epoch is None or not args.instance):
+        parser.error("mutating maintenance requires the exact epoch and instance")
     if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("use the native unelevated Windows fixture with -I -S -B")
     prefix, source = args.prefix.resolve(strict=True), args.source.resolve(strict=True)
@@ -682,7 +817,8 @@ def main():
                    provider_broker=args.provider_broker)
     else:
         verify(prefix, source, args.mode, args.session_id, storage_stage=args.storage_stage,
-               backup_epoch=args.backup_epoch, backup_crash=args.backup_crash)
+               backup_epoch=args.backup_epoch, backup_crash=args.backup_crash,
+               maintenance=(args.maintenance, args.session_id, args.epoch, args.instance, args.interrupt))
 
 
 if __name__ == "__main__":

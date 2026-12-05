@@ -4,6 +4,7 @@ from contextlib import ExitStack, closing, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import json
+import os
 from pathlib import Path, PureWindowsPath
 import re
 import sqlite3
@@ -14,6 +15,7 @@ from threading import Lock
 _OWNER = ".elnox-session-store.json"
 _LOCK = ".elnox-session-store.lock"
 _DATABASE = "state.db"
+_MAINTENANCE = ".elnox-sqlite-maintenance"
 _SIDECARS = frozenset({"state.db-wal", "state.db-shm", "state.db-journal",
                        "state.db.quarantine.lock", "state.db.fts_rebuild.lock"})
 _HEADER = b"SQLite format 3\0"
@@ -193,7 +195,7 @@ def _check_pinned_files(windows, expected):
 
 
 @contextmanager
-def pin_canonical_wal(windows, database, initialize, *, close=None, snapshot=None):
+def pin_canonical_wal(windows, database, initialize, *, close=None, snapshot=None, required_ids=None):
     """Check the opened database, WAL and SHM handles before SQLite uses them.
 
     The caller owns a dedicated SQLite process and holds the store lease.
@@ -212,6 +214,9 @@ def pin_canonical_wal(windows, database, initialize, *, close=None, snapshot=Non
         expected = {database: database_id, wal: None, shm: None}
         for path in existing:
             _, expected[path] = pins.enter_context(windows.checked(path, directory=False, share_write=True))
+        if required_ids is not None and {path.name: list(identity) for path, identity in expected.items()
+                                         if identity is not None} != required_ids:
+            raise ValueError("Windows maintenance source identities differ before SQLite open")
         forbidden = [journal]
         if snapshot is not None:
             _, expected[snapshot] = pins.enter_context(windows.checked(snapshot, directory=False, share_write=True))
@@ -234,26 +239,25 @@ def pin_canonical_wal(windows, database, initialize, *, close=None, snapshot=Non
                 _check_pinned_files(windows, expected)
 
 
-class _BackupRenameInfo(c.Structure):
+class _RenameInfo(c.Structure):
     _fields_ = [("replace", w.BOOL), ("root", w.HANDLE), ("length", w.DWORD), ("name", w.WCHAR * 1)]
 
 
-def _publish_backup(windows, stage, destination, expected):
-    # SQLite has already closed the stage. Acquire DELETE access on the exact object
-    # and use a no-replace rename so a new candidate cannot overwrite a published file.
+def _rename_checked(windows, stage, destination, expected, *, directory=False, label="backup"):
     access = 0x80010000  # GENERIC_READ | DELETE
-    handle = windows.create(str(stage), access, 1, None, _OPEN_EXISTING, _OPEN_REPARSE_POINT, None)
+    flags = _OPEN_REPARSE_POINT | (0x02000000 if directory else 0)  # FILE_FLAG_BACKUP_SEMANTICS
+    handle = windows.create(str(stage), access, 1, None, _OPEN_EXISTING, flags, None)
     if handle in {None, _INVALID_HANDLE}:
         raise c.WinError(c.get_last_error())
     try:
-        if windows.checked_identity(handle, stage) != expected:
-            raise ValueError("Windows backup stage changed before publication")
+        if windows.checked_identity(handle, stage, directory=directory) != expected:
+            raise ValueError(f"Windows {label} stage changed before publication")
         name = str(destination).encode("utf-16-le")
-        size = _BackupRenameInfo.name.offset + len(name) + c.sizeof(w.WCHAR)
-        buffer = c.create_string_buffer(max(size, c.sizeof(_BackupRenameInfo)))
-        request = _BackupRenameInfo.from_buffer(buffer)
+        size = _RenameInfo.name.offset + len(name) + c.sizeof(w.WCHAR)
+        buffer = c.create_string_buffer(max(size, c.sizeof(_RenameInfo)))
+        request = _RenameInfo.from_buffer(buffer)
         request.length = len(name)
-        c.memmove(c.addressof(buffer) + _BackupRenameInfo.name.offset, name, len(name))
+        c.memmove(c.addressof(buffer) + _RenameInfo.name.offset, name, len(name))
         rename = c.WinDLL("kernel32", use_last_error=True).SetFileInformationByHandle
         rename.argtypes = (w.HANDLE, c.c_int, c.c_void_p, w.DWORD)
         rename.restype = w.BOOL
@@ -263,9 +267,13 @@ def _publish_backup(windows, stage, destination, expected):
         windows.close(handle)
     # A Windows handle opened before rename can still report its opening path.
     # Under the pinned directory and store lease, verify a fresh destination handle.
-    with windows.checked(destination, directory=False) as (_, identity):
+    with windows.checked(destination, directory=directory) as (_, identity):
         if identity != expected:
-            raise ValueError("Windows published backup identity differs from its checked stage")
+            raise ValueError(f"Windows published {label} identity differs from its checked stage")
+
+
+def _publish_backup(windows, stage, destination, expected):
+    _rename_checked(windows, stage, destination, expected)
 
 
 def _copy_backup(windows, database, stage, expected_epoch):
@@ -320,8 +328,16 @@ def backup_canonical_store(windows, context, unique_record, admit, *, generation
         return destination
 
 
+def _check_maintenance_gate(windows, home):
+    root = home / _MAINTENANCE
+    if os.path.lexists(root):
+        with windows.checked(root, directory=True):
+            if any(os.path.lexists(root / name) for name in ("pending", "quarantined")):
+                raise ValueError("Windows retained session store requires offline maintenance recovery")
+
+
 @contextmanager
-def open_store(windows, context, unique_record, admit):
+def open_store(windows, context, unique_record, admit, *, offline_maintenance=False):
     """Keep the verified database pinned against deletion while SQLite uses it.
 
     The receipt must already enroll the database and its separate byte-range
@@ -350,6 +366,8 @@ def open_store(windows, context, unique_record, admit):
                 raise ValueError("Windows retained session database was replaced")
             _check_header(windows, handle)
             _check_sidecars(windows, home)
+            if not offline_maintenance:
+                _check_maintenance_gate(windows, home)
             try:
                 yield database
             finally:

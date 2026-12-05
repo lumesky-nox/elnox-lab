@@ -708,6 +708,11 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
                     _verify_storage_interruptions(prefix.parent, storage_source, foreign)
                 except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
                     failures.append(exc)
+                try:
+                    maintenance = runpy.run_path(str(Path(__file__).with_name("windows_maintenance_cases.py")))
+                    maintenance["verify"](prefix.parent, storage_source, foreign)
+                except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                    failures.append(exc)
             if failures:
                 raise ExceptionGroup("Native confinement verification failed", failures)
 
