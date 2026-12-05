@@ -1,5 +1,31 @@
 # elnox installer, updater and distribution handoff
 
+## Complete Python application payload
+
+Distribution started at `e81f6649831048a2a5f612348c1b2449a063075c`.
+The new `elnox-engine-payload-v1` packages the inherited application and
+full plugin catalog from reviewed source
+`3e0db16ef73f236fb03ca2595e5f1f4dea0de0ca` with engine baseline
+`0.23.6`. The observed integration head advanced to
+`630193229c8ec80c6f0b4e875ea34a6d27164050` during verification. The
+artifact retains the specified source pin.
+
+Two builds produced identical ZIP SHA-256
+`7cac542de88efb6a03a4c15666d36c4dddc37470c9c24d8fdee90e2d9c808f32`
+and manifest SHA-256
+`8ead47b94a871c892d09238afee60d4b6819317f51b4a0618f8b7c04b98a69cc`.
+Linux x64 CPython 3.14.9 and 75 hash-verified core wheels ran the
+inherited plugin CLI outside the checkout. The local lifecycle covered
+bundled discovery, exact catalog pins, approval, update, retained
+data, default policy, profile isolation and security refusals. Focused
+tests passed 211 cases with zero failures. The historical formats
+verified and Desktop still reports `missing-required-artifact`.
+
+Alt 1 owns admitted launcher dispatch and generation binding. Windows
+and macOS dependencies, native admission, Desktop build approval,
+signing and publication remain separate gates.
+[Exact package, Linux evidence and integration contract](ELNOX_ENGINE_PAYLOAD.md)
+
 ## Plugin distribution and first-install verification
 
 Distribution started at `b170b008e454fd1a949ec3acd95b21938eb6efca`; the
