@@ -171,6 +171,8 @@ def _verify_trusted_sessions(runner, epoch, storage):
     if not {created["session_id"], retained_id} <= listed_ids or another_owner in listed_ids:
         raise RuntimeError("canonical Windows listing omitted its owned session rows")
     _verify_live_authority(repository, epoch, listed)
+    if repository.text_session is not None:
+        runner.text_turn_digests = _verify_canonical_turns(repository, epoch)
     _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
     sequence = repository._sequence + 1
     _require_storage_refusal(storage, sequence, 255, binding, Refusal.OPERATION)
@@ -183,8 +185,8 @@ def _verify_trusted_sessions(runner, epoch, storage):
 
 
 def _verify_live_authority(repository, epoch, listed):
-    bindings = repository.recovered()["bindings"]
-    if len(bindings) != {1: 0, 2: 1, 3: 2, 4: 1}[epoch.epoch]:
+    bindings = [item for item in repository.recovered()["bindings"] if item["session_id"] != repository.text_session]
+    if len(bindings) != {1: 0, 2: 1, 3: 2, 4: 1, 5: 1}[epoch.epoch]:
         raise RuntimeError("unexpected canonical authority recovery publication")
     states = set()
     for local in bindings:
@@ -209,13 +211,47 @@ def _verify_live_authority(repository, epoch, listed):
                 raise RuntimeError("Windows idle close did not select the compressed session tip")
             if repository.end_idle(sid) != closed:
                 raise RuntimeError("Windows idle close changed its receipt on exact retry")
-    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}, 4: {"idle"}}[epoch.epoch]:
+    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}, 4: {"idle"}, 5: {"idle"}}[epoch.epoch]:
         raise RuntimeError("canonical authority did not reflect the interrupted claim")
-    if epoch.epoch == 4:
+    if epoch.epoch >= 4:
         closed = [row for row in listed if row["lineage_root"] and row["end_reason"] == "desktop_close"]
         if len(closed) != 1:
             raise RuntimeError("Windows listing did not restore the closed compression lineage")
         _verify_compressed_history(repository, closed[0]["lineage_root"])
+
+
+def _turn_history(repository, expected):
+    history = repository.resume(repository.text_session)
+    views = (history["model"], history["display"])
+    for view in views:
+        if (tuple((row["role"], row["content"]) for row in view) != expected
+                or len({row["_row_id"] for row in view}) != len(expected)):
+            raise RuntimeError("canonical provider reply changed its transcript ordering or message identities")
+    return hashlib.sha256(json.dumps(views, sort_keys=True).encode()).hexdigest()
+
+
+def _verify_canonical_turns(repository, epoch):
+    first = (("user", "Name?"), ("assistant", "Fenko"))
+    full = (*first, ("user", "Again?"), ("assistant", "Fenko again"))
+    if epoch.epoch == 1:
+        return {"first": _exercise_turn(repository, "turn-one", "Name?", "Fenko", first)}
+    if epoch.epoch == 4:
+        return {"first": _turn_history(repository, first),
+                "both": _exercise_turn(repository, "turn-two", "Again?", "Fenko again", full)}
+    if epoch.epoch == 5:
+        return {"both": _turn_history(repository, full)}
+    return {}
+
+
+def _exercise_turn(repository, request_id, prompt, answer, history):
+    result = repository.turn(request_id, prompt)
+    receipt = result["admission"]
+    if (result["response"], receipt["status"], receipt["outcome"], receipt["ref"]["session_id"]) != (
+            answer, "terminal", "completed", repository.text_session):
+        raise RuntimeError("canonical text executor did not settle the broker's result")
+    if repository.turn(request_id, prompt) != result:
+        raise RuntimeError("provider turn retry did not replay its terminal admission")
+    return _turn_history(repository, history)
 
 
 def _verify_compressed_history(repository, sid):
@@ -299,6 +335,8 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
     if epoch is not None:
         _verify_interactive_grant_binding(epoch, probe.home)
         record(f"trusted canonical transcript digest {probe.transcript_digest}")
+        for stage, digest in getattr(probe.runner, "text_turn_digests", {}).items():
+            record(f"trusted canonical provider history {stage} {digest}")
         record(f"real GatewayRunner profile construction completed in {round((perf_counter() - started) * 1000)} ms")
     config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,
                             proxy_headers=False, access_log=False, h11_max_incomplete_event_size=_HEADER_LIMIT,

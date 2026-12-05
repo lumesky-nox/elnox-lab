@@ -29,7 +29,7 @@ enum fixture_mode {
     DIRECT_PROBE, STREAM_PROBE, CANCEL_PROBE, STALE_PROBE, MALFORMED_PROBE,
     DISCONNECT_PROBE, HUNG_PROBE, LIMIT_PROBE, DUPLICATE_END_PROBE, STALE_CANCEL_PROBE, WORKER_EXIT_PROBE,
     SUPERVISOR_EXIT_PROBE, PYTHON_STREAM_PROBE, LISTENER_TRANSFER_PROBE, PYTHON_LISTENER_PROBE, PYTHON_IOCP_PROBE,
-    PYTHON_ASGI_PROBE, PYTHON_EPOCH_PROBE
+    PYTHON_ASGI_PROBE, PYTHON_EPOCH_PROBE, TRUSTED_PROVIDER_PROBE
 };
 enum listener_offer { OWNED_OFFER, STALE_OFFER, SHORT_OFFER, REPLAY_OFFER, WRONG_PORT_OFFER,
                       NO_LISTEN_OFFER, WRONG_PROCESS_OFFER, INVALID_SHARE_OFFER, WRONG_ADDRESS_OFFER,
@@ -757,7 +757,8 @@ static DWORD serve_provider(const ProviderChannel *channel, unsigned short port,
         return report;
     if ((!error && mode != CANCEL_PROBE)
         || (error == ERROR_CANCELLED && mode == CANCEL_PROBE)
-        || (reason && mode >= DISCONNECT_PROBE && mode <= STALE_CANCEL_PROBE))
+        || (reason && mode >= DISCONNECT_PROBE && mode <= STALE_CANCEL_PROBE)
+        || mode == TRUSTED_PROVIDER_PROBE)
         return ERROR_SUCCESS;
     return error ? error : ERROR_INVALID_DATA;
 }
@@ -1190,6 +1191,23 @@ static HANDLE parse_handle(const wchar_t *text)
 
 int wmain(int argc, wchar_t **argv)
 {
+    if (argc == 6 && !wcscmp(argv[1], L"--trusted-provider")) {
+        wchar_t *end;
+        unsigned long port = wcstoul(argv[2], &end, 10);
+        char proof[PROVIDER_PROOF_SIZE], generation[GENERATION_SIZE];
+        HANDLE owner = parse_handle(argv[5]);
+        HANDLE request = GetStdHandle(STD_INPUT_HANDLE), reply = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (!port || port > 65535 || *end || !load_identifier(argv[3], proof)
+            || !load_identifier(argv[4], generation) || !owner
+            || !SetHandleInformation(owner, HANDLE_FLAG_INHERIT, 0)
+            || GetFileType(request) != FILE_TYPE_PIPE || GetFileType(reply) != FILE_TYPE_PIPE
+            || WaitForSingleObject(owner, 0) != WAIT_TIMEOUT)
+            return 1;
+        ProviderChannel channel = {request, reply, owner, NULL, generation, GetTickCount64() + BROKER_WAIT_MS};
+        DWORD error = serve_provider(&channel, (unsigned short)port, proof, TRUSTED_PROVIDER_PROBE);
+        CloseHandle(owner);
+        return error ? 1 : 0;
+    }
     if (argc == 10 && !wcscmp(argv[1], L"--python-epoch")) {
         BYTE epoch_offer[EPOCH_OFFER_SIZE], extra;
         HANDLE input = GetStdHandle(STD_INPUT_HANDLE);

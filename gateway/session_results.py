@@ -77,7 +77,7 @@ def prepare_result(row, response, outcome, result=None):
     return outcome, _redacted(compact_result(result, user_message=row['payload'].get('text')))
 
 
-def finish_result(store, *, epoch, row, response, outcome, result=None, prepared=None, transfers=None):
+def finish_result(store, *, epoch, row, response, outcome, result=None, prepared=None, transfers=None, completion=None):
     """Delivery failure cannot rewrite an already committed execution outcome.
 
     `store` is the profile's storage interface handle.
@@ -106,8 +106,9 @@ def finish_result(store, *, epoch, row, response, outcome, result=None, prepared
         notice, display_metadata = refusal
     boundary = None if notice is None else TurnBoundary(
         notice=notice, replace_after=row.get('transcript_mark'), display_metadata=display_metadata)
+    completed = {'completion': completion} if completion is not None else {}
     settled = store.admissions.settle(epoch=epoch, admission_id=row['admission_id'], generation=row['generation'],
-                                      outcome=outcome, result=stored, transfers=transfers, boundary=boundary)
+                                      outcome=outcome, result=stored, transfers=transfers, boundary=boundary, **completed)
     return admission_row(settled), response
 
 

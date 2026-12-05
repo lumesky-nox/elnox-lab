@@ -1,8 +1,10 @@
 """Trusted Windows session operations over the enrolled canonical repositories."""
 
 import asyncio
+import codecs
 from collections.abc import Mapping
 from dataclasses import asdict
+from hashlib import sha256
 import json
 import re
 from types import SimpleNamespace
@@ -11,6 +13,8 @@ from uuid import uuid4
 from elnox_windows_session_wire import (
     COMMAND_LIMIT, REQUEST, REQUEST_LIMIT, RESPONSE, RESPONSE_LIMIT, Operation, Refusal, receive, send,
 )
+from elnox_windows_provider import PROVIDER_REQUEST_LIMIT, ProviderCancelled, ProviderFailed, ProviderRefusal
+from persistence.authority.admissions import CompletedTextTurn
 from persistence.conversation.messages import ResumeTooLarge
 from persistence.conversation.sessions import NewSession, SessionOrder, SessionQuery, SessionWindow
 from persistence.core.errors import AuthorityRefusal
@@ -131,6 +135,13 @@ class SessionOwner:
         self._initialized = False
         self._authority = self._actor = None
         self._bound = {}
+        self._turn_provider = None
+
+    def bind_text_provider(self, session_id, identity, open_stream):
+        """Install one trusted launch's text-only provider route before readiness."""
+        if self._turn_provider is not None or session_id not in self._bound or not identity:
+            raise ValueError("text provider requires one enrolled live session")
+        self._turn_provider = (session_id, identity, open_stream)
 
     def publish_recovered(self, subject, *, routing_scope):
         """Publish the admitted subject's recovered bindings under the current trusted lease."""
@@ -310,6 +321,99 @@ class SessionOwner:
             return Refusal.AUTHORITY, None
         return 0, _session_metadata(self.store.sessions.get(target))
 
+    def _model_payload(self, target, text):
+        self.store.messages.assert_resume_safe(target, max_messages=_TRANSCRIPT_ROWS)
+        context = self.store.messages.read_resume_conversations(target).model
+        messages = [(row.role, row.content) for row in context]
+        if any(role not in {"user", "assistant"} or not isinstance(content, str) for role, content in messages):
+            raise AuthorityRefusal("invalid_params")
+        body = json.dumps([*messages, ("user", text)], separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if len(body) > PROVIDER_REQUEST_LIMIT:
+            raise AuthorityRefusal("invalid_params")
+        return body
+
+    def _provider_grant(self, ref, claim, identity):
+        row = self.store.admissions.get(admission_id=claim["admission_id"])
+        if (self.store.runtime.current_epoch() != self.epoch.epoch or row is None
+                or (row.owner_epoch, row.target_session_id, row.generation, row.status) !=
+                (self.epoch.epoch, ref.session_id, claim["generation"], "started")):
+            raise AuthorityRefusal("stale_generation")
+        scope = json.dumps((ref.session_id, row.admission_id, row.generation, identity), separators=(",", ":"))
+        return sha256(self._binding + scope.encode("utf-8")).hexdigest()[:32]
+
+    def _stream_text(self, ref, claim, body, identity, open_stream):
+        nonce = self._provider_grant(ref, claim, identity)
+        decoder = codecs.getincrementaldecoder("utf-8")()
+        chunks = []
+        with open_stream(nonce) as stream:
+            stream.start(body)
+            for data in stream.chunks():
+                if text := decoder.decode(data):
+                    self._authority.publish_execution(ref.session_id, claim["generation"], "message.delta", {"text": text})
+                    chunks.append(text)
+            decoder.decode(b"", final=True)
+        if not chunks:
+            raise ProviderFailed("provider completed without text")
+        return "".join(chunks)
+
+    async def _execute_text(self, ref, claim, target, body, identity, open_stream):
+        from gateway.session_results import finish_result
+        from gateway.session_settlement_recovery import _mark_unknown, publish_terminal
+
+        response, completion = "", None
+        try:
+            response = self._stream_text(ref, claim, body, identity, open_stream)
+            completion = CompletedTextTurn(target, claim["transcript_mark"], response)
+            outcome = "completed"
+        except ProviderCancelled:
+            outcome = "interrupted"
+        except (ProviderFailed, UnicodeError):
+            outcome = "failed"
+        except (ProviderRefusal, OSError):
+            _mark_unknown(self._authority, claim)
+            return {"admission": self._project(self._authority._receipt(self._authority._pending_rows(ref)[0])),
+                    "response": ""}
+        finally:
+            self._authority.executing.pop(ref.session_id, None)
+        settled, response = finish_result(self.store, epoch=self.epoch.epoch, row=claim, response=response,
+                                          outcome=outcome, completion=completion)
+        publish_terminal(self._authority, ref, claim, settled, response, None)
+        return {"admission": self._project(self._authority._receipt(settled)), "response": response}
+
+    async def _run_text_turn(self, request_id, text):
+        from gateway.session_contract import SessionRef, Submission
+
+        session_id, identity, open_stream = self._turn_provider
+        authority = self._authority
+        ref = SessionRef(authority.profile_id, session_id)
+        target = self._bound[session_id]["target"]
+        existing = self.store.admissions.find(principal_id=self._actor.subject, session_id=session_id,
+                                               request_id=request_id)
+        body = None if existing and existing.status == "terminal" else self._model_payload(target, text)
+        receipt = await authority.submit(self._actor, Submission(request_id, ref, {"text": text}, "queue"))
+        if receipt.status == "terminal":
+            result = self.store.admissions.settled_result(admission_id=receipt.admission_id)
+            response = result.result["result"]["final_response"] if result.result else ""
+            return {"admission": self._project(receipt), "response": response}
+        pending = self.store.admissions.list(session_id=session_id)
+        if not pending or pending[0].admission_id != receipt.admission_id or pending[0].status != "queued":
+            raise AuthorityRefusal("unknown_execution")
+        claim, _ = await authority._claim_next(ref, authority.sessions[session_id])
+        if not isinstance(claim, dict) or claim["admission_id"] != receipt.admission_id:
+            raise AuthorityRefusal("admission_conflict")
+        return await self._execute_text(ref, claim, target, body, identity, open_stream)
+
+    def _turn(self, raw):
+        request_id, _, prompt = raw.partition(b"\0")
+        if not _SESSION_ID.fullmatch(request_id) or not prompt or b"\0" in prompt:
+            return Refusal.INPUT, None
+        try:
+            return 0, asyncio.run(self._run_text_turn(request_id.decode("ascii"), prompt.decode("utf-8")))
+        except (UnicodeError, ResumeTooLarge):
+            return Refusal.INPUT, None
+        except AuthorityRefusal:
+            return Refusal.AUTHORITY, None
+
     def _resume(self, raw):
         if not _SESSION_ID.fullmatch(raw):
             return Refusal.INPUT, None
@@ -350,7 +454,10 @@ class SessionOwner:
     def _dispatch(self, tag, body):
         if tag == Operation.RECOVERY and not body and not self._initialized:
             self._initialized = True
-            return 0, {"epoch": self.epoch.epoch, "profile": self.epoch.profile, "recovery": self.recovery}
+            result = {"epoch": self.epoch.epoch, "profile": self.epoch.profile, "recovery": self.recovery}
+            if self._turn_provider is not None:
+                result["text_session"] = self._turn_provider[0]
+            return 0, result
         if not self._initialized:
             return Refusal.OPERATION, None
         if tag == Operation.CREATE and not body:
@@ -360,6 +467,8 @@ class SessionOwner:
             return 0, _session_metadata(self.store.sessions.get(sid))
         if tag == Operation.RESUME:
             return self._resume(body)
+        if tag == Operation.TURN and self._turn_provider is not None:
+            return self._turn(body)
         if tag == Operation.RECOVERED and not body and self._authority is not None:
             return 0, {"bindings": list(self._bound.values())}
         if self._authority is not None:

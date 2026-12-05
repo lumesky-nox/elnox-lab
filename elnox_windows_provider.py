@@ -11,6 +11,7 @@ _VERSION = 1
 _MAX_BODY = 128
 _MAX_CHUNKS = 16
 _MAX_STREAM = 512
+PROVIDER_REQUEST_LIMIT = _MAX_BODY
 
 
 class ProviderRefusal(ValueError):
@@ -19,6 +20,10 @@ class ProviderRefusal(ValueError):
 
 class ProviderCancelled(ProviderRefusal):
     """The broker confirmed that it closed the active provider channel."""
+
+
+class ProviderFailed(ProviderRefusal):
+    """The broker returned a complete and correctly framed failure."""
 
 
 class _Frame(IntEnum):
@@ -124,5 +129,5 @@ class ProviderStream:
                 reason = _Failure(data[0])
             except ValueError as exc:
                 raise ProviderRefusal("unknown provider error") from exc
-            raise ProviderRefusal(reason.name.casefold().replace("_", " "))
+            raise ProviderFailed(reason.name.casefold().replace("_", " "))
         raise ProviderRefusal("invalid provider terminal frame")

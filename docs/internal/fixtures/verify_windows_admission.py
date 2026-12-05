@@ -500,6 +500,30 @@ def _send_provider_stream(connection, chunks):
         connection.sendall(chunk)
 
 
+def _canonical_provider_reply(context):
+    if context == [["user", "Name?"]]:
+        return (b"Fen", b"ko")
+    if context == [["user", "Name?"], ["assistant", "Fenko"], ["user", "Again?"]]:
+        return (b"Fenko", b" again")
+    return (b"History missing",)
+
+
+def _canonical_provider_rounds(listener, proof):
+    for expected in ((b"Fen", b"ko"), (b"Fenko", b" again")):
+        connection, _ = listener.accept()
+        with connection:
+            connection.settimeout(5)
+            connection.sendall(proof.encode("ascii"))
+            with connection.makefile("rb") as request:
+                size = int.from_bytes(request.read(2), "big")
+                if not 1 <= size <= 128:
+                    raise RuntimeError("canonical provider request exceeded its envelope")
+                chunks = _canonical_provider_reply(json.loads(request.read(size)))
+            _send_provider_stream(connection, (*chunks, b""))
+            if chunks != expected:
+                raise RuntimeError("canonical provider did not receive the exact retained context")
+
+
 def _exercise_stream(listener, proof, scenario):
     connection, _ = listener.accept()
     with connection:
@@ -946,12 +970,13 @@ def _epoch_command(prefix, source, nonce):
 
 
 @contextmanager
-def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery):
+def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery, provider):
     import msvcrt
 
     command = _epoch_command(prefix, source, nonce)
     if recovery is not None:
         command.extend(("--recovery", recovery))
+    command.extend(("--provider-broker", *provider))
     started = time.monotonic()
     with (subprocess.Popen(command, cwd=prefix, env=_environment(), stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE) as owner,
@@ -1005,14 +1030,33 @@ def _reject_contending_epoch(prefix, source):
 
 
 def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows, foreign, installation):
+    proof = uuid4().hex
+    if _canonical_provider_reply([["user", "Again?"]]) == (b"Fenko", b" again"):
+        raise RuntimeError("canonical provider fixture answered the follow-up without history")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener, ThreadPoolExecutor(max_workers=1) as pool:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(35)
+        endpoint = (launcher, str(listener.getsockname()[1]), proof)
+        probe = pool.submit(_canonical_provider_rounds, listener, proof)
+        try:
+            _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, endpoint)
+            probe.result(timeout=5)
+        finally:
+            listener.close()
+
+
+def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, provider):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
     previous = stale = transcript = None
-    for attempt, recovery in enumerate((None, "seed", "verify", "reopen"), start=1):
+    histories = {}
+    for attempt, recovery in enumerate((None, "seed", "verify", "reopen", "reopen"), start=1):
         scratch = generation / f"python-epoch-{attempt}"
         scratch.mkdir(mode=0o700)
         nonce = uuid4().hex
-        with (_trusted_epoch(prefix, source, installation, nonce, protocol, recovery) as (epoch, pid, interrupt, handles),
+        with (_trusted_epoch(prefix, source, installation, nonce, protocol, recovery, provider) as (epoch, pid, interrupt, handles),
               _live_worker(windows, pid, inherit=True) as (_, watch)):
             cmd = [launcher, "--python-epoch", runtime / "pythonw.exe", runtime, scratch, foreign,
                    f"elnox.listener.{nonce}", str(watch), *(str(handle) for handle in handles)]
@@ -1026,10 +1070,12 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
                     _reject_stale_epoch(cmd, generation, windows, startup, previous)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
                                              startupinfo=startup, stop_storage=interrupt if recovery == "seed" else None)
-            digest = _attestation(_listener_worker_report(scratch).splitlines(), "trusted canonical transcript digest ")
+            report = _listener_worker_report(scratch).splitlines()
+            digest = _attestation(report, "trusted canonical transcript digest ")
             if transcript is not None and digest != transcript:
                 raise RuntimeError("the confined runner read different canonical transcript bytes after restart")
             transcript = digest
+            _verify_provider_history(report, attempt, histories)
             if recovery is None:
                 _reject_contending_epoch(prefix, source)
             previous = epoch
@@ -1042,6 +1088,14 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     print("A fourth generation listed the closed compressed session and restored its exact retained transcript.")
     print("Windows refused replacement of the crash-left WAL pair before SQLite reopened and during its live lease.")
     print("Native diagnostic grants refused foreign epochs, purposes, installations, generations and replay.")
+    print("Trusted canonical Fenko turns streamed and settled through the native provider broker with retained context.")
+
+
+def _verify_provider_history(report, attempt, histories):
+    for stage in {1: ("first",), 4: ("first", "both"), 5: ("both",)}.get(attempt, ()):
+        digest = _attestation(report, f"trusted canonical provider history {stage} ")
+        if histories.setdefault(stage, digest) != digest:
+            raise RuntimeError("canonical provider transcript rows changed across authority generations")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):

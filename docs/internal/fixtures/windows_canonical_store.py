@@ -5,10 +5,13 @@ import asyncio
 from contextlib import ExitStack, contextmanager, redirect_stdout
 from dataclasses import asdict
 from datetime import UTC, datetime
+from functools import partial
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 from uuid import uuid4
 
@@ -22,6 +25,7 @@ _RECOVERY_MARKER = {"active_turn_token": "interrupted-turn",
 _LOCAL_PRINCIPAL = "elnox-local-recovery-fixture"
 _LOCAL_REQUEST = "before-owner-loss"
 _LIVE_REQUEST = "active-live-authority"
+_PROVIDER_REQUEST = "trusted-text-provider"
 
 
 def _assert_replacement_refused(paths):
@@ -223,7 +227,7 @@ def _verify_successor_claim(owner, session_id):
         raise RuntimeError("Windows live authority did not return its unexecuted diagnostic claim")
 
 
-def _authority(windows, database, installation, generation, offer_output, pin_wal, recovery=None):
+def _authority(windows, database, installation, generation, offer_output, pin_wal, recovery=None, provider=None):
     from elnox_windows_epoch import EpochOffer
     from elnox_windows_session_owner import SessionOwner, recover_storage
     from persistence import SessionId
@@ -257,6 +261,9 @@ def _authority(windows, database, installation, generation, offer_output, pin_wa
             store.sessions.create(NewSession(SessionId(f"elnox-runtime-other-owner-{installation}"), "local",
                                              profile_name="fenko", user_id="another-owner"))
         recovery_session = local_session_id(str(home), _LOCAL_PRINCIPAL, _LIVE_REQUEST)
+        provider_session = local_session_id(str(home), _LOCAL_PRINCIPAL, _PROVIDER_REQUEST)
+        if provider is not None and store.sessions.get(provider_session) is None:
+            seed_local_receipt(store, epoch, home, request_id=_PROVIDER_REQUEST, compressed=False)
         if recovery == "seed":
             seed_local_receipt(store, epoch, home, request_id=_LIVE_REQUEST, compressed=False)
             _, child = seed_local_receipt(store, epoch, home)
@@ -264,11 +271,13 @@ def _authority(windows, database, installation, generation, offer_output, pin_wa
         elif recovery == "verify":
             sid = local_session_id(str(home), _LOCAL_PRINCIPAL, _LOCAL_REQUEST)
             if (verdict["local_receipts_recovered"], verdict["local_compressions_adopted"],
-                    store.bindings.receipt(sid).current_target) != (2, 1, f"{sid}-child"):
+                    store.bindings.receipt(sid).current_target) != (2 + (provider is not None), 1, f"{sid}-child"):
                 raise RuntimeError("Windows recovery did not advance the owned local receipt to its compression target")
         offer = EpochOffer(installation, generation, instance, epoch, recovered)
         owner = SessionOwner(store, offer, verdict)
         owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=routing_scope)
+        if provider is not None:
+            owner.bind_text_provider(provider_session, *provider)
         if recovery == "seed":
             _seed_recovery(owner, recovery_session, routing_scope)
         elif recovery == "verify":
@@ -280,7 +289,27 @@ def _authority(windows, database, installation, generation, offer_output, pin_wa
             _verify_successor_claim(owner, recovery_session)
 
 
-def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None):
+@contextmanager
+def _native_provider(launcher, port, proof, watch, nonce):
+    from elnox_windows_provider import ProviderStream
+
+    startup = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [watch]})
+    command = [launcher, "--trusted-provider", str(port), proof, nonce, str(watch)]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                          startupinfo=startup, close_fds=True) as broker:
+        try:
+            yield ProviderStream(broker.stdin, broker.stdout, nonce)
+        finally:
+            broker.stdin.close()
+            broker.stdout.close()
+            try:
+                broker.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                broker.kill()
+                broker.wait(timeout=5)
+
+
+def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, provider_broker=None):
     fixtures = runpy.run_path(str(Path(__file__).with_name("verify_windows_admission.py")))
     api, store, windows, admit = fixtures["_session_store_fixture"](prefix)
     context = admit()
@@ -300,10 +329,17 @@ def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None):
                       HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_SKIP_PIP="1")
     from persistence import SessionId
 
-    with store["open_store"](windows, context, api["_unique_record"], admit) as database:
+    with (store["open_store"](windows, context, api["_unique_record"], admit) as database, ExitStack() as tracked):
         pin_wal = store["pin_canonical_wal"]
         if mode == "authority":
-            _authority(windows, database, installation, identity, offer_output, pin_wal, recovery)
+            provider = None
+            if provider_broker is not None:
+                launcher, port, proof = provider_broker
+                launcher = Path(launcher).resolve(strict=True)
+                validate_offer_identity(proof)
+                _, watch = tracked.enter_context(fixtures["_live_worker"](windows, os.getpid(), inherit=True))
+                provider = (sha256(proof.encode("ascii")).hexdigest(), partial(_native_provider, launcher, int(port), proof, watch))
+            _authority(windows, database, installation, identity, offer_output, pin_wal, recovery, provider)
             return
         session_id = SessionId(identity)
         result = _write(windows, database, session_id, pin_wal) if mode == "write" else _restore(database, session_id)
@@ -317,16 +353,18 @@ def main():
     parser.add_argument("mode", choices=("write", "restore", "authority"))
     parser.add_argument("session_id")
     parser.add_argument("--recovery", choices=("seed", "verify", "reopen"))
+    parser.add_argument("--provider-broker", nargs=3)
     args = parser.parse_args()
-    if args.recovery and args.mode != "authority":
-        parser.error("--recovery requires authority mode")
+    if (args.recovery or args.provider_broker) and args.mode != "authority":
+        parser.error("recovery and provider brokering require authority mode")
     if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("use the native unelevated Windows fixture with -I -S -B")
     prefix, source = args.prefix.resolve(strict=True), args.source.resolve(strict=True)
     if args.mode == "authority":
         offer_output = sys.stdout.buffer
         with redirect_stdout(sys.stderr):
-            verify(prefix, source, args.mode, args.session_id, offer_output=offer_output, recovery=args.recovery)
+            verify(prefix, source, args.mode, args.session_id, offer_output=offer_output, recovery=args.recovery,
+                   provider_broker=args.provider_broker)
     else:
         verify(prefix, source, args.mode, args.session_id)
 

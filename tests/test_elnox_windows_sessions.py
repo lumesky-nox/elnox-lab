@@ -1,6 +1,6 @@
 """Exercise the private Windows session verbs against the actual SQLite repositories."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from io import BytesIO
 import json
@@ -13,6 +13,7 @@ from docs.internal.fixtures.windows_canonical_store import (
     seed_local_receipt,
 )
 from elnox_windows_epoch import EpochOffer
+from elnox_windows_provider import ProviderStream, _Frame, _HEADER
 from elnox_windows_session_owner import SessionOwner, recover_storage
 from elnox_windows_session_wire import (
     HEADER, REQUEST, RESPONSE, RESPONSE_LIMIT, Operation, Refusal, SessionPipeError, TrustedSessions, receive, send,
@@ -287,3 +288,64 @@ def test_closed_compressed_session_lists_and_resumes_in_next_epoch(enrolled_stor
     for view in ("model", "display"):
         assert [item["role"] for item in retained[view]] == ["user", "assistant"]
         assert retained[view] == [row.as_openai_message() for row in getattr(canonical, view)]
+
+
+def test_bound_provider_turn_replays_receipt_and_uses_retained_context(enrolled_store):
+    store, first, database = enrolled_store
+    home = database.parent
+    scope = str(home / "sessions")
+    sid, _ = seed_local_receipt(store, first.epoch, home, compressed=False)
+    requests = []
+    grants = []
+
+    @contextmanager
+    def open_stream(nonce):
+        output = BytesIO()
+
+        class Request(BytesIO):
+            def flush(self):
+                raw = self.getvalue()
+                version, kind, size, generation = _HEADER.unpack(raw[:_HEADER.size])
+                assert (version, kind, generation) == (1, _Frame.BEGIN, nonce.encode())
+                body = raw[_HEADER.size:]
+                assert len(body) == size
+                context = json.loads(body)
+                requests.append(context)
+                if context == [["user", "Name?"]]:
+                    chunks = (b"Fen", b"ko")
+                elif context == [["user", "Name?"], ["assistant", "Fenko"], ["user", "Again?"]]:
+                    chunks = (b"Fenko", b" again")
+                else:
+                    chunks = (b"missing context",)
+                for chunk in chunks:
+                    output.write(_HEADER.pack(version, _Frame.CHUNK, len(chunk), generation) + chunk)
+                output.write(_HEADER.pack(version, _Frame.END, 0, generation))
+                output.seek(0)
+
+        grants.append(nonce)
+        yield ProviderStream(Request(), output, nonce)
+
+    def run_turn(offer, request):
+        owner = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
+        owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+        owner.bind_text_provider(sid, "approved fixture", open_stream)
+        frames = ((1, Operation.RECOVERY, b"", None), (2, Operation.TURN, request, None),
+                  (3, Operation.TURN, request, None), (4, Operation.RESUME, sid.encode(), None))
+        replies = BytesIO()
+        owner.serve(_request_bytes(frames, offer.encode()), replies)
+        replies.seek(0)
+        responses = list(iter(lambda: receive(replies, RESPONSE, RESPONSE_LIMIT), None))
+        assert [frame[1] for frame in responses] == [0] * 4
+        assert responses[1][3] == responses[2][3]
+        assert json.loads(responses[1][3])["admission"]["outcome"] == "completed"
+        return json.loads(responses[3][3])
+
+    before = run_turn(first, b"first\0Name?")
+    instance = "f" * 32
+    next_epoch = store.runtime.begin_epoch(instance_id=instance)
+    offer = replace(first, epoch=next_epoch, instance=instance, generation="b" * 32)
+    after = run_turn(offer, b"second\0Again?")
+    assert len(requests) == len(set(grants)) == 2
+    for view in ("model", "display"):
+        assert after[view][:2] == before[view]
+        assert [row["content"] for row in after[view]] == ["Name?", "Fenko", "Again?", "Fenko again"]

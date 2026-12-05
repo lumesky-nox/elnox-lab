@@ -26,6 +26,7 @@ class Operation(IntEnum):
     CANCEL = 8
     LIST = 9
     END_IDLE = 10
+    TURN = 11
 
 
 class Refusal(IntEnum):
@@ -91,6 +92,7 @@ class TrustedSessions:
         self._writer = writer
         self._sequence = 0
         self._failed = False
+        self.text_session = None
 
     def _request(self, operation, body=b""):
         if self._failed or self._sequence >= COMMAND_LIMIT or len(body) > REQUEST_LIMIT:
@@ -116,7 +118,9 @@ class TrustedSessions:
         return result
 
     def recovery(self):
-        return self._request(Operation.RECOVERY)
+        result = self._request(Operation.RECOVERY)
+        self.text_session = result.get("text_session")
+        return result
 
     def create(self):
         return self._request(Operation.CREATE)
@@ -145,3 +149,6 @@ class TrustedSessions:
 
     def end_idle(self, session_id):
         return self._request(Operation.END_IDLE, session_id.encode("ascii"))
+
+    def turn(self, request_id, text):
+        return self._request(Operation.TURN, request_id.encode("ascii") + b"\0" + text.encode("utf-8"))
