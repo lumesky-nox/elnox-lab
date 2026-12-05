@@ -28,6 +28,6 @@ describe('a method the backend says it does not provide', () => {
     )
 
     expect(isVersionSkewError(extra)).toBe(true)
-    expect(describeRpcError(extra)).toContain('/update')
+    expect(describeRpcError(extra)).toContain('same verified elnox package')
   })
 })

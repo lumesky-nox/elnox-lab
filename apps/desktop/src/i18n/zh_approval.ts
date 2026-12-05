@@ -1,7 +1,7 @@
 import type { ApprovalCopy } from './types_approval'
 
 export const zhApproval: Partial<ApprovalCopy> = {
-  gatewayDisconnected: 'Hermes 网关未连接',
+  gatewayDisconnected: '网关未连接',
   sendFailed: '无法发送审批响应',
   run: '运行',
   command: '命令',

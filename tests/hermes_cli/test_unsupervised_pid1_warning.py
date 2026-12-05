@@ -7,7 +7,7 @@ from hermes_cli.main import _warn_if_unsupervised_pid1
 def test_warns_when_process_is_pid_1(capsys):
     _warn_if_unsupervised_pid1(pid=1)
     err = capsys.readouterr().err
-    assert "PID 1" in err and "init: true" in err
+    assert "[elnox] WARNING:" in err and "PID 1" in err and "init: true" in err
 
 
 def test_silent_when_not_pid_1(capsys):

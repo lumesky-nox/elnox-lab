@@ -3,10 +3,10 @@ import type { TranslationOverrides } from './define-locale'
 export const esOnboarding: TranslationOverrides['onboarding'] = {
   headerTitle: 'Vamos a configurar elnox',
   headerDesc: 'Conecta un proveedor de modelo para empezar a chatear. La mayoría de opciones requieren un clic.',
-  preparingInstall: 'Hermes está terminando la instalación. En el primer inicio suele tardar menos de un minuto.',
+  preparingInstall: 'La aplicación está terminando la instalación. En el primer inicio suele tardar menos de un minuto.',
   starting: 'Iniciando Hermes…',
   setupSlowTitle: 'La configuración está tardando más de lo habitual.',
-  setupSlowBody: 'Hermes sigue iniciándose en segundo plano.',
+  setupSlowBody: 'La aplicación sigue iniciándose en segundo plano.',
   continueWithoutSetup: 'Continuar sin configurar',
   lookingUpProviders: 'Buscando proveedores...',
   collapse: 'Contraer',

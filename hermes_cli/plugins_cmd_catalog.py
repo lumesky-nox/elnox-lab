@@ -313,13 +313,23 @@ def catalog_hermes_error(entry: PluginCatalogEntry) -> Optional[str]:
 def refuse_incompatible_catalog_entry(entry: PluginCatalogEntry) -> None:
     """``PluginOperationError`` when the catalog says *entry* cannot run here: a platform it does not list,
     or a ``requires_hermes`` the running version fails. Every install by catalog name passes through here."""
-    from hermes_cli.config import recommended_update_command
     from hermes_cli.plugins_cmd import PluginOperationError
     _refuse_unsupported_catalog_platform(entry)
     reason = catalog_hermes_error(entry)
     if reason:
-        raise PluginOperationError(f"{reason} Update Hermes (`{recommended_update_command()}`) and install again.",
+        guidance = incompatible_engine_guidance("Update Hermes (`{update_command}`) and install again.")
+        raise PluginOperationError(f"{reason} {guidance}",
                                    failure_class="incompatible")
+
+
+def incompatible_engine_guidance(stock: str) -> str:
+    """Keep inherited compatibility guidance without recommending a blocked elnox updater."""
+    from hermes_cli.config import get_project_root, recommended_update_command
+    from hermes_cli.steward import ELNOX_UPDATE_REFUSAL, is_elnox_distribution
+
+    if is_elnox_distribution(get_project_root()):
+        return ELNOX_UPDATE_REFUSAL
+    return stock.replace("{update_command}", recommended_update_command()) if "{update_command}" in stock else stock
 
 
 def install_catalog_entry(entry: PluginCatalogEntry, *, force: bool, ref: Optional[str] = None,
@@ -677,11 +687,11 @@ def repin_catalog_plugin(
     held = catalog_hermes_error(entry)
     if held:
         # The pin moved past what this Hermes can run: keep the installed tree, name the way forward.
-        from hermes_cli.config import recommended_update_command
+        guidance = incompatible_engine_guidance("The update is available after you update Hermes (`{update_command}`).")
         raise PluginOperationError(
             f"Update of {catalog_name} to {entry.sha[:8]} not applied: {held} {catalog_name} stays at "
-            f"{str(sidecar.get('sha') or '')[:8] or 'its installed version'}; the update is available after "
-            f"you update Hermes (`{recommended_update_command()}`).", failure_class="incompatible")
+            f"{str(sidecar.get('sha') or '')[:8] or 'its installed version'}. "
+            f"{guidance}", failure_class="incompatible")
 
     local, modified = _local_changes(target)
     old_sha8 = str(sidecar.get("sha") or "old")[:8]

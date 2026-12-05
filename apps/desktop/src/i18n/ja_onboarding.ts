@@ -3,10 +3,10 @@ import type { TranslationOverrides } from './define-locale'
 export const jaOnboarding: TranslationOverrides['onboarding'] = {
   headerTitle: 'elnox のセットアップをしましょう',
   headerDesc: 'チャットを始めるにはモデルプロバイダーを接続してください。ほとんどのオプションはワンクリックです。',
-  preparingInstall: 'Hermes はインストールを完了中です。初回実行では通常 1 分以内に完了します。',
+  preparingInstall: 'インストールを完了中です。初回実行では通常 1 分以内に完了します。',
   starting: 'Hermes を起動中…',
   setupSlowTitle: 'セットアップにいつもより時間がかかっています。',
-  setupSlowBody: 'Hermes はバックグラウンドで起動を続けています。',
+  setupSlowBody: 'バックグラウンドで起動を続けています。',
   continueWithoutSetup: 'セットアップせずに続行',
   lookingUpProviders: 'プロバイダーを検索中...',
   collapse: '折りたたむ',

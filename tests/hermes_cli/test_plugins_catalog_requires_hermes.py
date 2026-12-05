@@ -32,6 +32,8 @@ def gated(request, monkeypatch):
     base = request.getfixturevalue("world")
     state = base["state"]
     state["requires"] = ""
+    state["elnox"] = False
+    monkeypatch.setattr("hermes_cli.steward.is_elnox_distribution", lambda root: state["elnox"])
 
     def _entries():
         return [pc_cat.PluginCatalogEntry(name="cat-plugin", repo=state.get("repo_uri") or base["repo"].as_uri(),
@@ -71,6 +73,17 @@ def test_install_by_catalog_name_refused_on_every_surface_when_hermes_is_too_old
                             install=lcm_migrate._install_into(gated["plugins_dir"].parent), say=said.append) is False
     assert REFUSAL.rstrip(".") in said[0]
 
+    assert not (gated["plugins_dir"] / "cat-plugin").exists()
+
+
+def test_elnox_incompatible_pin_explains_the_missing_update_channel(gated):
+    gated["state"].update(elnox=True, running="0.23.6", requires=">0.23.6")
+    with pytest.raises(SystemExit):
+        pc.cmd_install("cat-plugin", enable=False)
+    result = " ".join(gated["printed"])
+    assert "cat-plugin needs Hermes >0.23.6; this is 0.23.6." in result
+    assert "elnox installation has no approved update channel" in result
+    assert "hermes update" not in result
     assert not (gated["plugins_dir"] / "cat-plugin").exists()
 
 

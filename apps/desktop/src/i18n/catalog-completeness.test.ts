@@ -41,6 +41,13 @@ const catalogLeaves = (locale: BundledLocale) =>
 
 const english = catalogLeaves('en')
 
+it.each(['en', 'de', 'es', 'fr', 'ja', 'ru', 'zh', 'zh-hant'] as const)(
+  '%s describes a lost gateway without guessing the remote product',
+  locale => {
+    expect(TRANSLATIONS[locale].assistant.clarify.gatewayDisconnected).not.toContain('Hermes')
+  }
+)
+
 it.each(['de', 'es', 'fr', 'ja', 'ru', 'zh', 'zh-hant', 'ar'] as const)(
   '%s renders localized retirement copy instead of English fallback',
   locale => {

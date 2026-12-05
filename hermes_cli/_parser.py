@@ -89,6 +89,8 @@ def _inherited_flag(parser, *args, **kwargs):
 
 
 _EPILOGUE = """
+elnox uses the inherited `hermes` commands shown below.
+
 Examples:
     hermes                        Start interactive chat
     hermes chat -q "Hello"        Single query mode
@@ -133,7 +135,7 @@ Examples:
     hermes logs --since 1h        Lines from the last hour
     hermes debug share             Upload debug report for support
     hermes console                Open the local command console
-    hermes update                 Update to latest version
+    hermes update                 Request an update (requires an approved channel)
     hermes dashboard              Start web UI dashboard (port 9119)
     hermes dashboard --stop       Stop running dashboard processes
     hermes dashboard --status     List running dashboard processes

@@ -3,10 +3,10 @@ import type { Translations } from './types'
 export const enOnboarding: Translations['onboarding'] = {
   headerTitle: "Let's set up elnox",
   headerDesc: 'Connect a model provider to start chatting. Most options take one click.',
-  preparingInstall: 'Hermes is finishing install. This usually takes under a minute on first run.',
+  preparingInstall: 'The app is finishing installation. This usually takes under a minute on first run.',
   starting: 'Starting Hermes…',
   setupSlowTitle: 'Setup is taking longer than usual.',
-  setupSlowBody: 'Hermes is still starting in the background.',
+  setupSlowBody: 'The app is still starting in the background.',
   continueWithoutSetup: 'Continue without setup',
   lookingUpProviders: 'Looking up providers...',
   collapse: 'Collapse',
