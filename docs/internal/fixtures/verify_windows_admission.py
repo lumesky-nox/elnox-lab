@@ -622,7 +622,7 @@ def _verify_storage_backup(command, prefix, epoch):
     generation = uuid4().hex
     published = backup_dir(generation) / "snapshot.sqlite3"
     if json.loads(_run_checked_subprocess(backup_args(generation, epoch), prefix)) != {
-            "published": published.name, "epoch": epoch}:
+            "published": published.name, "epoch": epoch, "native_rename_refusals": True}:
         raise RuntimeError("backup successor did not report the verified snapshot")
     digest = hashlib.sha256(published.read_bytes()).digest()
     repeat = subprocess.run(backup_args(generation, epoch), cwd=prefix, env=_environment(),
@@ -632,8 +632,8 @@ def _verify_storage_backup(command, prefix, epoch):
             or hashlib.sha256(orphan.read_bytes()).digest() != orphan_digest
             or list(published.parent.iterdir()) != [published]):
         raise RuntimeError("backup retry changed a published snapshot or an interrupted stage")
-    print("Native Windows interrupted SQLite backup during a staged page write, refused stale and repeated publication, "
-          "and published an independent snapshot with the exact canonical transcript and receipts.", flush=True)
+    print("Native Windows interrupted SQLite backup during a staged page write, refused stale or repeated publication, "
+          "rejected a substituted stage and existing destination, and published an independent canonical snapshot.", flush=True)
 
 
 def _run_checked_subprocess(command, cwd):

@@ -16,6 +16,7 @@ import runpy
 import sqlite3
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -310,6 +311,42 @@ def _storage_interruption_stage(windows, database, store_api, session_id, stage)
     return _recover_storage_interruption(windows, database, scope, pin_wal, session_id)
 
 
+def _verify_backup_rename_refusals(windows, context, unique_record, admit, store_api):
+    root = Path(context["runtime_root"])
+    with (store_api["open_store"](windows, context, unique_record, admit),
+          windows.checked(root, directory=True), TemporaryDirectory(dir=root) as temporary,
+          windows.checked(Path(temporary), directory=True)):
+        stage = Path(temporary) / "snapshot.partial"
+        original = stage.with_suffix(".original")
+        published = stage.with_suffix(".sqlite3")
+        stage.write_bytes(b"validated SQLite staging fixture")
+        with windows.checked(stage, directory=False) as (_, expected):
+            pass
+        stage.rename(original)
+        stage.write_bytes(b"replacement staging fixture")
+        try:
+            store_api["_publish_backup"](windows, stage, published, expected)
+        except ValueError as exc:
+            if str(exc) != "Windows backup stage changed before publication":
+                raise
+        else:
+            raise RuntimeError("native backup accepted a different staging file identity")
+        if published.exists() or stage.read_bytes() != b"replacement staging fixture":
+            raise RuntimeError("native backup changed files during staging identity refusal")
+        stage.unlink()
+        original.rename(stage)
+        published.write_bytes(b"already published fixture")
+        try:
+            store_api["_publish_backup"](windows, stage, published, expected)
+        except FileExistsError:
+            pass
+        else:
+            raise RuntimeError("native backup replaced an existing publication")
+        if (published.read_bytes() != b"already published fixture"
+                or stage.read_bytes() != b"validated SQLite staging fixture"):
+            raise RuntimeError("native backup changed files during a publication collision")
+
+
 def _backup_fixture(windows, context, unique_record, admit, store_api, generation, epoch, interrupt):
     from persistence.sqlite.admin import _backup
 
@@ -335,7 +372,8 @@ def _backup_fixture(windows, context, unique_record, admit, store_api, generatio
                 or receipt != [("durable", "terminal", "completed"), ("checkpoint-unknown", "unknown", None),
                                ("checkpoint-follower", "queued", None)]):
             raise RuntimeError("the published SQLite backup changed the canonical transcript, receipt or queue")
-    print(json.dumps({"published": destination.name, "epoch": epoch}), flush=True)
+    _verify_backup_rename_refusals(windows, context, unique_record, admit, store_api)
+    print(json.dumps({"published": destination.name, "epoch": epoch, "native_rename_refusals": True}), flush=True)
 
 
 @contextmanager
