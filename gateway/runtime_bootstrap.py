@@ -26,11 +26,14 @@ class TicketStore:
     TTL_SECONDS = 30
     MAX_ENTRIES = 1024
 
-    def __init__(self, instance_id: str, profile_ids: frozenset[str]):
+    def __init__(self, instance_id: str, profile_ids: frozenset[str], *, runtime_binding: bytes | None = None):
         if not instance_id or not profile_ids:
             raise ValueError('bootstrap requires instance and served profiles')
+        if runtime_binding is not None and (not isinstance(runtime_binding, bytes) or not runtime_binding):
+            raise ValueError('bootstrap runtime binding must be nonempty bytes')
         self.instance_id = instance_id
         self.profile_ids = frozenset(profile_ids)
+        self._runtime_binding = runtime_binding
         self._entries: dict[str, tuple[float, dict]] = {}
         self._lock = threading.Lock()
 
@@ -55,9 +58,10 @@ class TicketStore:
                  'refuse_restart_wait': bool(refuse_restart_wait)})
             return ticket
 
-    def redeem(self, ticket, *, profile_id, purpose) -> dict:
+    def redeem(self, ticket, *, profile_id, purpose, runtime_binding: bytes | None = None) -> dict:
         """``profile_id=None`` accepts a ticket minted for ANY served profile; the returned grant's
-        ``profile_id`` then selects the authority. A named profile must match exactly."""
+        ``profile_id`` then selects the authority. A named profile must match exactly. A bound issuer
+        requires the runtime's verified admission before it consumes the ticket."""
         if not isinstance(ticket, str) or len(ticket) > 256:
             raise PermissionError('invalid bootstrap ticket')
         key = hashlib.sha256(ticket.encode()).hexdigest()
@@ -70,7 +74,7 @@ class TicketStore:
                 del self._entries[key]
                 raise PermissionError('expired bootstrap ticket')
             served = grant['profile_id'] in self.profile_ids if profile_id is None else grant['profile_id'] == profile_id
-            if not served or grant['purpose'] != purpose:
+            if not served or grant['purpose'] != purpose or runtime_binding != self._runtime_binding:
                 raise PermissionError('bootstrap binding rejected')
             del self._entries[key]
             return dict(grant)

@@ -7,12 +7,22 @@ Run via ``python -m gateway.run`` or ``python cli.py --gateway``."""
 if __name__ == "_elnox_admitted_probe":
     raise SystemExit(0)
 
-# hermes_bootstrap must be the very first import (UTF-8 stdio on Windows; no-op on POSIX).
-try:
-    import hermes_bootstrap
-except ModuleNotFoundError as exc:  # a partial ``hermes update`` can leave the bootstrap unregistered
-    if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
-        raise  # the bootstrap exists but cannot load: skipping it would skip PM activation
+import sys
+
+# An admitted worker has already pinned its interpreter, startup policy and search path.
+# All other launches run hermes_bootstrap before loading any other application module.
+_worker_policy = sys.modules.get("agent.safe_worker_policy")
+_admitted_profile = _worker_policy.gateway_profile_startup() if _worker_policy is not None else None
+if _admitted_profile is None:
+    try:
+        import hermes_bootstrap
+    except ModuleNotFoundError as exc:  # a partial ``hermes update`` can leave the bootstrap unregistered
+        if exc.name != "hermes_bootstrap" and not "hermes_bootstrap".startswith(f"{exc.name}."):
+            raise  # the bootstrap exists but cannot load: skipping it would skip PM activation
+else:
+    from hermes_cli._subprocess_compat import suppress_platform_ver_console
+
+    suppress_platform_ver_console()
 
 import asyncio
 import concurrent.futures
@@ -22,8 +32,6 @@ import logging
 import os
 import re
 import shlex
-import site
-import sys
 import signal
 import threading
 import time
@@ -49,7 +57,7 @@ from agent.message_metadata import ABSORBED_MESSAGE_UIDS, MESSAGE_UID, copy_iden
 from agent.turn_context import compression_made_progress
 from agent.session_activity import ActivityProvenance, AwakeIdleMeter
 from hermes_cli.config import _is_ssh_remote_tilde_cwd, config_exists
-from gateway.run_common import _csv_or_list_to_set
+from gateway.run_common import _csv_or_list_to_set, ensure_windows_gateway_venv_imports
 from gateway.run_resume_evidence import unanswered_tool_calls_record
 from hermes_cli.fallback_config import pre_agent_fallback_notice
 from gateway.turn_executor import _UnboundedThreadExecutor
@@ -412,52 +420,7 @@ _GATEWAY_ENDPOINT_UNREACHABLE_RE = re.compile(
     "(" + "|".join(_ENDPOINT_UNREACHABLE_MARKERS) + ")", re.IGNORECASE)
 
 def _ensure_windows_gateway_venv_imports() -> None:
-    """Make detached Windows gateway runs see the Hermes venv packages.
-
-    Patched before MCP discovery so tool injection does not depend on launchers preserving PYTHONPATH."""
-    if sys.platform != "win32":
-        return
-
-    project_root = Path(project_root_str())
-    from pm.environments import committed_venv, venv_python_version
-
-    # A PM install's store Python was already activated onto the committed generation by
-    # hermes_bootstrap; overlaying the leftover pre-PM venv loads a foreign ABI (#122183).
-    if committed_venv(project_root) is not None:
-        return
-    candidates = [Path(v) for v in (os.environ.get("VIRTUAL_ENV"),) if v] + [project_root / "venv"]
-
-    seen: set[str] = set()
-    for venv_dir in candidates:
-        try:
-            resolved_venv = venv_dir.resolve()
-        except OSError:
-            resolved_venv = venv_dir
-        venv_key = str(resolved_venv).lower()
-        if venv_key in seen:
-            continue
-        seen.add(venv_key)
-
-        site_packages = resolved_venv / "Lib" / "site-packages"
-        if not site_packages.exists():
-            continue
-        # Built for another (or an unreadable) Python: its compiled modules crash this one (#139085).
-        if (found := venv_python_version(resolved_venv)) != sys.version_info[:2]:
-            logger.debug("Skipping venv overlay %s: Python %s, gateway %s", resolved_venv, found or "unknown", sys.version_info[:2])
-            continue
-        project_entry = str(project_root)
-        site_entry = str(site_packages)
-        if project_entry not in sys.path:
-            sys.path.insert(0, project_entry)
-        # addsitedir semantics matter: pywin32 (MCP SDK on Windows) needs .pth processing for pywintypes.
-        site.addsitedir(site_entry)
-        if site_entry in sys.path:
-            sys.path.remove(site_entry)
-        insert_at = 1 if sys.path and sys.path[0] == project_entry else 0
-        sys.path.insert(insert_at, site_entry)
-
-        os.environ["VIRTUAL_ENV"] = str(resolved_venv)
-        return
+    ensure_windows_gateway_venv_imports(project_root_str)
 
 
 def _gateway_platform_value(platform: Any) -> str:
@@ -1444,7 +1407,8 @@ _hermes_home = get_process_hermes_home()
 from hermes_cli.env_loader import bridge_config_scalars, load_hermes_dotenv, load_launch_home_dotenv
 from hermes_cli._startup_fast import project_root_str
 _env_path = _hermes_home / '.env'
-_home_elsewhere = load_launch_home_dotenv(_hermes_home, Path(project_root_str()) / '.env')
+_home_elsewhere = (_admitted_profile is None
+                   and load_launch_home_dotenv(_hermes_home, Path(project_root_str()) / '.env'))
 
 
 def _reload_runtime_env_preserving_config_authority() -> None:
@@ -1972,7 +1936,9 @@ def _load_bridge_config(config_path: Path) -> dict:
 
 _config_path = _hermes_home / 'config.yaml'
 _cfg: dict = {}
-if config_exists(_config_path) and not _home_elsewhere:  # elsewhere: that backend writes this file; nothing of it is exported
+if _admitted_profile is not None:
+    _cfg = _worker_policy.worker_config_snapshot()
+elif config_exists(_config_path) and not _home_elsewhere:  # elsewhere: that backend writes this file; nothing of it is exported
     try:
         _cfg = _load_bridge_config(_config_path)
         _bridge_config_to_env(_cfg)
@@ -2711,6 +2677,8 @@ def _load_gateway_config(config_path: Path | None = None) -> dict:
     DEFAULT_CONFIG merge) — ``{}`` on any error (fail-open). Defaults to the active gateway home
     (``_hermes_home`` monkeypatches apply); multiplexers pass a path.
     """
+    if _admitted_profile is not None:
+        return _worker_policy.worker_config_snapshot()
     if config_path is None:
         config_path = _gateway_config_home() / 'config.yaml'
     try:
@@ -3249,6 +3217,10 @@ class GatewayRunner(
 
     def __init__(self, config: Optional[GatewayConfig] = None):
         global _gateway_runner_ref
+        self._admitted_profile = _admitted_profile
+        if self._admitted_profile is not None:
+            self._init_admitted_profile(config)
+            return
         # With multiplex_profiles on, load under the default profile secret scope so bot tokens in its
         # .env resolve as secondary profiles' do; explicit config= injection (tests) is left untouched.
         # See #64674.

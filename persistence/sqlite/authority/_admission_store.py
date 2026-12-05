@@ -221,11 +221,31 @@ def return_session_claim(holder, *, epoch: int, admission_id: str, generation: i
     return holder._execute_write(write)
 
 
+def _append_completed_text_turn(holder, conn, row, completion):
+    from ..conversation._store.messages import _append_messages_in_transaction
+    from ._local import local_physical_target
+
+    target = _canonical_chain(conn, local_physical_target(conn, row['target_session_id']))[-1]
+    if (completion.target != target or type(completion.transcript_mark) is not int or completion.transcript_mark < 0
+            or conn.execute('SELECT 1 FROM messages WHERE session_id=? AND id>? LIMIT 1',
+                            (target, completion.transcript_mark)).fetchone()):
+        raise AuthorityRefusal('admission_conflict')
+    prompt = json.loads(row['payload_json']).get('text')
+    if not isinstance(prompt, str) or not isinstance(completion.response, str) or not completion.response:
+        raise AuthorityRefusal('invalid_params')
+    messages = [{'role': 'user', 'content': prompt},
+                {'role': 'assistant', 'content': completion.response, 'finish_reason': 'stop'}]
+    if _append_messages_in_transaction(holder, conn, target, messages) != 2:
+        raise AuthorityRefusal('admission_conflict')
+
+
 def settle_session_input(holder, *, epoch: int, admission_id: str, generation: int, outcome: str,
-                         result: dict | None = None, _transfers=None, boundary=None) -> dict:
+                         result: dict | None = None, _transfers=None, boundary=None, completion=None) -> dict:
     """``boundary`` (a ``TurnBoundary``) closes the turn on its current transcript in this same write, before the
     result and the terminal status are stored; raising rolls the settlement back."""
     if outcome not in ('completed', 'interrupted', 'rejected', 'failed'):
+        raise AuthorityRefusal('invalid_params')
+    if completion is not None and (outcome != 'completed' or boundary is not None or result is None):
         raise AuthorityRefusal('invalid_params')
     def write(conn):
         _epoch(conn, epoch)
@@ -239,6 +259,8 @@ def settle_session_input(holder, *, epoch: int, admission_id: str, generation: i
         if boundary is not None:
             close_discarded_turn(holder, conn, row, boundary.notice, replace_after=boundary.replace_after,
                                  display_metadata=boundary.display_metadata)
+        if completion is not None:
+            _append_completed_text_turn(holder, conn, row, completion)
         if result is not None:
             from ._runtime import RESULT_PREFIX
             encoded = _json(encode_result(compact_result(result, user_message=json.loads(row['payload_json']).get('text'))))

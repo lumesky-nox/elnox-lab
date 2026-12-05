@@ -268,6 +268,12 @@ def admission_owner(authority, session_id):
     return authority_persistence(authority).bindings.lineage_owner(sid)
 
 
+def stored_admission_owner(persistence, session_id):
+    """Resolve an admission's owner when only the canonical store is available."""
+    lineage = persistence.lineage.lineage(session_id)
+    return persistence.bindings.lineage_owner(lineage[0] if lineage else session_id)
+
+
 def holds_admission(authority, session_id) -> bool:
     """Whether *authority*'s store holds a canonical admission for *session_id*. A parked profile's
     retained (retiring) store that cannot answer counts as holding one: startup auto-resume fails

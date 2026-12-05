@@ -6,6 +6,33 @@ import logging
 logger = logging.getLogger("gateway.run")  # log-record parity with gateway/run.py
 
 class GatewayRuntimeInitMixin:
+    def _init_admitted_profile(self, config) -> None:
+        """Construct the in-memory runner before admitting session or adapter capabilities."""
+        from gateway.config import GatewayConfig
+
+        if not isinstance(config, GatewayConfig) or config.multiplex_profiles is not False or config.platforms:
+            raise ValueError("admitted gateway construction requires an explicit single profile without adapters")
+        self.config = config
+        self.adapters = {}
+        self._profile_adapters = {}
+        self._profile_configs = {}
+        self.session_store = None
+        self._session_db_pinned = None
+        self._init_runtime_settings()
+        self._init_lifecycle_state()
+        self._init_runtime_caches(profile_name=self._admitted_profile)
+
+    def _attach_admitted_sessions(self, repository) -> None:
+        """Verify the owner completed durable recovery before using the private repository."""
+        if (self._admitted_profile is None or repository.epoch.profile != self._admitted_profile
+                or hasattr(self, "admitted_sessions")):
+            raise RuntimeError("session repository does not belong to the admitted gateway")
+        readiness = repository.recovery()
+        if (readiness.get("epoch") != repository.epoch.epoch or readiness.get("profile") != self._admitted_profile
+                or not isinstance(readiness.get("recovery"), dict)):
+            raise RuntimeError("session repository did not verify durable startup recovery")
+        self.admitted_sessions = repository
+
     def _init_runtime_settings(self) -> None:
         """Load ephemeral per-call config (prefill, reasoning, busy modes, timeouts, routing)."""
         from gateway.run import (Dict, Optional, _load_gateway_config)
@@ -133,7 +160,7 @@ class GatewayRuntimeInitMixin:
         self._completion_notification_batch_window = 0.1
         self._completion_notification_batches_stopping = False
 
-    def _init_runtime_caches(self) -> None:
+    def _init_runtime_caches(self, *, profile_name=None) -> None:
         """Agent cache, profile identity, Teams runtime, failed-platform tracking, slash-confirm counter."""
         from gateway.run import (Any, Dict, Optional, OrderedDict, Platform, threading)
         # AIAgent per session preserves prompt caching (fresh agent per message ~10x cost on Anthropic).
@@ -144,7 +171,7 @@ class GatewayRuntimeInitMixin:
         # compares against this rather than the per-turn ``_active_profile_name()``. A multiplex
         # host's primary map is always the default profile, even when a named profile launched
         # the process (that launcher is a secondary adapter owner).
-        launch = self._active_profile_name()
+        launch = self._active_profile_name() if profile_name is None else profile_name
         self._kanban_notifier_profile = launch
         self._primary_profile_name = (
             "default" if getattr(self.config, "multiplex_profiles", False) else launch

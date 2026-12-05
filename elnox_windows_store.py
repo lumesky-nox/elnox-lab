@@ -1,12 +1,14 @@
 """Lease an explicitly enrolled Windows Fenko SQLite store."""
 
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import sqlite3
+import sys
+from threading import Lock
 
 
 _OWNER = ".elnox-session-store.json"
@@ -15,6 +17,129 @@ _DATABASE = "state.db"
 _SIDECARS = frozenset({"state.db-wal", "state.db-shm", "state.db-journal",
                        "state.db.quarantine.lock", "state.db.fts_rebuild.lock"})
 _HEADER = b"SQLite format 3\0"
+_INVALID_HANDLE = c.c_void_p(-1).value
+_OPEN_REPARSE_POINT = 0x00200000
+_CREATE_NEW, _OPEN_EXISTING = 1, 3
+_CREATE_FILE = b"CreateFileW"
+_VFS_LOCK = Lock()
+_VFS_CALLBACK = None
+
+
+class _WindowsVfs(c.Structure):
+    # sqlite3_vfs through the version 3 system-call methods.
+    _fields_ = [("version", c.c_int), ("szOsFile", c.c_int), ("mxPathname", c.c_int),
+                ("pNext", c.c_void_p), ("name", c.c_char_p), ("pAppData", c.c_void_p),
+                ("io_methods", c.c_void_p * 13), ("set_system_call", c.c_void_p),
+                ("get_system_call", c.c_void_p)]
+
+
+def _windows_vfs(kernel):
+    # Use the DLL already imported by _sqlite3. Loading a new copy would guard
+    # a different VFS table from the one CPython's connections actually use.
+    kernel.GetModuleHandleW.argtypes = [w.LPCWSTR]
+    kernel.GetModuleHandleW.restype = w.HMODULE
+    kernel.GetModuleFileNameW.argtypes = [w.HMODULE, w.LPWSTR, w.DWORD]
+    kernel.GetModuleFileNameW.restype = w.DWORD
+    module = kernel.GetModuleHandleW("sqlite3.dll")
+    path = c.create_unicode_buffer(32768)
+    length = kernel.GetModuleFileNameW(module, path, len(path)) if module else 0
+    expected = Path(sys.base_prefix) / "DLLs/sqlite3.dll"
+    if not 0 < length < len(path) or Path(path.value) != expected:
+        raise ValueError("Windows canonical store requires SQLite from its interpreter DLL directory")
+    find = c.CDLL("sqlite3.dll", handle=module).sqlite3_vfs_find
+    find.argtypes = [c.c_char_p]
+    find.restype = c.POINTER(_WindowsVfs)
+    vfs = find(None)
+    if not vfs or vfs.contents.version < 3 or vfs.contents.name not in {b"win32", b"win32-longpath"}:
+        raise ValueError("Windows canonical store requires SQLite's Windows VFS system-call API")
+    if not vfs.contents.set_system_call or not vfs.contents.get_system_call:
+        raise ValueError("Windows SQLite VFS cannot guard its native sidecar opens")
+    return vfs
+
+
+class _SidecarOpens:
+    def __init__(self, windows, expected, pins, kernel, original):
+        self.windows = windows
+        self.expected = expected
+        self.paths = {PureWindowsPath(path): path for path in expected}
+        self.pins = pins
+        self.original = original
+        self.opened = set()
+        self.refusal = None
+        self.lock = Lock()
+        kernel.GetCurrentProcess.restype = w.HANDLE
+        self.owner = kernel.GetCurrentProcess()
+        self.duplicate = kernel.DuplicateHandle
+        self.duplicate.argtypes = [w.HANDLE, w.HANDLE, w.HANDLE, c.POINTER(w.HANDLE), w.DWORD, w.BOOL, w.DWORD]
+        self.duplicate.restype = w.BOOL
+
+    def create(self, name, access, sharing, security, disposition, flags, template):
+        path = self.paths.get(PureWindowsPath(name.removeprefix("\\\\?\\"))) if name else None
+        if path is None:
+            return self.original(name, access, sharing, security, disposition, flags, template)
+        with self.lock:
+            if self.refusal is None:
+                try:
+                    return self._verified_open(path, access, sharing, security, flags, template)
+                except BaseException as exc:  # health: allow BLE001 -- re-raised after returning from the C callback
+                    # ctypes cannot propagate an exception through SQLite's C frame.
+                    self.refusal = exc
+            c.set_last_error(5)  # ERROR_ACCESS_DENIED. Do not let SQLite retry as an unguarded open.
+            return _INVALID_HANDLE
+
+    def _verified_open(self, path, access, sharing, security, flags, template):
+        expected = self.expected[path]
+        if sharing & 4 or flags & 0x04000000:  # FILE_SHARE_DELETE | FILE_FLAG_DELETE_ON_CLOSE
+            raise ValueError("SQLite requested delete sharing or delete-on-close for a Windows sidecar")
+        handle = self.original(str(path), access, sharing, security, _CREATE_NEW if expected is None else _OPEN_EXISTING,
+                               flags | _OPEN_REPARSE_POINT, template)
+        if handle in {None, _INVALID_HANDLE}:
+            raise c.WinError(c.get_last_error())
+        try:
+            identity = self.windows.checked_identity(handle, path)
+            if expected is None:
+                owned = w.HANDLE()
+                if not self.duplicate(self.owner, handle, self.owner, c.byref(owned), 0, False, 2):  # SAME_ACCESS
+                    raise c.WinError(c.get_last_error())
+                self.pins.callback(self.windows.close, owned.value)
+                self.expected[path] = identity
+            elif identity != expected:
+                raise ValueError(f"Windows canonical {path.name} identity changed before SQLite could use it")
+            self.opened.add(path)
+            return handle
+        except BaseException:
+            self.windows.close(handle)
+            raise
+
+
+@contextmanager
+def _guard_sidecar_opens(windows, expected, pins):
+    global _VFS_CALLBACK
+    with _VFS_LOCK:
+        if _VFS_CALLBACK is not None:
+            raise ValueError("a previous Windows SQLite VFS guard could not be restored")
+        kernel = c.WinDLL("kernel32", use_last_error=True)
+        vfs = _windows_vfs(kernel)
+        get = c.CFUNCTYPE(c.c_void_p, c.POINTER(_WindowsVfs), c.c_char_p)(vfs.contents.get_system_call)
+        set_call = c.CFUNCTYPE(c.c_int, c.POINTER(_WindowsVfs), c.c_char_p, c.c_void_p)(vfs.contents.set_system_call)
+        previous = get(vfs, _CREATE_FILE)
+        if not previous:
+            raise ValueError("Windows SQLite VFS does not expose CreateFileW")
+        signature = c.WINFUNCTYPE(w.HANDLE, w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE,
+                                  use_last_error=True)
+        guard = _SidecarOpens(windows, expected, pins, kernel, signature(previous))
+        callback = signature(guard.create)
+        if set_call(vfs, _CREATE_FILE, c.cast(callback, c.c_void_p)):
+            raise ValueError("Windows SQLite VFS refused to guard CreateFileW")
+        _VFS_CALLBACK = callback
+        try:
+            yield guard
+        finally:
+            if set_call(vfs, _CREATE_FILE, previous):
+                raise ValueError("Windows SQLite VFS could not restore its original CreateFileW")
+            _VFS_CALLBACK = None
+            if guard.refusal is not None:
+                raise ValueError(f"Windows canonical sidecar open refused: {guard.refusal}") from guard.refusal
 
 
 def _valid_id(identity):
@@ -53,6 +178,35 @@ def _check_header(windows, handle):
         raise c.WinError(c.get_last_error())
     if count.value != len(_HEADER) or header.raw != _HEADER:
         raise ValueError("Windows retained session database header is invalid")
+
+
+@contextmanager
+def pin_canonical_wal(windows, database, initialize):
+    """Pin sidecars before SQLite can read the WAL or map the SHM.
+
+    The caller owns a dedicated SQLite process, holds the store lease, and closes
+    SQLite after these pins are released. The VFS guard scopes the initial open.
+    """
+    journal, wal, shm = (database.with_name(database.name + suffix) for suffix in ("-journal", "-wal", "-shm"))
+    if journal.exists() or journal.is_symlink():
+        raise ValueError("Windows canonical authority requires the enrolled WAL store")
+    sidecars = (wal, shm)
+    existing = tuple(path for path in sidecars if path.exists() or path.is_symlink())
+    if len(existing) == 1:
+        raise ValueError("Windows canonical authority requires a complete crash-left WAL pair")
+    with ExitStack() as pins:
+        expected = dict.fromkeys(sidecars)
+        for path in existing:
+            _, expected[path] = pins.enter_context(windows.checked(path, directory=False, share_write=True))
+        with _guard_sidecar_opens(windows, expected, pins) as guard:
+            initialize(existing)
+            if guard.opened != set(sidecars):
+                raise ValueError("Windows SQLite did not use the guarded opens for both canonical sidecars")
+        for path in sidecars:
+            with windows.checked(path, directory=False, share_write=True) as (_, identity):
+                if identity != expected[path]:
+                    raise ValueError("Windows canonical sidecar identity changed during SQLite open")
+        yield sidecars
 
 
 @contextmanager

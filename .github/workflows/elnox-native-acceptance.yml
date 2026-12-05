@@ -1,8 +1,9 @@
 name: elnox native acceptance
 
 on:
+  workflow_dispatch:
   push:
-    branches: [elnox-development]
+    branches: [elnox-development, engineering/windows-canonical-worker, engineering/windows-canonical-takeover, engineering/windows-canonical-integration, engineering/windows-gateway-runtime]
     paths:
       - .github/workflows/elnox-native-acceptance.yml
       - apps/desktop/electron/elnox-native-window.ts
@@ -18,6 +19,7 @@ on:
       - elnox_provision.py
       - elnox_gateway.py
       - elnox_session.py
+      - elnox_session_store.py
       - scripts/install_elnox.py
       - product_ownership.py
 

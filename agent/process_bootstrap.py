@@ -15,7 +15,6 @@ import sys
 import threading
 from typing import Any, Optional
 
-from hermes_bootstrap import _happy_eyeballs_create_connection
 from utils import base_url_hostname, normalize_proxy_url
 from agent.proxy_bypass import first_proxy_env_value, should_bypass_proxy
 from agent.thread_scoped_output import _ThreadRoutingStream
@@ -51,6 +50,7 @@ class _HappyEyeballsSyncBackend:
 
     def connect_tcp(self, host: str, port: int, timeout: Optional[float] = None, local_address: Optional[str] = None,
                     socket_options=None):
+        from hermes_bootstrap import _happy_eyeballs_create_connection
         from httpcore import ConnectError, ConnectTimeout
         from httpcore._backends.sync import SyncStream
         source_address = None if local_address is None else (local_address, 0)

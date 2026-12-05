@@ -22,6 +22,7 @@ class _SafeWorkerPolicy:
     safe_mode: bool
     ignore_user_config: bool
     config_json: str
+    gateway_profile: str | None = None
 
 
 _policy: _SafeWorkerPolicy | None = None
@@ -49,7 +50,16 @@ def _bind_worker_config(config: dict) -> _SafeWorkerPolicy:
     return _bind(False, False, config)
 
 
-def _bind(safe_mode: bool, ignore_user_config: bool, config: dict) -> _SafeWorkerPolicy:
+def _bind_gateway_profile_startup(profile: str, config: dict) -> _SafeWorkerPolicy:
+    """Bind prevalidated configuration before a read-only gateway construction phase."""
+    if type(profile) is not str or not profile or profile != profile.strip():
+        raise ValueError("gateway startup profile must have an explicit name")
+    if "gateway.run" in sys.modules:
+        raise RuntimeError("gateway startup must bind before loading the runner")
+    return _bind(True, True, config, gateway_profile=profile)
+
+
+def _bind(safe_mode: bool, ignore_user_config: bool, config: dict, *, gateway_profile: str | None = None) -> _SafeWorkerPolicy:
     global _policy
     if type(config) is not dict:
         raise TypeError("worker config must be a JSON object")
@@ -59,7 +69,7 @@ def _bind(safe_mode: bool, ignore_user_config: bool, config: dict) -> _SafeWorke
             raise RuntimeError("worker policy is already bound")
         if _RUNTIME_IMPORTS.intersection(sys.modules):
             raise RuntimeError("worker policy must bind before runtime imports")
-        _policy = _SafeWorkerPolicy(os.getpid(), safe_mode, ignore_user_config, serialized)
+        _policy = _SafeWorkerPolicy(os.getpid(), safe_mode, ignore_user_config, serialized, gateway_profile)
         return _policy
 
 
@@ -78,3 +88,8 @@ def worker_config_snapshot() -> dict | None:
     """Return detached explicit config; None means the ordinary loader owns it."""
     policy = _current_policy()
     return json.loads(policy.config_json) if policy is not None else None
+
+
+def gateway_profile_startup() -> str | None:
+    policy = _current_policy()
+    return policy.gateway_profile if policy is not None else None
