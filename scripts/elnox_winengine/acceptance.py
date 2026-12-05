@@ -5,6 +5,7 @@ from ctypes import wintypes
 from email.parser import BytesParser
 from hashlib import sha256
 import importlib
+from importlib.machinery import EXTENSION_SUFFIXES
 import json
 import os
 from pathlib import Path
@@ -121,10 +122,28 @@ def sqlite_check(scratch: Path) -> dict:
             "capabilities": ["JSON", "FTS5", "WAL", "checkpoint", "backup", "migration", "durable reopen"]}
 
 
+def windows_libraries(libraries: dict, stage: Path, scratch: Path, images: dict) -> dict:
+    root = Path(os.environ["SystemRoot"]).resolve()
+    baseline = {Path(path).resolve(): digest
+                for path, digest in json.loads((scratch / "host-dlls.json").read_bytes()).items()}
+    host = {}
+    for filename in libraries.values():
+        resolved = Path(filename).resolve()
+        if resolved.is_relative_to(stage):
+            name = resolved.relative_to(stage).as_posix()
+            if name not in images or file_hash(resolved) != images[name]["sha256"]:
+                raise RuntimeError(f"mapped native file is missing from the exact staged inventory: {filename}")
+        elif not resolved.is_relative_to(root):
+            if baseline.get(resolved) != file_hash(resolved):
+                raise RuntimeError(f"an unexpected native module was loaded: {filename}")
+            host[filename] = baseline[resolved]
+    return host
+
+
 def smoke(stage: Path, scratch: Path) -> None:
     handles = configure(stage, stage / "application")
     manifest = json.loads((stage / "manifest.json").read_bytes())
-    suffix = importlib.machinery.EXTENSION_SUFFIXES[0]
+    suffix = EXTENSION_SUFFIXES[0]
     if sys.version.split()[0] != "3.14.9" or suffix != ".cp314-win_amd64.pyd":
         raise RuntimeError("unexpected Windows interpreter or extension ABI")
     images = manifest["native"]
@@ -140,6 +159,11 @@ def smoke(stage: Path, scratch: Path) -> None:
                  "win32api", "win32file", "winrt.windows.foundation", "httptools", "nemo_relay"):
         importlib.import_module(name)
     import ssl
+    from cryptography.fernet import Fernet
+
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    secret = Fernet(Fernet.generate_key())
+    assert tls.verify_mode == ssl.CERT_REQUIRED and secret.decrypt(secret.encrypt(b"elnox")) == b"elnox"
 
     libraries = module_paths()
     sqlite_record = sqlite_check(scratch)
@@ -148,15 +172,11 @@ def smoke(stage: Path, scratch: Path) -> None:
             or file_hash(path) != manifest["sqlite"]["dll"]["sha256"]
             or sqlite_record["version"] != manifest["sqlite"]["version"]):
         raise RuntimeError("the process mapped an unexpected SQLite library")
-    root = Path(os.environ["SystemRoot"]).resolve()
-    for filename in libraries.values():
-        resolved = Path(filename).resolve()
-        if not (resolved.is_relative_to(stage) or resolved.is_relative_to(root)):
-            raise RuntimeError(f"an unexpected native module was loaded: {filename}")
+    host_modules = windows_libraries(libraries, stage, scratch, images)
     sqlite_record.update(path=str(path), sha256=file_hash(path))
     print("PROOF Windows native " + json.dumps(
         {"python": sys.version, "abi": suffix, "ssl": ssl.OPENSSL_VERSION,
-         "sqlite": sqlite_record, "loadedModules": libraries}, sort_keys=True), flush=True)
+         "sqlite": sqlite_record, "loadedModules": libraries, "signedHostModules": host_modules}, sort_keys=True), flush=True)
     for handle in handles:
         handle.close()
 
