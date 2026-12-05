@@ -16,6 +16,27 @@ receipt admission, WFP and Desktop approval remain separate gates.
 
 [Windows qualification, rebuild instructions and integration contract](ELNOX_WINDOWS_ENGINE.md)
 
+## macOS application runtime
+
+Apple Silicon qualified the same pinned application in a complete
+`elnox-application-runtime-v1` pairing. Native macOS ran CPython 3.14.9
+(`cp314`), all 75 locked wheels, built-in SQLite 3.53.1 and the inherited plugin
+CLI. Fenko and Scout stayed isolated and the separate stock Hermes application
+and profile retained their file bytes. [ARM64 native job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47541524522/job/145740627670)
+
+| ARM64 runtime identity | SHA-256 |
+| --- | --- |
+| ZIP | `a4cccef08e251ae6f2791fccd33976e1e886deec1bb0c46a22d87fa83180d27c` |
+| Manifest | `d635ec49af27738c61d6b27f54e0748e91d84a350f12ed812cfd4da03509c574` |
+
+Intel qualified the interpreter, its native libraries and SQLite. The offline
+resolver confirmed that the exact application lock lacks a macOS x86_64 wheel
+for `cryptography==50.0.2`. Intel remains at interpreter preflight until a
+compatible dependency input and its pins receive separate review. Main owns
+installed-launcher admission and receipt binding. Signing, notarization,
+bundle registration and production activation require separate authorization.
+[macOS pins, evidence and launcher contract](ELNOX_MACOS_ENGINE.md)
+
 ## Complete Python application payload
 
 Distribution started at `e81f6649831048a2a5f612348c1b2449a063075c`.
@@ -37,8 +58,8 @@ data, default policy, profile isolation and security refusals. Focused
 tests passed 211 cases with zero failures. The historical formats
 verified and Desktop still reports `missing-required-artifact`.
 
-Alt 1 owns admitted launcher dispatch and generation binding. macOS
-dependencies, native admission, Desktop build approval, signing and
+Alt 1 owns admitted launcher dispatch and generation binding. Intel macOS
+dependency completion, native admission, Desktop build approval, signing and
 publication remain separate gates.
 [Exact package, Linux evidence and integration contract](ELNOX_ENGINE_PAYLOAD.md)
 
