@@ -5,8 +5,10 @@ from contextlib import closing, contextmanager
 from dataclasses import replace
 from io import BytesIO
 import json
+import multiprocessing
 import sqlite3
 from threading import Event
+from unittest.mock import patch
 
 import pytest
 
@@ -14,6 +16,7 @@ from docs.internal.fixtures.windows_canonical_store import (
     _append_fixture_transcript, _LOCAL_PRINCIPAL, _seed_recovery, _verify_recovery, _verify_successor_claim,
     seed_local_receipt,
 )
+from docs.internal.fixtures.verify_windows_admission import _canonical_provider_reply
 from elnox_windows_epoch import EpochOffer
 from elnox_windows_provider import ProviderCancelled, ProviderStream, _Frame, _HEADER
 from elnox_windows_session_owner import SessionOwner, recover_storage
@@ -293,45 +296,48 @@ def test_closed_compressed_session_lists_and_resumes_in_next_epoch(enrolled_stor
         assert retained[view] == [row.as_openai_message() for row in getattr(canonical, view)]
 
 
+@contextmanager
+def _deterministic_stream(nonce, requests):
+    output = BytesIO()
+
+    class Request(BytesIO):
+        def flush(self):
+            raw = self.getvalue()
+            version, kind, size, generation = _HEADER.unpack(raw[:_HEADER.size])
+            assert (version, kind, generation) == (1, _Frame.BEGIN, nonce.encode())
+            body = raw[_HEADER.size:]
+            assert len(body) == size
+            context = json.loads(body)
+            requests.append(context)
+            for chunk in _canonical_provider_reply(context):
+                output.write(_HEADER.pack(version, _Frame.CHUNK, len(chunk), generation) + chunk)
+            output.write(_HEADER.pack(version, _Frame.END, 0, generation))
+            output.seek(0)
+
+    yield ProviderStream(Request(), output, nonce)
+
+
+def _bound_owner(store, offer, home, sid, open_stream):
+    scope = str(home / "sessions")
+    owner = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
+    owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    owner.bind_text_provider(sid, "approved fixture", open_stream)
+    return owner
+
+
 def test_bound_provider_turn_replays_receipt_and_uses_retained_context(enrolled_store):
     store, first, database = enrolled_store
     home = database.parent
-    scope = str(home / "sessions")
     sid, _ = seed_local_receipt(store, first.epoch, home, compressed=False)
     requests = []
     grants = []
 
-    @contextmanager
     def open_stream(nonce):
-        output = BytesIO()
-
-        class Request(BytesIO):
-            def flush(self):
-                raw = self.getvalue()
-                version, kind, size, generation = _HEADER.unpack(raw[:_HEADER.size])
-                assert (version, kind, generation) == (1, _Frame.BEGIN, nonce.encode())
-                body = raw[_HEADER.size:]
-                assert len(body) == size
-                context = json.loads(body)
-                requests.append(context)
-                if context == [["user", "Name?"]]:
-                    chunks = (b"Fen", b"ko")
-                elif context == [["user", "Name?"], ["assistant", "Fenko"], ["user", "Again?"]]:
-                    chunks = (b"Fenko", b" again")
-                else:
-                    chunks = (b"missing context",)
-                for chunk in chunks:
-                    output.write(_HEADER.pack(version, _Frame.CHUNK, len(chunk), generation) + chunk)
-                output.write(_HEADER.pack(version, _Frame.END, 0, generation))
-                output.seek(0)
-
         grants.append(nonce)
-        yield ProviderStream(Request(), output, nonce)
+        return _deterministic_stream(nonce, requests)
 
     def run_turn(offer, request):
-        owner = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
-        owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
-        owner.bind_text_provider(sid, "approved fixture", open_stream)
+        owner = _bound_owner(store, offer, home, sid, open_stream)
         frames = ((1, Operation.RECOVERY, b"", None), (2, Operation.TURN, request, None),
                   (3, Operation.TURN, request, None), (4, Operation.RESUME, sid.encode(), None))
         replies = BytesIO()
@@ -352,6 +358,92 @@ def test_bound_provider_turn_replays_receipt_and_uses_retained_context(enrolled_
     for view in ("model", "display"):
         assert after[view][:2] == before[view]
         assert [row["content"] for row in after[view]] == ["Name?", "Fenko", "Again?", "Fenko again"]
+
+
+def _pause_canonical_turn(home, offer, sid, stage, signal):
+    requests = []
+    with signal, open_persistence(profile_scope(home=home), eager=True) as store:
+        owner = _bound_owner(store, offer, home, sid, lambda nonce: _deterministic_stream(nonce, requests))
+
+        def pause(*_args, **_kwargs):
+            store.admissions.admit(epoch=offer.epoch, principal_id=_LOCAL_PRINCIPAL, session_id=sid,
+                                   request_id="follower", payload={"text": "Again?"})
+            signal.send(requests)
+            signal.recv()
+            raise RuntimeError("fixture parent did not terminate the storage owner")
+
+        hooks = {
+            "claimed": patch.object(owner, "_provider_grant", side_effect=pause),
+            "provider-complete": patch("gateway.session_results.finish_result", side_effect=pause),
+            "committed": patch("gateway.session_settlement_recovery.publish_terminal", side_effect=pause),
+        }
+        frames = ((1, Operation.RECOVERY, b"", None), (2, Operation.TURN, b"crash\0Name?", None))
+        with hooks[stage]:
+            owner.serve(_request_bytes(frames, offer.encode()), BytesIO())
+
+
+@pytest.mark.parametrize("stage", ["claimed", "provider-complete", "committed"])
+def test_canonical_turn_survives_owner_death_at_durable_boundaries(enrolled_store, stage):
+    store, first, database = enrolled_store
+    home = database.parent
+    sid, _ = seed_local_receipt(store, first.epoch, home, compressed=False)
+    store.close()
+
+    process_context = multiprocessing.get_context("spawn")
+    receiver, sender = process_context.Pipe()
+    with receiver, sender:
+        child = process_context.Process(target=_pause_canonical_turn, args=(home, first, sid, stage, sender))
+        child.start()
+        try:
+            assert receiver.poll(20), f"storage owner did not reach {stage}, exit={child.exitcode}"
+            expected_requests = [] if stage == "claimed" else [[["user", "Name?"]]]
+            assert receiver.recv() == expected_requests
+        finally:
+            if child.is_alive():
+                child.kill()
+            child.join(timeout=10)
+            assert not child.is_alive()
+            child.close()
+
+    complete = stage == "committed"
+    expected = [("user", "Name?"), ("assistant", "Fenko")] if complete else []
+    provider_requests = []
+    with open_persistence(profile_scope(home=home), eager=True) as reopened:
+        instance = "d" * 32
+        epoch = reopened.runtime.begin_epoch(instance_id=instance)
+        recovered = reopened.admissions.recover(epoch=epoch)
+        assert recovered == (0 if complete else 1)
+        head, follower = reopened.admissions.list(session_id=sid, pending_only=False)
+        assert (head.status, head.outcome) == (("terminal", "completed") if complete else ("unknown", None))
+        assert (follower.request_id, follower.status) == ("follower", "queued")
+        successor = replace(first, epoch=epoch, instance=instance, generation="e" * 32, recovered=recovered)
+        owner = _bound_owner(reopened, successor, home, sid, lambda nonce: _deterministic_stream(nonce, provider_requests))
+        history = reopened.messages.read_resume_conversations(sid)
+        for projection in (history.model, history.display):
+            assert [(row.role, row.content) for row in projection] == expected
+        if complete:
+            replay = asyncio.run(owner._run_text_turn("crash", "Name?", streaming=False))
+            assert (replay["admission"]["admission_id"], replay["response"]) == (head.admission_id, "Fenko")
+            assert not provider_requests
+            followup = asyncio.run(owner._run_text_turn("follower", "Again?", streaming=False))
+            assert (followup["admission"]["admission_id"], followup["response"]) == (follower.admission_id, "Fenko again")
+            assert provider_requests == [[list(row) for row in (*expected, ("user", "Again?"))]]
+            expected += [("user", "Again?"), ("assistant", "Fenko again")]
+        else:
+            for request, prompt in (("crash", "Name?"), ("follower", "Again?")):
+                with pytest.raises(AuthorityRefusal, match="unknown_execution"):
+                    asyncio.run(owner._run_text_turn(request, prompt, streaming=False))
+            assert not provider_requests
+        settled_history = reopened.messages.read_resume_conversations(sid)
+
+    with open_persistence(profile_scope(home=home), eager=True) as final_store:
+        final_epoch = final_store.runtime.begin_epoch(instance_id="f" * 32)
+        assert final_epoch == epoch + 1
+        assert final_store.admissions.recover(epoch=final_epoch) == 0
+        history = final_store.messages.read_resume_conversations(sid)
+        assert history == settled_history
+        for projection in (history.model, history.display):
+            assert [(row.role, row.content) for row in projection] == expected
 
 
 def test_provider_settlement_rolls_back_transcript_and_result_on_terminal_write_failure(enrolled_store):
