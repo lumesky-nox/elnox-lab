@@ -150,7 +150,7 @@ restart. [Native recovery](https://github.com/lumesky-nox/elnox-lab/actions/runs
 | --- | --- |
 | Verified on Windows | Guarded backup staging survived owner death during a page write. The successor refused stale and repeated publication, a substituted stage and an occupied destination. The exact canonical snapshot and original database and sidecar identities were preserved. [Windows snapshot](https://github.com/lumesky-nox/elnox-lab/actions/runs/47515533977/job/145660122577) |
 | Diagnostic-only | Real Windows WebSocket clients verified streaming, viewer loss, replay, exact-generation cancellation and contextual follow-up across authority epochs. The restricted `hermes-gateway-v1` endpoint uses the transferred native socket and typed pipes to the trusted SQLite owner from the zero-capability AppContainer. [Native Windows](https://github.com/lumesky-nox/elnox-lab/actions/runs/47515762399/job/145660828330) |
-| Blocked | The scoped WFP net-event query now succeeds. The terminating event attributed to the recorded worker and socket tuple is still missing. Repair, quarantine and sidecar deletion need a native recovery protocol. [Network and storage blockers](BLOCKERS.md#windows-canonical-worker-review) |
+| Blocked | The scoped WFP net-event query now succeeds. The terminating event attributed to the recorded worker and socket tuple is still missing. [Network and storage blockers](BLOCKERS.md#windows-canonical-worker-review) |
 | Unverified | The full inherited Desktop boot under the owned runtime, live overlap with stock Hermes on Windows and the complete installed native dependency graph still need acceptance. [Review boundary](WINDOWS_CANONICAL_WORKER_REVIEW.md) |
 | Independent review and owner approval required | Review must cover the precise installed runtime inputs, process and network confinement, storage, listener and tickets. The owner controls receipt transitions, production chat and credential activation, signing, distribution and promotion. [Owner actions](OWNER_ACTIONS.md) |
 
@@ -159,3 +159,14 @@ first release requires the existing renderer under a receipt-bound Electron
 entry with purpose-scoped bridges for the supported surfaces. The controlled
 Windows window and diagnostic Fenko renderer provide evidence for individual
 parts. [Desktop startup contract](WINDOWS_CANONICAL_WORKER_REVIEW.md#first-release-desktop-startup-contract)
+
+### Offline Windows SQLite maintenance from `3e0db16e`
+
+The trusted diagnostic owner seals a lease-bound plan, preserves the
+database and its WAL/SHM as one checked recovery set, and publishes the
+set by a native no-replace rename. Quarantine blocks ordinary startup.
+Supported repair rebuilds derived search indexes with the existing
+primitive in one checked transaction. SQLite keeps and resets the retained
+store's sidecars under its guarded lifecycle. Read the native evidence
+and unsupported repair classes before considering installed use.
+[Final Windows evidence](https://github.com/lumesky-nox/elnox-lab/actions/runs/47519121061/job/145671260184) · [Maintenance ledger](TEST_RESULTS.md#native-windows-offline-sqlite-maintenance) · [Review contract](WINDOWS_CANONICAL_WORKER_REVIEW.md#offline-windows-maintenance)

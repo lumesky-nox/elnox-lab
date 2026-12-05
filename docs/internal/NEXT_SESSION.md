@@ -18,13 +18,13 @@ owner death and refused stale and repeated publication. The same Windows
 lane completed eight authority epochs and served real diagnostic WebSockets
 in epochs one, two and four for reconnect and ordered replay, cancellation
 and retained follow-up.
-Start with the diagnostic and storage jobs in the continuation ledger.
-The direct-network gate requires a terminating event attributable to the
-confined worker. For storage maintenance, begin with a lease-bound native
-file operation plan for the database and its WAL/SHM pair. Preserve native
-identities and a verified snapshot through every possible interruption.
-Qualify a separate, pinned stock Hermes installation for the Windows overlap
-test before recording coexistence as verified. [Continuation ledger](TEST_RESULTS.md#windows-native-runtime-continuation) · [Acceptance gates](BLOCKERS.md#windows-canonical-worker-review)
+The offline maintenance continuation binds the enrolled database and WAL/SHM
+pair to one durable plan under the retained-store lease. Scope is quarantine
+preservation and transactional FTS repair. The retained pair stays available
+to SQLite across checkpoints. Start with the native maintenance ledger and
+review the unsupported repair classes before widening that scope. The
+direct-network gate still requires a terminating event attributable to the
+confined worker. [Maintenance ledger](TEST_RESULTS.md#native-windows-offline-sqlite-maintenance) · [Acceptance gates](BLOCKERS.md#windows-canonical-worker-review)
 
 ## Original Windows workstream handoff
 
