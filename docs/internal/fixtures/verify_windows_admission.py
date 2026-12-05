@@ -287,6 +287,7 @@ def _verify_reopening_sidecars(store, windows, database, sidecars):
     finally:
         alias.unlink()
 
+    _verify_sidecar_open_identity_refusal(store, windows, database, sidecars)
     replacement = database.with_name("fixture-replacement")
     replacement.write_bytes(b"unrelated NTFS file")
     with ExitStack() as lifetime:
@@ -310,17 +311,42 @@ def _verify_reopening_sidecars(store, windows, database, sidecars):
     print("Windows refused a hard-linked SHM and rejected replacement of both pinned names before SQLite reopen.")
 
 
-def _verify_initial_sidecar_collision(store, windows, parent, suffix):
+def _verify_sidecar_open_identity_refusal(store, windows, database, sidecars):
+    # Give the live VFS guard the wrong expected ID without changing or dropping
+    # either crash-left name. SQLite must never receive the mismatched handle.
+    before = tuple(path.read_bytes() for path in sidecars)
+    with ExitStack() as pins:
+        _, identity = pins.enter_context(windows.checked(sidecars[1], directory=False, share_write=True))
+        pins.enter_context(windows.checked(sidecars[0], directory=False, share_write=True))
+        expected = dict.fromkeys(sidecars, identity)
+        try:
+            with store["_guard_sidecar_opens"](windows, expected, pins):
+                with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+                    connection.execute("PRAGMA integrity_check").fetchone()
+                raise RuntimeError("SQLite accepted a WAL handle with a different identity")
+        except ValueError as exc:
+            if "state.db-wal identity changed before SQLite could use it" not in str(exc):
+                raise
+    if tuple(path.read_bytes() for path in sidecars) != before:
+        raise RuntimeError("Windows changed the crash-left files after refusing a mismatched SQLite handle")
+    print("Windows rejected a mismatched SQLite WAL handle before handing it to the engine.")
+
+
+def _verify_initial_sidecar_collision(store, windows, parent, suffix, *, hard_link=False):
     with TemporaryDirectory(prefix="sqlite-creation-", dir=parent) as scratch, ExitStack() as lifetime:
         database = Path(scratch) / "state.db"
         with closing(sqlite3.connect(database)) as connection:  # health: allow HX015 -- disposable collision database
             connection.execute("PRAGMA journal_mode=WAL")
         occupied = database.with_name(database.name + suffix)
+        original = database.with_name("fixture-unrelated") if hard_link else occupied
         evidence = b"independently created file"
+
         def initialize(existing):
             if existing:
                 raise RuntimeError("the sidecar collision did not occur after the fresh-store check")
-            occupied.write_bytes(evidence)
+            original.write_bytes(evidence)
+            if hard_link:
+                os.link(original, occupied)
             # health: allow HX015 -- disposable collision database
             connection = lifetime.enter_context(closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)))
             connection.execute("BEGIN IMMEDIATE")
@@ -331,7 +357,7 @@ def _verify_initial_sidecar_collision(store, windows, parent, suffix):
         except ValueError as exc:
             if "sidecar open refused" not in str(exc) or getattr(exc.__cause__, "winerror", None) not in {80, 183}:
                 raise
-        if occupied.read_bytes() != evidence:
+        if occupied.read_bytes() != evidence or original.read_bytes() != evidence:
             raise RuntimeError(f"SQLite altered the file that collided with initial {suffix} creation")
 
 
@@ -393,7 +419,8 @@ def _verify_session_store(prefix):
     _verify_wal_crash(prefix, database, arguments)
     for suffix in ("-wal", "-shm"):
         _verify_initial_sidecar_collision(store, windows, prefix / "runtime", suffix)
-    print("Windows refused SQLite's initial WAL and SHM opens when either name was already taken.")
+        _verify_initial_sidecar_collision(store, windows, prefix / "runtime", suffix, hard_link=True)
+    print("Windows refused SQLite's initial WAL and SHM opens at occupied names, including hard links.")
 
 
 def _verify_store_hard_link(prefix, database, arguments):
