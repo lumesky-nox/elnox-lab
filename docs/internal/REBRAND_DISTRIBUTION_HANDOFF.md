@@ -3,12 +3,13 @@
 ## Distribution integration compatibility and release gates
 
 This rehearsal used distribution tip
-`c000f5f767f3750654d3ba51666bdfaaea97ae25` and read-only integration base
-`9ad390c845157fd5ff17ff8caf6df00468a25950`. The three missing commits
-applied in order to a detached, disposable worktree. The rehearsal tip was
-`63d73b93021fdcbfc513378725a8d165e422c93d`. Git reported zero conflicts.
-The resulting file bytes and stable patch IDs for all three commits matched
-the original distribution changes.
+`c000f5f767f3750654d3ba51666bdfaaea97ae25`. The initial read-only integration
+base was `9ad390c845157fd5ff17ff8caf6df00468a25950`. The remote advanced during
+verification, so the rehearsal was repeated on
+`3532c2281e94f91db1cccd8b05f09b53d2bbeedd`. The three missing commits applied
+in order to a detached, disposable worktree on both bases. The final rehearsal
+tip was `ac209d3cfc19a703d83f435e8deed06ee07fad90`. Git reported zero conflicts.
+The resulting file bytes and stable patch IDs matched each original change.
 
 | Distribution commit | Integration status and scope |
 | --- | --- |
@@ -60,7 +61,7 @@ No new CI run was needed for this local rehearsal.
 | Raw inspection record | `e9c6ecc8a5600a046384e9fe60e1f1069076641f0a397a7f141f7d71f9ea7392` |
 | Portable inspection with ASAR evidence | `73f177da571c543dfb61be33281eda20cde070bb01f6851691f7133b57a2d1c6` |
 | Existing blocked asset review | `e8c60f9b5c65f3afa71e479d34f47bf6b79a5d996ac74b70b328c0caaf20a3a1` |
-| Combined-base source-only preview manifest | `c0c3473ec8d62f97cd4e57c92e9bc49f637d9d7aa1d427655d4ce810502b8b58` |
+| Refreshed integration source-only preview manifest | `eb82f10b86e4bec2934dd1015ec0c0dd024537e38bfb3ce355a95283b5f877e6` |
 
 - The tracked Desktop and shared workspaces, catalog assets, root artwork,
   build tools, lockfiles and package declarations are byte-identical from
@@ -73,8 +74,10 @@ No new CI run was needed for this local rehearsal.
   stamp for the combined revision failed. A future approved application
   needs its own source, build, runtime, receipt and review pins.
 - `elnox_windows_store.py` is the only changed curated source ZIP member.
-  A local source-only preview from `9ad390c8` verified with its own new pin
-  and refused the historical one. The new store's backup path imports
+  Both source-only previews verified with their own pins, and the refreshed
+  preview refused the historical pin. The refreshed
+  store SHA-256 is `f8c2f0a7e9eec847ae9c3ffd87b7f6338ca603d8be033068eace5e954d50510b`.
+  The new store's backup path imports
   `persistence.sqlite.admin._backup.copy_wal_snapshot` lazily. The curated
   bootstrap ZIP excludes that module. For future installed Windows backup,
   Alt 1 must identify the reviewed runtime payload that supplies the backup
@@ -95,7 +98,7 @@ rehearsal.
 ### Reviewed integration sequence for Alt 1
 
 On Alt 1's authorized integration checkout, confirm the base is
-`9ad390c845157fd5ff17ff8caf6df00468a25950`. If it advanced, repeat the
+`3532c2281e94f91db1cccd8b05f09b53d2bbeedd`. If it advanced, repeat the
 patch-equivalence and disposable checks. When cleared to integrate, apply
 only the three missing commits from this rehearsal in order:
 
@@ -103,7 +106,7 @@ only the three missing commits from this rehearsal in order:
 git cherry-pick -x 9857bb62d353de5d91e3a62d247fa874a754fadd \
   3d3081d2b357dbc4ad6013194354ce1f239fbeab \
   c000f5f767f3750654d3ba51666bdfaaea97ae25
-git diff --check 9ad390c845157fd5ff17ff8caf6df00468a25950..HEAD
+git diff --check 3532c2281e94f91db1cccd8b05f09b53d2bbeedd..HEAD
 scripts/run_tests.sh tests/scripts/test_elnox_desktop_asset_review.py \
   tests/scripts/test_elnox_first_release_inspection.py \
   tests/scripts/test_elnox_desktop_layout.py tests/scripts/test_elnox_desktop_distribution.py \
