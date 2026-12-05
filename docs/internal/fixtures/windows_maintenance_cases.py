@@ -86,7 +86,7 @@ def _verify_quarantine(root, source, foreign):
     os.link(stage, alias)
     _maintenance_refused(quarantine, prefix, "hard-linked file")
     alias.unlink()
-    displaced = stage.with_suffix(".original")
+    displaced = directory / "preserved-staging-wal"
     stage.rename(displaced)
     stage.write_bytes(displaced.read_bytes())
     _maintenance_refused(quarantine, prefix, "staging identities or content changed")
@@ -134,7 +134,13 @@ def _verify_fts_maintenance(root, source, foreign):
 
 def verify(root, source, foreign):
     original = foreign.read_bytes()
-    _verify_quarantine(root, source, foreign)
-    _verify_fts_maintenance(root, source, foreign)
+    failures = []
+    for scenario in (_verify_quarantine, _verify_fts_maintenance):
+        try:
+            scenario(root, source, foreign)
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            failures.append(exc)
     if list(foreign.parent.iterdir()) != [foreign] or foreign.read_bytes() != original:
-        raise RuntimeError("native SQLite maintenance changed the separate Hermes fixture")
+        failures.append(RuntimeError("native SQLite maintenance changed the separate Hermes fixture"))
+    if failures:
+        raise RuntimeError("native SQLite maintenance acceptance failed") from ExceptionGroup("Maintenance cases", failures)
