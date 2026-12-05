@@ -201,7 +201,7 @@ remain as recorded in [UPSTREAM.md](UPSTREAM.md).
 | Coverage | Result and boundary |
 | --- | --- |
 | Local Linux x64 | Native unprivileged installation, repeated setup, launcher status/version, both coexistence orders with a synthetic Hermes survivor, overlap and damaged receipt refusal, interrupted package refusal, stale staging and concurrent setup. |
-| Hosted Ubuntu x64, macOS Intel and Apple Silicon, Windows x64 | All four native source lanes passed at `989129b0`. The fixture checks the retained receipt-admission entry on macOS and Windows and asserts the existing product-command gate. Windows exercises PowerShell and CMD under a standard user. [Native CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47486266885) |
+| Hosted Ubuntu x64, macOS Intel and Apple Silicon, Windows x64 | All four native source lanes passed at `be0651faea1ade22597e7da350670ce0d473f7c4`. The fixture checks the retained receipt-admission entry on macOS and Windows and asserts the existing product-command gate. Windows exercises PowerShell and CMD under a standard user. [Native CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47486700027) |
 | Earlier hosted attempt | Ubuntu passed. Both macOS jobs exposed the existing product-command gate. The Windows fixture inherited the administrator's profile paths. The next run exercised the supported native admission route and corrected the Windows account environment. [First native CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47485860810) |
 | Offline fixtures | Deterministic ZIPs from immutable Git objects, changed bytes and missing notices, unsupported targets, independent config validation, checkout ancestry and rollback refusal, concurrent read-only plans, and preserved installation evidence. |
 | Pending native capabilities | Linux ARM64 runner evidence, a killed process during Windows or macOS native prefix publication, real Hermes services and installed runtime ownership, ordinary packaged macOS/Windows product commands, and signed upgrades. The tested survivors use synthetic configuration, credentials and runtime markers. |
@@ -211,6 +211,11 @@ Windows-only legacy staged-Git case skipped. It covered the source package,
 package identity, existing installers and upstream separation. Ruff, staged
 repository checks, Bash syntax and actionlint passed.
 
+Two independent preparations of the tested code commit produced the same
+ZIP SHA-256 `c5cc8416def4aa423212b30c5f5d99cc6846222e0b026ebe01d05aa84bab8473`.
+Its manifest independently verified against
+`b9eaf8cf7a4ad2c519efe0c12965da1b8491710b6c6f9cc4617ea74faf03ab5c`.
+
 The touched surfaces are the three `scripts/install-elnox*` wrappers,
 `scripts/elnox_distribution.py`, `scripts/elnox_dist/`, the native rehearsal
 driver and workflow, and the source-package and release-identity test files.
@@ -218,6 +223,8 @@ Adopt the offline verifier first, then have Desktop display the read-only
 plan result. The next integration is Alt 1's stable installed-build
 observation and source revision enrollment. Owner-selected identities and
 native signed receiver verification precede a binary adapter.
+In the reviewed integration change, add the agreed integration branch to the
+source workflow triggers so it can continue exercising the same test matrix.
 
 On environments with an unmapped or shared-writable system temporary
 directory, set `TMPDIR` to an existing account-owned directory outside
