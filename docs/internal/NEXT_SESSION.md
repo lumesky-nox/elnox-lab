@@ -4,6 +4,15 @@ On `integration/rebrand-candidate`, start with [INTEGRATION_READINESS.md](INTEGR
 That branch holds the combined review candidate. Keep it separate from
 `elnox-development` pending explicit promotion authorization.
 
+Main completed the [native Windows stock-Hermes coexistence milestone](TEST_RESULTS.md#accepted-coexistence-result)
+from `68cf7b1566acd2fb0753c313332aaf9a17471db1`. The receipt workflow
+verified the original Hermes v0.23.6 checkout on an independent pinned
+runtime, both startup orders, concurrent streams, and both process-death
+recoveries. The same job retained all eight elnox authority epochs and
+maintenance cases and failed only on the strict direct WFP requirement.
+Installed activation still requires the attributed WFP evidence,
+independent review and owner approval.
+
 The integration takeover verified the source tips and merge parents at
 `2fb8154c`. The Windows writer now checks the actual SQLite database, WAL
 and SHM handles and keeps their pins through shutdown. Reopening a leased

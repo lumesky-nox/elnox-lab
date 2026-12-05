@@ -170,3 +170,14 @@ primitive in one checked transaction. SQLite keeps and resets the retained
 store's sidecars under its guarded lifecycle. Read the native evidence
 and unsupported repair classes before considering installed use.
 [Final Windows evidence](https://github.com/lumesky-nox/elnox-lab/actions/runs/47519121061/job/145671260184) · [Maintenance ledger](TEST_RESULTS.md#native-windows-offline-sqlite-maintenance) · [Review contract](WINDOWS_CANONICAL_WORKER_REVIEW.md#offline-windows-maintenance)
+
+### Native Windows live coexistence
+
+The candidate receipt lane has a stock Hermes v0.23.6 fixture under the
+same disposable standard user, with a separate interpreter, source,
+profile, provider, and state. The eight elnox diagnostic epochs and
+maintenance fixture passed in the same job. All six live overlap scenarios
+passed independently of the direct WFP requirement. The latter failed on
+Winsock `10060` with no attributable terminating event. Production
+activation and Desktop startup retain their separate review gates.
+[Native acceptance ledger](TEST_RESULTS.md#accepted-coexistence-result)

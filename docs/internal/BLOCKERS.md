@@ -84,3 +84,16 @@ GPT-6.2 Astra High reviewed `1527b04536eaa252f440ee302a81bc7f6ce59211` and withh
 The offline maintenance candidate preserves the enrolled main database, WAL and SHM together and permits the inherited FTS rebuild for a current, structurally sound schema. Pending operations block ordinary startup. Published quarantine requires an explicit recovery decision. Structural corruption, an unreadable authority epoch, unknown schema, incomplete WAL pairs, database replacement, pruning and manual sidecar deletion remain unsupported. Installed use requires independent review of the exact runtime and owner authorization. [Maintenance evidence](TEST_RESULTS.md#native-windows-offline-sqlite-maintenance) · [SQLite lifecycle review](WINDOWS_CANONICAL_WORKER_REVIEW.md#offline-windows-maintenance)
 
 The Windows job provisions the elnox diagnostic and a synthetic Hermes sentinel. A separate Linux smoke check at the pinned upstream `a6d60eda2aa6d0bf59189a79647ca8e35600a141` tree ran stock Hermes with one local mock turn and verified its receipt and transcript. With Python 3.13 the stock gateway control listener also needed `aiohttp` 3.14.5 and its upstream-locked dependencies. The upstream lock provides Windows x64 or portable wheels for those inputs. The live Windows test needs the stock runtime and its pinned Windows wheel set, a separate home and an independent mock endpoint. Start both runtimes as the test standard user in both orders. Hold both provider streams open, terminate each process tree independently, compare store identities and transcripts across restarts, and verify independent provider requests. [Stock source](UPSTREAM.md) · [Linux coexistence precedent](../../tests/test_elnox_retained_runtime.py)
+
+### Main stock Hermes lane
+
+The standard-user receipt workflow now prepares an independently pinned
+stock runtime and measures coexistence separately from native direct
+network confinement. Its first run installed the complete Windows x64
+wheel set, then stopped on the generic check's report of the upstream
+Pillow override. A subsequent run used the upstream lock-aware verifier
+and passed stock qualification, both startup orders, concurrent streaming,
+both process-death recoveries and the ownership checks. The existing
+Winsock `10060` strict failure still requires attributable
+WFP evidence and independent review before any activation.
+[Native coexistence result](TEST_RESULTS.md#accepted-coexistence-result)

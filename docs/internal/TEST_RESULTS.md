@@ -837,3 +837,101 @@ At `ae202f88923381a64b778737de54e292d6ae314b`, the standard-user CPython 3.13.17
 Revision `a6788a737e127c425df64464f278e61b6dc0ac32` repeated the native maintenance and existing runtime checks with the FTS write authorizer enabled. Its sole failure was the unchanged direct-network assertion. The Linux FTS test also refused a direct update to the canonical `messages` table while repair authority was active. [Windows FTS write boundary](https://github.com/lumesky-nox/elnox-lab/actions/runs/47518949542/job/145670735526)
 
 Final code revision `caa9b091e33fa73ba9ae8f198bc3474100481f93` retained the original database, WAL and SHM pins through publication. The native standard-user run repeated quarantine, FTS repair, interrupted WAL reset and the existing eight authority epochs. The only failure was Winsock `10060`, and the socket-scoped WFP query still contained no attributable drop. The affected Linux regression sweep finished with 218 passed, zero failed and five platform skips. The maintenance changes apply to Windows, so macOS acceptance was outside this run. [Final native Windows job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47519121061/job/145671260184)
+
+## Native Windows stock Hermes coexistence takeover
+
+The integration starting ref and checkout matched `68cf7b1566acd2fb0753c313332aaf9a17471db1`. The upstream v0.23.6 Git objects verified at `a6d60eda2aa6d0bf59189a79647ca8e35600a141` with tree `2ff79868c0292a25e97655bb836fc5d36c1839a8`.
+
+On Linux, the unmodified stock gateway using upstream-pinned CPython 3.14.9 and the locked 75-package Linux environment accepted a local provider prompt, committed two exact transcript rows, and restored the same rows and terminal receipt after shutdown and restart. An independent Windows x64 resolution from the hashed upstream lock yielded 85 wheels. The first native runner installed the same 85 packages under CPython 3.14.9 AMD64. Its generic metadata check reported the one mismatch Hermes explicitly overrides for browser-harness and Pillow; the first attempt stopped before starting stock. The follow-up uses the upstream lock-aware check. [Initial Windows qualification](https://github.com/lumesky-nox/elnox-lab/actions/runs/47520844018/job/145676637262)
+
+The focused Linux per-file suite passed 123 tests with nine retained-runtime cases skipped in the first run pending the TUI build. The runner's default `/var/tmp` scratch root was read-only in this environment. A local wrapper relocated scratch to `/tmp` while preserving the normal per-file test path and repository sources.
+
+The independently downloaded Windows interpreter archive was verified
+against its upstream archive SHA-256. The standalone archive supplies
+`python314.dll`, the SQLite extension and DLL, and the two VC runtime DLLs.
+The wheel-only cross-platform inventory contained 85 distributions and 88
+Python extensions with AMD64 PE headers. Key pins include aiohttp 3.14.5,
+websockets 15.0.1, psutil 7.2.2, pywin32 311, pywinpty 3.1.2,
+pydantic-core 2.50.1, cryptography 50.0.2 and nemo-relay 0.11.0.
+The Windows job reports the live import versions, wheel tags and SQLite
+identity separately from this static check.
+
+With the pinned Node 26.12.1 and pnpm 12.15.0 toolchain, the TUI built from
+the frozen lock. The two full Linux runtime files hit the 300-second
+per-file deadline. Their two focused overlap cases, selected with
+`-k overlapping`, passed in 87.8 seconds. A separate stock-process
+preflight killed the running stock gateway while its loopback provider
+held a stream open, reopened the original terminal receipt and
+transcript, and completed another turn. The service-ownership fixture's
+28 install/removal orders passed across seven synthetic manager scopes.
+These Linux checks and fixture results are independent of Windows
+acceptance.
+
+Windows run `47521473704` verified stock CPython 3.14.9 AMD64 with SQLite
+3.53.1, including the exact settled stock transcript and terminal receipt
+after a clean restart. It observed both live listeners and distinct
+DB/WAL/SHM file identities, a completed Hermes-first turn, simultaneous
+real provider responses, and epoch 2 Fenko continuity after termination
+of the active stock process tree. The reverse-order phase reached elnox
+epoch 4 and then exceeded the fixture's nine-second stock restart wait.
+Windows console encoding also interrupted the reporting of that failure.
+This run did not demonstrate reverse-order acceptance. The strict WFP
+assertion separately returned `10060` without a terminating event.
+[Native result](https://github.com/lumesky-nox/elnox-lab/actions/runs/47521473704/job/145678579156)
+
+The next run verified overlapping listeners in the elnox-first order
+and restored the stock receipt and transcript under a new process.
+It reached the Fenko viewer reconnect but the compiled diagnostic launcher
+still enforced its original 15-second post-listener lifetime. That
+lifetime was independent of the Python test timeout. The owner-bounded
+overlap mode now allows a fixed 95 seconds for the reverse-order test to
+complete two stock starts while the same elnox authority stays up.
+Other launcher modes retain their original deadline, and the longer
+fixture still closes the confined worker's job when its owner exits. A
+separate repeat confirmed refusal of the live stock profile and a native
+junction to it before any installation was published.
+[Reverse order and lifetime](https://github.com/lumesky-nox/elnox-lab/actions/runs/47522218713/job/145680867569) · [Native junction check](https://github.com/lumesky-nox/elnox-lab/actions/runs/47522353677/job/145681284575)
+
+With the scoped launcher lifetime, run `47522915800` completed both real
+conversations in the elnox-first order. It also completed a second stock
+start while the same elnox diagnostic listener remained bound. Its final
+readiness HTTP check used the original 30-second grants after the
+additional restart and failed the expected-admission assertion. The fixture
+now checks both original grants and replay refusal first, then holds the
+already-admitted listener through the repeated stock restart with a
+bounded marker in the existing scratch directory. The grant TTL,
+redemption rules, native owner-death handling, and strict WFP gate are
+unchanged. [Native reverse and repeat evidence](https://github.com/lumesky-nox/elnox-lab/actions/runs/47522915800/job/145682994809)
+
+### Accepted coexistence result
+
+The standard-user native Windows Server 2025 job at
+`b05f16056ca9b10490caa0733523701aaf794ef1` reported
+`Native Windows live coexistence passed`. Stock Hermes booted in separate
+CPython 3.14.9 AMD64 with SQLite 3.53.1 and the 85-package pinned wheel
+inventory. The elnox diagnostic used CPython 3.13.17 and SQLite 3.54.1.
+Both products settled conversations in both startup orders, held independent
+live provider streams, survived the other's mid-stream process death, and
+restarted under their respective admission paths. The stock qualifier
+restored receipt `9914319d35ba499084aa6a13f6161b3c` and transcript digest
+`d6e000749c9a076d7e2e1082753365f027d7031e4048b09539c9e71e557d00e5`.
+Fenko's completed receipt digest
+`0ae032e1dc63f2e0ba7aace0115d0c8899b08756901927b10cf3d87e81200daa`
+matched across its owner death and recovery epochs.
+
+At the first overlap, stock PID `8216` held listener `51144`. The
+separate Fenko owner, supervisor and worker were `9716`, `2852` and
+`9868` with listener `51166`. The main database and both sidecar identities
+were disjoint. The Fenko database, WAL and SHM retained their identities
+through epoch eight. Stock retained its main database identity and
+created its own new sidecars on orderly restart. Its stopped profile
+file set and hashes were preserved during the intervening elnox run.
+The live foreign path and its native junction were refused. Windows
+also completed the existing lease, wrong-runtime and wrong-process
+refusals, eight canonical epochs, and the offline maintenance cases.
+
+The only failing assertion was the independent direct-network WFP
+requirement. The zero-capability AppContainer produced Winsock `10060`;
+the WFP query produced no attributable terminating event. The job
+correctly ended red, and the production activation gate remains in
+force. [Native Windows result and full wheel inventory](https://github.com/lumesky-nox/elnox-lab/actions/runs/47523677840/job/145685310092)
