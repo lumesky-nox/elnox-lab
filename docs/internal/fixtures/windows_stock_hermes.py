@@ -8,7 +8,6 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path
-import runpy
 import socket
 import sqlite3
 import subprocess
@@ -25,7 +24,7 @@ STOCK_KEY = "hermes-peer-only"
 SCRIPT = Path(__file__).resolve()
 
 
-def _stock_inventory(source):
+def _stock_inventory(source, home):
     import _sqlite3
     import aiohttp
     import gateway.control_socket
@@ -66,8 +65,31 @@ def _stock_inventory(source):
         "sqlite_extension_sha256": (hashlib.sha256(Path(_sqlite3.__file__).read_bytes()).hexdigest()
                                     if sys.platform == "win32" else "built in"),
         "base_exe_sha256": hashlib.sha256(Path(sys._base_executable).read_bytes()).hexdigest(),
-        "packages": packages,
+        "packages": packages, "resources": _stock_resources(home),
     }
+
+
+def _stock_resources(home):
+    from gateway import status
+    from hermes_cli.auth import _auth_file_path, _global_auth_file_path
+
+    resolved = {
+        "home": home, "locks": status._get_lock_dir(), "pid_file": status._get_pid_path(),
+        "gateway_lock": status._get_gateway_lock_path(), "auth": _auth_file_path(),
+        "fallback_auth": _global_auth_file_path(), "shared_auth": Path(os.environ["HERMES_SHARED_AUTH_DIR"]),
+        "plugins": home / "plugins", "plugin_data": home / "plugin-data",
+    }
+    task = {}
+    if sys.platform == "win32":
+        from gateway.control_socket import windows_pipe_name
+        from hermes_cli.gateway_windows import get_startup_entry_path, get_task_name
+
+        task = {"control_pipe": windows_pipe_name(home), "scheduled_task_selector": get_task_name()}
+        resolved["startup_selector"] = get_startup_entry_path()
+    root = home.parents[2]
+    if not all(val is None or val.resolve().is_relative_to(root) for val in resolved.values()):
+        raise RuntimeError(f"stock Hermes resolved a resource outside its disposable root: {resolved}")
+    return {**{key: str(value) if value is not None else None for key, value in resolved.items()}, **task}
 
 
 def _stock_control(home, verb, **params):
@@ -118,12 +140,8 @@ def _process_info(identity):
 def _run_child(source, action, arguments):
     sys.path.insert(0, str(source))
     home = Path(os.environ["HERMES_HOME"]).resolve(strict=True)
-    if action == "gateway":
-        sys.argv = ["gateway.run"]
-        runpy.run_module("gateway.run", run_name="__main__", alter_sys=True)
-        return
     if action == "inventory":
-        result = _stock_inventory(source)
+        result = _stock_inventory(source, home)
     elif action == "identify":
         identity = _stock_control(home, "identify")
         result = _process_info(identity) if identity and identity["state"] == "ready" else None
@@ -259,7 +277,9 @@ class StockGateway:
             raise RuntimeError("stock gateway fixture already owns a process")
         self.log = self.root / f"gateway-{uuid4().hex}.log"
         with self.log.open("wb") as output:
-            self.process = subprocess.Popen(self.command("gateway"), cwd=self.source, env=self.env,
+            command = [self.python, "-s", "-P", "-B", "-u", "-m", "gateway.run"]
+            environment = {**self.env, "PYTHONPATH": str(self.source)}
+            self.process = subprocess.Popen(command, cwd=self.source, env=environment,
                                             stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
 
     def ready(self, timeout=25):
@@ -269,7 +289,8 @@ class StockGateway:
             if identity:
                 if (Path(identity["hermes_home"]).resolve() != self.home or
                         self.process.pid not in [identity["pid"], *identity["parents"]] or
-                        not Path(identity["image"]).resolve().is_relative_to(self.source.parent)):
+                        not Path(identity["image"]).resolve().is_relative_to(self.source.parent) or
+                        identity["cmdline"][-2:] != ["-m", "gateway.run"]):
                     raise RuntimeError(f"stock control answered from a foreign process: {identity}")
                 self.identity = identity
                 evidence = {key: identity.get(key) for key in

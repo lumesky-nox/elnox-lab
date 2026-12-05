@@ -40,11 +40,21 @@ def _preserved_files(home):
     return {str(path): _file_digest(path) for path in (home / "config.yaml", home / "SOUL.md")}
 
 
+def _stock_home_digest(home):
+    return {str(path.relative_to(home)): _file_digest(path) for path in home.rglob("*") if path.is_file()}
+
+
+def _user_text(content):
+    if isinstance(content, str):
+        return content
+    return "".join(part.get("text", "") for part in content if part.get("type") == "text")
+
+
 def _exact_stock_turn(result, prompt, provider):
     digest = STOCK["assert_turn"](result, prompt)
     wire = [request for request in provider.requests
             if request.get("model") == "hermes-peer-model" and any(
-                row["role"] == "user" and row["content"] == prompt for row in request["messages"])]
+                row["role"] == "user" and _user_text(row["content"]) == prompt for row in request["messages"])]
     if len(wire) != 1 or not wire[0]["stream"]:
         raise RuntimeError(f"expected one standalone stock provider stream for {prompt!r}")
     print(f"Stock Hermes settled {prompt!r}, transcript={digest}, admission={result['admission']}.", flush=True)
@@ -65,6 +75,7 @@ class Coexistence:
         self.lock = None
         self.evidence = set()
         self.stock_files = _preserved_files(stock.home)
+        self.elnox_files = _preserved_files(self.home)
         self.elnox_receipt = _file_digest(self.receipt)
         self.stock_ids = self.fenko_ids = None
 
@@ -93,6 +104,8 @@ class Coexistence:
 
     def observe(self, attempt, owner, supervisor, worker, port):
         if attempt == 4:
+            if _stock_home_digest(self.stock.home) != self.stopped_stock_files:
+                raise RuntimeError("running elnox changed the stopped stock Hermes profile bytes")
             self.stock.start()
             restarted = self.stock.ready(timeout=9)
             if (restarted["instance_id"] == self.first_identity["instance_id"] or
@@ -119,6 +132,7 @@ class Coexistence:
             if result is not None and result["receipt"]["outcome"] == "completed":
                 raise RuntimeError("stock crash turn committed after the provider was held open")
             self.pending = None
+            self.stopped_stock_files = _stock_home_digest(self.stock.home)
         elif attempt == 8:
             self.stock_at_final_epoch = self.stock.identity["instance_id"]
 
@@ -177,7 +191,8 @@ class Coexistence:
             self.lock = None
 
     def _assert_preserved(self):
-        if _preserved_files(self.stock.home) != self.stock_files or _file_digest(self.receipt) != self.elnox_receipt:
+        if (_preserved_files(self.stock.home) != self.stock_files or _file_digest(self.receipt) != self.elnox_receipt
+                or _preserved_files(self.home) != self.elnox_files):
             raise RuntimeError("a coexistence action modified a foreign configuration or receipt")
 
     def _assert_overlap(self, attempt, owner, supervisor, worker, port):
