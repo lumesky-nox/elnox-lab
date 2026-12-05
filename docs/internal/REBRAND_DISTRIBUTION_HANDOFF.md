@@ -127,6 +127,26 @@ and preload files were never executed.
 | macOS Intel | `8361c27cab3bd13d862a3a63c58bc53b0501989faf4f1a0162746c84d6d61b5f` | 280 |
 | macOS Apple Silicon | `959a50f5cbf3c3d7b3b210e53fc9bb782881638ec941a283cc36bd68fbad91eb` | 280 |
 
+#### Linux x64 portable layout repeatability
+
+At `c94e0f3c27c66c7f49b40ab245ee32fcbd538ea6`, the existing Linux x64
+candidate with manifest pin
+`1bc7fe7b385247b6240533896b1cb0ab870987d8a0a50729040254c6d9f0ecfd`
+was reverified. The candidate contains the synthetic application fixture
+described above. Two `stage-layout` invocations used independent temporary
+directories with umasks `077` and `022` and time zones UTC and Asia/Kolkata.
+Both ZIPs were byte-identical with SHA-256
+`76e30d465997d769fd977e7d8a1dae685eb962b1f9ae511cc8796ea4190f598b`.
+Their extracted 77-file `elnox-layout.json` manifests matched byte for byte
+and both passed `verify-layout` with the manifest pin in the table above.
+
+The existing generator produced deterministic output for these inputs. The
+new local regressions check complete ZIP repeatability and refusal of a
+repacked payload under the original manifest pin. The focused suites passed
+27 tests. The archive comparison used Python 3.12.14 and zlib 1.3.2 on Linux
+x64. Cross-toolchain byte identity and approved Main application input remain
+unverified for this run.
+
 ### Integration and remaining release work
 
 Main should produce an exact elnox-targeted ASAR and unpacked sibling for
