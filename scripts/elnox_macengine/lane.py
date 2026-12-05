@@ -87,8 +87,21 @@ def _substitution(stage, native, manifest):
             raise RuntimeError("a substituted native image passed admission")
     finally:
         path.write_bytes(raw)
+    extra = path.with_name("unadmitted-fixture.dylib")
+    with extra.open("xb") as stream:
+        stream.write(raw)
+    try:
+        try:
+            native["verify_files"](stage, manifest["native"], wheels=True)
+        except RuntimeError as exc:
+            if not str(exc).startswith("unexpected staged native image:"):
+                raise
+        else:
+            raise RuntimeError("an extra native image passed admission")
+    finally:
+        extra.unlink()
     native["verify_files"](stage, manifest["native"], wheels=True)
-    print("PROOF substituted native image refused before import", flush=True)
+    print("PROOF substituted and additional native images refused before import", flush=True)
 
 
 def qualify(stage, scratch, stock, native):
