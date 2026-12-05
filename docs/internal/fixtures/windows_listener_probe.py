@@ -68,8 +68,12 @@ def import_listener(shared: bytes, port: int) -> socket.socket:
         raise
 
 
-def acknowledge(pipe: BinaryIO, generation: str, port: int, tickets: tuple[str, ...] = ()) -> None:
-    frame = _ACK.pack(b"ELR1", generation.encode("ascii"), port)
+def acknowledge(pipe: BinaryIO, generation: str, port: int, tickets: tuple[str, ...] = (), *, epoch=None) -> None:
+    frame = _ACK.pack(b"ELR1" if epoch is None else b"ELR2", generation.encode("ascii"), port)
+    if epoch is not None:
+        if epoch.generation != generation:
+            raise ListenerRefusal("cannot acknowledge a different durable epoch generation")
+        frame += epoch.encode()
     if tickets:
         if len(tickets) != 4 or any(not re.fullmatch(r"[a-zA-Z0-9_-]{43}", ticket) for ticket in tickets):
             raise ListenerRefusal("readiness probe minted an unexpected grant set")
@@ -106,7 +110,7 @@ def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode=
         if mode in {"asgi", "epoch"}:
             import windows_asgi_probe
 
-            windows_asgi_probe.verify(listener, lambda tickets: acknowledge(request, generation, port, tickets),
+            windows_asgi_probe.verify(listener, lambda tickets: acknowledge(request, generation, port, tickets, epoch=epoch),
                                       generation, installation, record, epoch=epoch)
             return
         if mode == "iocp":

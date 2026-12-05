@@ -773,7 +773,7 @@ static DWORD wait_listener_ack(const ProviderChannel *channel, const BYTE *expec
             return GetLastError();
         DWORD length = size + (grants ? READINESS_GRANTS : 0);
         if (pending >= length) {
-            BYTE ack[4 + GENERATION_SIZE + 2 + READINESS_GRANTS];
+            BYTE ack[4 + GENERATION_SIZE + 2 + EPOCH_OFFER_SIZE + READINESS_GRANTS];
             if (pending != length || length > sizeof(ack))
                 return ERROR_INVALID_DATA;
             error = read_exact(channel->request, ack, length);
@@ -840,11 +840,17 @@ static DWORD offer_python_listener(ProviderChannel *channel, const WSAPROTOCOL_I
     /* EOF is part of admission: the worker consumes exactly one descriptor. */
     CloseHandle(channel->reply);
     channel->reply = NULL;
-    BYTE ack[4 + GENERATION_SIZE + 2] = "ELR1";
+    BYTE ack[4 + GENERATION_SIZE + 2 + EPOCH_OFFER_SIZE] = "ELR1";
     memcpy(ack + 4, channel->generation, GENERATION_SIZE);
     ack[identity] = (BYTE)(port >> 8);
     ack[identity + 1] = (BYTE)port;
-    return error ? error : wait_listener_ack(channel, ack, sizeof(ack), grants);
+    DWORD ack_size = identity + 2;
+    if (epoch_offer) {
+        ack[3] = '2';
+        memcpy(ack + ack_size, epoch_offer, EPOCH_OFFER_SIZE);
+        ack_size += EPOCH_OFFER_SIZE;
+    }
+    return error ? error : wait_listener_ack(channel, ack, ack_size, grants);
 }
 
 static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, enum fixture_mode mode,
