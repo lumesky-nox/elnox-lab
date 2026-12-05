@@ -66,6 +66,19 @@ jobs:
           if ((git -C "$lane\stock-source" rev-parse FETCH_HEAD) -cne $env:ELNOX_STOCK_REF) { throw 'Unexpected stock Hermes revision.' }
           git -C "$lane\stock-source" archive --format=tar --output="$lane\stock.tar" FETCH_HEAD
           tar.exe -xf "$lane\stock.tar" -C "$lane\stock"
+          # Windows can inject its Defender AMSI provider outside SystemRoot. Bind only the
+          # runner's Microsoft-signed provider at that OS-owned path, with its observed SHA-256.
+          $hostImages = @{}
+          $platform = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Platform'
+          if (Test-Path -LiteralPath $platform) {
+            Get-ChildItem -LiteralPath $platform -Filter MpOav.dll -File -Recurse | ForEach-Object {
+              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
+              if ($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'O=Microsoft Corporation') {
+                $hostImages[$_.FullName] = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+              }
+            }
+          }
+          ConvertTo-Json -InputObject $hostImages | Set-Content -LiteralPath "$lane\scratch\host-dlls.json" -Encoding ascii
       - name: Run the full core and plugin lifecycle as a standard user
         shell: pwsh
         run: |
