@@ -13,11 +13,16 @@ Windows activation require separate owner authorization.
 | Windows runtime | `engineering/windows-gateway-runtime` | `a54bd4a971c9c6d1f32a225601a6a1df7a0785d2` |
 | Distribution merge | Two-parent checkpoint | `56542a936b4f768ab81d565a822adfb67efe3c9a` |
 | Combined source | Two-parent checkpoint | `86d253835f89d0a23ab4100fba2d1d03b5fc4fc0` |
+| Takeover baseline | `integration/rebrand-candidate` | `2fb8154cb828a75e9bfdfe3125fc570ac00ef04c` |
 
 Both source branches descend from the pinned base. The Windows tip adds a
 handoff commit after the supplied `0543823d` checkpoint. Both rehearsals
 used separate worktrees and non-committing merges. No conflict, deletion,
 rename or overlap between the two branch path inventories was detected.
+The takeover fetched and matched all four remote tips, verified both merge
+parents and confirmed that the originating distribution and Windows handoffs
+matched the copies at the starting integration revision. The development
+baseline differs from that revision in 138 files.
 
 - Distribution added 50 files and modified 32. It covers source installation,
   immutable packages, native and Desktop inputs, inventories, SBOMs and
@@ -88,23 +93,44 @@ Prior distribution CI verified native inputs on all five targets
 The earlier runtime branch passed [Linux and both macOS lanes](https://github.com/lumesky-nox/elnox-lab/actions/runs/47497516430).
 The latest pre-integration [Windows standard-user run](https://github.com/lumesky-nox/elnox-lab/actions/runs/47497740073)
 failed the direct-network check after the focused SQLite and session
-diagnostics. These runs are evidence for their original revisions. A
-combined hosted rerun is scoped to the candidate branch and uses the
-SQLite candidate on Windows. It preserves the strict direct-network
-assertion and keeps Linux screenshot files inside the runner.
+diagnostics. The combined starting revision passed hosted Linux, Intel
+macOS and Apple Silicon. Its Windows standard-user job ran CPython 3.13.17
+with SQLite 3.54.1 and reached canonical settlement, retained contextual
+follow-up, cancellation, provider loss and owner recovery across eight
+epochs. The sole reported failure was Winsock `10060` in the strict direct
+network assertion. Both ordinary references reached the live listener and
+the AppContainer worker did not. The observer found no attributable WFP
+decision. [Combined native acceptance](https://github.com/lumesky-nox/elnox-lab/actions/runs/47499187717) · [Combined Windows log](https://github.com/lumesky-nox/elnox-lab/actions/runs/47499187673/job/145609106512)
 
-Alt 1 must finish direct-network attribution, mapping and full SQLite
-lifecycle review, diagnostic WebSocket authority, and Windows coexistence
-against a live stock peer. Alt 2 needs an approved exact application bundle,
-the selected runtime/native enrollment inputs and approved distribution
-identity. The Desktop handoff calls for `app.asar` and
+The takeover code revision `95291efaab7c4aa9e2392b8959e75e7d60a03d29`
+passed 382 Linux tests with 0 failures and 16 skips. The same revision
+passed all three hosted native Linux and macOS jobs, and the four-platform
+hosted source installation rehearsal. Windows receipt acceptance passed
+the new storage checks and failed the strict network subcheck in both
+standard and opt-in WFP runs. [Native matrix](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511361520) · [Source installers](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511666613) · [Windows receipt](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511344358) · [WFP capture](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511446934)
+
+### Takeover verification and release gates
+
+| Status | Evidence and remaining scope |
+| --- | --- |
+| Verified on native Windows | The canonical writer holds the database and sidecar pins through orderly close. A PASSIVE checkpoint stopped at an active reader's snapshot and completed after the reader closed. A subsequent process restored the exact transcript and observed the same WAL and SHM identities. The VFS validated the actual main-file handle and refused rollback-journal creation without altering the original bytes. [Checkpoint and cleanup](https://github.com/lumesky-nox/elnox-lab/actions/runs/47510507519/job/145644446895) · [Guarded main-file open and rollback refusal](https://github.com/lumesky-nox/elnox-lab/actions/runs/47510955123/job/145645863422) |
+| Verified in Linux persistence tests | The dedicated leased writer reconciled a legacy WAL schema in place and refused missing, empty and rollback-mode stores without changing their files. Separate owner processes died at claim, after provider completion, and after commit before publication. Exact retry replayed a committed receipt, unknown work blocked its FIFO follower, and the deterministic provider received retained context on the successor's follow-up. [Test ledger](TEST_RESULTS.md#combined-candidate-takeover) |
+| Diagnostic-only | Native AppContainer worker admission, transferred listener, Fenko SessionAuthority, the authenticated provider helper and the eight-epoch fixture run with disposable inputs. The native listener serves profile readiness. Ticket binding has isolated test coverage. The interactive WebSocket upgrade, viewer replay and disconnect behavior on that route, and live Windows coexistence with pinned stock Hermes are open. [Windows review](WINDOWS_CANONICAL_WORKER_REVIEW.md) |
+| Blocked | The hosted Windows runner has yet to supply an attributable network drop. Interrupted schema migration and checkpoint, backup staging/publication, repair and quarantine, and authorized sidecar deletion still require native filesystem evidence. New Windows activation remains gated. [Remaining requirements](BLOCKERS.md#windows-canonical-worker-review) |
+| Requires independent review | Qualify the final trust boundary for the worker, listener, broker, SQLite lifecycle and owner recovery alongside the exact runtime artifacts and eventual ticket path. Enrollment needs independent source and runtime pins plus verified loader paths and a reviewed receipt transition. [Windows review](WINDOWS_CANONICAL_WORKER_REVIEW.md) · [Enrollment interface](REBRAND_DISTRIBUTION_HANDOFF.md#integration-boundaries) |
+| Requires owner approval | Installed runtime enrollment or receipt mutation, production Windows chat and ticket issuance, real provider access, promotion, application identity, signing and distribution channel selection. [Owner actions](OWNER_ACTIONS.md) |
+
+Desktop verification still reports `missing-required-artifact`. The Desktop
+handoff calls for `app.asar` and
 `app.asar.unpacked/`, compiled main, restricted preload and renderer,
 platform icon, loader and asset inventories, source/license notices, and
 `desktop-build.json` bound to the selected commit, tree, lock and hashes.
 [Packaging requirements](REBRAND_DISTRIBUTION_HANDOFF.md#integration-and-remaining-release-work)
 · [Runtime review](WINDOWS_CANONICAL_WORKER_REVIEW.md)
 
-Review the candidate's local and hosted checks first, then seek explicit
-authorization for any development merge. Independently qualify and approve
-installed runtime enrollment before assembling or approving production
-Desktop artifacts.
+The next storage milestone is a standard-user Windows recovery fixture that
+halts once a real legacy reconciliation or a PASSIVE checkpoint has started,
+then reopens under the exclusive lease and verifies the original file and
+sidecar IDs, schema state and exact transcript. Keep inherited repair,
+backup publication and deletion outside the trusted diagnostic authority
+until their own file operations have verified native ownership.

@@ -714,3 +714,79 @@ Native cross-platform run `47482040272` passed the Linux sandboxed Fenko convers
 The first extended Darwin listener job authenticated the native peers and transferred the socket. Both architectures then reported `ENOPROTOOPT` on `getsockopt(SO_ACCEPTCONN)`. The fixture now proves listening custody by serving a random challenge delivered over the authenticated Unix channel after the supervisor closes its copy. It also checks exclusive bind, owned control-directory ACL, exact child exit and listener withdrawal after owner-pipe closure. [First Apple Silicon diagnostic](https://github.com/lumesky-nox/elnox-lab/actions/runs/47482640947/job/145556919918) · [First Intel diagnostic](https://github.com/lumesky-nox/elnox-lab/actions/runs/47482640947/job/145556920150)
 
 At `cf168929`, both native Darwin architectures passed the extended acceptance. They verified the exact protected roster order, source installation, desktop lease and ACL refusals, mutual Unix peer identity, original socket custody, private challenge response and withdrawal on owner-pipe closure. The fixture covers a synthetic Hermes peer and a diagnostic worker. Abrupt supervisor death and the Darwin gateway and sandboxed Electron runtime remain open. The Linux job at the same revision passed repeat and abrupt lifecycle verification, visible Fenko streaming, retained conversation restore and contextual follow-up. [Apple Silicon](https://github.com/lumesky-nox/elnox-lab/actions/runs/47482772096/job/145557349373) · [Intel](https://github.com/lumesky-nox/elnox-lab/actions/runs/47482772096/job/145557349570) · [Linux](https://github.com/lumesky-nox/elnox-lab/actions/runs/47482772096/job/145557349583)
+
+## Combined candidate takeover
+
+The recorded takeover baseline was `2fb8154cb828a75e9bfdfe3125fc570ac00ef04c`.
+Both engineering parents and their remote refs matched the integration
+handoff. Separate hosted jobs passed native Linux Desktop acceptance, Intel
+macOS receipt and listener acceptance, and Apple Silicon receipt and
+listener acceptance on that revision. The Windows job reported one failing
+native subcheck. The zero-capability worker returned Winsock `10060`, both
+ordinary references reached the listener, and WFP supplied no attributable
+drop. Earlier lines in that same Windows job verify the sandboxed Electron
+lifecycle, SQLite 3.54.1, the confined worker and lifetime controls, all
+eight canonical storage epochs, provider-backed Fenko streaming and the
+retained transcript. [Combined Linux and macOS](https://github.com/lumesky-nox/elnox-lab/actions/runs/47499187717) · [Combined Windows](https://github.com/lumesky-nox/elnox-lab/actions/runs/47499187673/job/145609106512)
+
+At `1819f305c2c56c1bcc181a9d26e68d4c847f97f8`, the standard-user Windows
+fixture explicitly ran PASSIVE checkpoint with a held reader, completed
+the checkpoint after the reader closed, and showed unchanged sidecar IDs
+through orderly close and exact transcript restore from a fresh process.
+At `7b6860a77779ad22d47736bcd9fb7c62f321133d`, the lane also verified guarded
+main database opens and refused a rollback journal while preserving the
+database bytes. The strict network assertion was the sole Windows failure
+at each revision. These are native diagnostic results for SQLite 3.54.1.
+[Checkpoint and close](https://github.com/lumesky-nox/elnox-lab/actions/runs/47510507519/job/145644446895) · [Database open and rollback refusal](https://github.com/lumesky-nox/elnox-lab/actions/runs/47510955123/job/145645863422)
+
+At `2d6e8c39d610399b5bf7286b0c13ec546c44ad29` the Linux runner passed 17,
+failed 0 and skipped 0 in the Windows session protocol and admission crash
+files. A spawned storage owner was terminated after acquiring a claim,
+after completing provider output before settlement, and after commit
+before terminal publication. The first two cases retained the unresolved
+claim and fenced its follower. The last replayed the exact terminal
+admission without provider dispatch, then committed one contextual
+follow-up and restored both exact projections in another epoch. The native
+Windows lane separately covers loss during an active exchange. The new
+three crash boundaries were exercised with real SQLite in Linux.
+[Process-death tests](../../tests/test_elnox_windows_sessions.py)
+
+The 25-file Linux regression passed 382, failed 0 and skipped 16 at
+`95291efaab7c4aa9e2392b8959e75e7d60a03d29`. It exercises source installation and update
+refusal, distribution and Desktop inputs, runtime verification, roster
+and profile migration, owned gateway, retained storage and live Linux
+Hermes coexistence, session authority, SQLite schema and backup behavior,
+and native wire contracts. The runner used a fresh CPython 3.13 environment
+and a workspace-owned scratch root because `/var/tmp` is read-only here.
+The leased writer cases check in-place legacy reconciliation and refusal
+of missing, empty or rollback-mode databases without changing their
+files. Ordinary Hermes repair and backup tests use their original paths.
+[Leased writer tests](../../tests/persistence_sqlite/core/test_assembly.py)
+
+The same code revision passed the hosted native Linux Desktop job and both
+macOS receipt jobs. Linux exercised the sandboxed window, repeat start,
+crash cleanup and visible retained-context streaming. Intel and Apple
+Silicon exercised native receipt admission, listener custody and lease
+reacquisition. One job passed per platform. Native Windows reached epoch
+eight with the new leased holder and passed the checkpoint, close, rollback
+refusal and fresh-process transcript checks. Its only failing native
+subcheck remained the direct-network assertion. [Linux](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511361520/job/145647139460) · [Intel macOS](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511361520/job/145647139562) · [Apple Silicon](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511361520/job/145647139588) · [Windows](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511344358/job/145647082826)
+
+The opt-in Windows rerun at the same SHA used `capture_wfp=true` and
+`sqlite_candidate=true`. The trace started and produced one XML report.
+The net-event query returned `netsh` exit 1 and supplied no attributable
+drop. The ordinary references connected while the confined attempt
+returned `10060` in compartment 1. The strict assertion remained the only
+native failure. [Opt-in WFP capture](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511446934/job/145647405663)
+
+The source ZIP was rebuilt byte for byte from a clean checkout of the same
+code revision. Its manifest SHA-256 was
+`504245b9402c40b82ba147ec60bb40a1b5bcad88af369fa94fb22ee258c96537`.
+Local Linux acceptance verified both synthetic installation orders, damaged
+receipt refusal, concurrent setup and a read-only upgrade plan. The first
+local attempts hit the staging ownership and clean-checkout guards. A
+private workspace temp directory and detached checkout let both checks run
+without alterations. The hosted source rehearsal passed all four jobs
+across Linux x64, Intel macOS, Apple Silicon and Windows x64. The Windows
+source scenarios use a synthetic Hermes peer. Live native Windows Hermes
+runtime overlap remains unverified. [Source rehearsal](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511666613)

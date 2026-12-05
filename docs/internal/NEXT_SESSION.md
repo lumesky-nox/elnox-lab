@@ -2,8 +2,24 @@
 
 On `integration/rebrand-candidate`, start with [INTEGRATION_READINESS.md](INTEGRATION_READINESS.md).
 That branch holds the combined review candidate. Keep it separate from
-`elnox-development` pending explicit promotion authorization. The original
-Alt 1 workstream context follows.
+`elnox-development` pending explicit promotion authorization.
+
+The integration takeover verified the source tips and merge parents at
+`2fb8154c`. The Windows writer now checks the actual SQLite database, WAL
+and SHM handles and keeps their pins through shutdown. Reopening a leased
+writer requires an existing WAL database, with automatic quarantine, schema
+repair and reopen-after-close disabled on this path. The native job is
+still blocked on attributable network enforcement. [Combined test ledger](TEST_RESULTS.md#combined-candidate-takeover) · [Windows blockers](BLOCKERS.md#windows-canonical-worker-review)
+
+Use the existing standard-user fixture and pinned SQLite 3.54.1 next. Halt
+the owner at a real migration or checkpoint boundary. Recover under a fresh
+lease and verify the original NTFS identities, precise migration progress,
+and transcript and receipt consistency before implementing native backup
+publication or sidecar removal. The exact worker dependency graph, native
+WebSocket authority, stock Windows coexistence and installed enrollment
+remain open.
+
+## Original Windows workstream handoff
 
 This handoff is maintained on `engineering/windows-gateway-runtime` in `lumesky-nox/elnox-lab`. Main uses `elnox-development` for reviewed integration. The default branch `main` and `elnox-development` descend from the parentless import `6a375b5383e59ceaf7bd8a04f88aa921c61e61d5`, whose tree exactly matched the former development tip `d957b8e8241fcce12aa51696914d157bba6f2f75`. The owner authorized removal of the former development and baseline refs. The original Hermes v0.23.6 history and authorship are upstream at `a6d60eda2aa6d0bf59189a79647ca8e35600a141`. The clean migration and README attribution are at `ab23a91c94db9036ee23adf9c9d1e0f4b465730d`. [Provenance](UPSTREAM.md)
 
