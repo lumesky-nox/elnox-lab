@@ -69,13 +69,13 @@ def host_target() -> str:
     return target_for(sys.platform, platform.machine())
 
 
-def git(root: Path, *args: str) -> bytes:
+def git(root: Path, *args: str, input_bytes: bytes | None = None, timeout: int = 20) -> bytes:
     # Git may read missing objects from a promisor remote by default.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
     env.update(GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, GIT_NO_LAZY_FETCH="1",
                GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
     result = subprocess.run(["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
-                            capture_output=True, check=False, timeout=20)
+                            input=input_bytes, capture_output=True, check=False, timeout=timeout)
     if result.returncode:
         raise DistributionRefusal(f"local Git verification failed ({args[0]})")
     return result.stdout

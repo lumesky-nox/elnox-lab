@@ -8,6 +8,34 @@ import sys
 import zipfile
 
 
+def _engine_arguments(commands) -> None:
+    build = commands.add_parser("prepare-engine", help="Build an immutable Python application archive")
+    build.add_argument("--repo", type=Path, required=True)
+    build.add_argument("--commit", required=True)
+    build.add_argument("--output", type=Path, required=True)
+    for verb in ("verify-engine", "stage-engine"):
+        action = commands.add_parser(verb)
+        action.add_argument("--package", type=Path, required=True)
+        action.add_argument("--manifest-sha256", required=True)
+        action.add_argument("--commit", required=True)
+        if verb == "verify-engine":
+            action.add_argument("--repo", type=Path, help="Also compare the complete inventory to this Git checkout")
+        else:
+            action.add_argument("--destination", type=Path, required=True)
+
+
+def _engine_command(args) -> str:
+    from scripts.elnox_dist import engine_payload, source
+
+    if args.command == "prepare-engine":
+        return engine_payload.build(args.repo, args.commit, args.output)
+    if args.command == "stage-engine":
+        engine_payload.stage(args.package, args.manifest_sha256, args.commit, args.destination)
+        return str(args.destination)
+    manifest, _ = engine_payload.verify(args.package, args.manifest_sha256, args.commit, repo=args.repo)
+    return source.canonical_json(manifest).decode().rstrip("\n")
+
+
 def main() -> int:
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode
             and (3, 11) <= sys.version_info[:2] < (3, 15)):
@@ -26,6 +54,7 @@ def main() -> int:
     engine.add_argument("--repo", type=Path, required=True)
     engine.add_argument("--commit", required=True)
     engine.add_argument("--output", type=Path, required=True)
+    _engine_arguments(commands)
     for command in ("verify", "install"):
         sub = commands.add_parser(command)
         sub.add_argument("--package", type=Path, required=True)
@@ -50,6 +79,9 @@ def main() -> int:
     packaging.add_argument("--target", required=True)
     args = parser.parse_args()
     try:
+        if args.command in {"prepare-engine", "verify-engine", "stage-engine"}:
+            print(_engine_command(args))
+            return 0
         if args.command == "prepare":
             print(source.prepare(args.repo, args.commit, args.output))
             return 0

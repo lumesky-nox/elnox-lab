@@ -93,10 +93,12 @@ def write_package(path: Path, manifest: dict, members: dict[str, Member]) -> str
     return digest(raw)
 
 
-def open_package(data: bytes, expected: str):
+def open_package(data: bytes, expected: str, *, canonical: bool = False):
     """Open a pinned canonical outer ZIP. Caller verifies the typed manifest."""
     import json
 
+    if canonical and (not data.startswith(b"PK\x03\x04") or data[-22:-18] != b"PK\x05\x06"):
+        raise DistributionRefusal("unexpected material outside the canonical archive")
     with ZipFile(io.BytesIO(data)) as archive:
         records = archive.infolist()
         names = [item.filename for item in records]
@@ -104,6 +106,10 @@ def open_package(data: bytes, expected: str):
                 or sum(item.file_size for item in records) > MAX_OUTPUT):
             raise DistributionRefusal("missing manifest or noncanonical runtime archive inventory")
         check_names(names)
+        if canonical and (archive.comment or records[0].external_attr >> 16 != stat.S_IFREG | 0o600
+                          or any(item.comment or item.date_time != (1980, 1, 1, 0, 0, 0)
+                                 or item.create_system != 3 or item.flag_bits & ~0x800 for item in records)):
+            raise DistributionRefusal("invalid canonical archive metadata")
         for item in records:
             if (item.orig_filename != item.filename or item.extra or item.flag_bits & 1
                     or item.compress_type not in {ZIP_STORED, ZIP_DEFLATED} or item.external_attr >> 16
