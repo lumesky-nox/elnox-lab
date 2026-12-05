@@ -127,6 +127,8 @@ with closing(sqlite3.connect(root / "rehearsal.sqlite")) as connection:
 
 print(json.dumps({"python": sys.version.split()[0], "version": sqlite3.sqlite_version,
                   "source_id": site, "compiler_options": options,
+                  "sqlite_dll_path": Path(path.value).resolve().relative_to(root).as_posix(),
+                  "sqlite_extension_path": Path(_sqlite3.__spec__.origin).resolve().relative_to(root).as_posix(),
                   "sqlite_dll_sha256": digest, "checks": ["fts5", "json", "wal", "checkpoint", "backup"]}, sort_keys=True))
 """
 
@@ -165,9 +167,11 @@ def probe(runtime_path: Path, runtime_pin: str, sqlite_path: Path, sqlite_pin: s
         if child.returncode:
             raise source.DistributionRefusal(f"SQLite candidate failed the isolated ABI rehearsal: {child.stderr.strip()}")
         observed = json.loads(child.stdout)
-    if (observed["version"] != VERSION or observed["sqlite_dll_sha256"] != DLL_SHA256
-            or observed["python"] != bundle.manifest["interpreter"]["version"]):
-        raise source.DistributionRefusal("loaded SQLite or interpreter differs from the pinned release")
+    if observed["version"] != VERSION or observed["sqlite_dll_sha256"] != DLL_SHA256:
+        raise source.DistributionRefusal("loaded SQLite differs from the pinned release")
+    build = bundle.manifest["interpreter"]["version"]
+    if observed["python"] != build.split("+", 1)[0]:
+        raise source.DistributionRefusal("loaded interpreter differs from the pinned CPython version")
     return {"schema": 1, "product": "elnox", "activation": "unavailable", "target": "win32-x64",
             "runtime_manifest_sha256": runtime_pin, "sqlite_manifest_sha256": sqlite_pin,
             "interpreter_sha256": bundle.manifest["interpreter"]["sha256"],
