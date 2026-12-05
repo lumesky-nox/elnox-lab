@@ -24,19 +24,21 @@ _LOCAL_REQUEST = "before-owner-loss"
 _LIVE_REQUEST = "active-live-authority"
 
 
-def _write(windows, database, session_id):
+def _assert_replacement_refused(paths):
+    for path in paths:
+        try:
+            path.rename(path.with_suffix(".displaced"))
+        except PermissionError:
+            continue
+        raise RuntimeError(f"live {path.name} could be replaced during canonical persistence")
+
+
+def _write(windows, database, session_id, pin_wal):
     from persistence_assembly import open_persistence, profile_scope
 
-    with open_persistence(profile_scope(home=database.parent), eager=True) as store:
-        sidecars = tuple(database.with_name(database.name + suffix) for suffix in ("-wal", "-shm"))
-        with ExitStack() as pins:
-            for path in sidecars:
-                pins.enter_context(windows.checked(path, directory=False, share_write=True))
-                try:
-                    path.rename(path.with_suffix(".displaced"))
-                except PermissionError:
-                    continue
-                raise RuntimeError(f"live {path.name} could be replaced during canonical persistence")
+    with open_persistence(profile_scope(home=database.parent)) as store:
+        with pin_wal(windows, database, lambda _: store.ready()) as sidecars:
+            _assert_replacement_refused(sidecars)
             _write_transcript(store, session_id)
     return {"session_id": session_id, "rows": len(CONVERSATION), "pinned_sidecars": [path.name for path in sidecars]}
 
@@ -221,7 +223,7 @@ def _verify_successor_claim(owner, session_id):
         raise RuntimeError("Windows live authority did not return its unexecuted diagnostic claim")
 
 
-def _authority(windows, database, installation, generation, offer_output, recovery=None):
+def _authority(windows, database, installation, generation, offer_output, pin_wal, recovery=None):
     from elnox_windows_epoch import EpochOffer
     from elnox_windows_session_owner import SessionOwner, recover_storage
     from persistence import SessionId
@@ -233,13 +235,16 @@ def _authority(windows, database, installation, generation, offer_output, recove
     scope = profile_scope(home=home)
     if scope.name != EpochOffer.profile or scope.profile_dir != home or store_location(scope) != database:
         raise RuntimeError("Windows canonical storage scope differs from the enrolled Fenko profile")
-    if database.with_name(database.name + "-journal").exists():
-        raise RuntimeError("Windows canonical authority requires the enrolled WAL store")
-    wal, shm = (database.with_name(database.name + suffix) for suffix in ("-wal", "-shm"))
     instance = uuid4().hex
-    with (_profile_ownership(windows, home), open_persistence(scope, eager=True) as store,
-          windows.checked(wal, directory=False, share_write=True),
-          windows.checked(shm, directory=False, share_write=True)):
+    with (_profile_ownership(windows, home), open_persistence(scope) as store, ExitStack() as pins):
+        def initialize(existing):
+            if recovery == "verify" and len(existing) != 2:
+                raise RuntimeError("Windows canonical crash did not retain both sidecars before reopening")
+            _assert_replacement_refused(existing)
+            store.ready()
+
+        sidecars = pins.enter_context(pin_wal(windows, database, initialize))
+        _assert_replacement_refused(sidecars)
         epoch = store.runtime.begin_epoch(instance_id=instance)
         recovered = store.admissions.recover(epoch=epoch)
         routing_scope = str(home / "sessions")
@@ -296,11 +301,12 @@ def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None):
     from persistence import SessionId
 
     with store["open_store"](windows, context, api["_unique_record"], admit) as database:
+        pin_wal = store["pin_canonical_wal"]
         if mode == "authority":
-            _authority(windows, database, installation, identity, offer_output, recovery)
+            _authority(windows, database, installation, identity, offer_output, pin_wal, recovery)
             return
         session_id = SessionId(identity)
-        result = _write(windows, database, session_id) if mode == "write" else _restore(database, session_id)
+        result = _write(windows, database, session_id, pin_wal) if mode == "write" else _restore(database, session_id)
     print(json.dumps(result), flush=True)
 
 

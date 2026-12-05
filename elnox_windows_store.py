@@ -1,6 +1,6 @@
 """Lease an explicitly enrolled Windows Fenko SQLite store."""
 
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -53,6 +53,30 @@ def _check_header(windows, handle):
         raise c.WinError(c.get_last_error())
     if count.value != len(_HEADER) or header.raw != _HEADER:
         raise ValueError("Windows retained session database header is invalid")
+
+
+@contextmanager
+def pin_canonical_wal(windows, database, initialize):
+    """Pin crash-left sidecars before the engine opens and fresh sidecars before serving.
+
+    The caller holds the retained-store lease and closes SQLite after these pins are released.
+    """
+    journal, wal, shm = (database.with_name(database.name + suffix) for suffix in ("-journal", "-wal", "-shm"))
+    if journal.exists() or journal.is_symlink():
+        raise ValueError("Windows canonical authority requires the enrolled WAL store")
+    sidecars = (wal, shm)
+    existing = [path for path in sidecars if path.exists() or path.is_symlink()]
+    if len(existing) == 1:
+        raise ValueError("Windows canonical authority requires a complete crash-left WAL pair")
+    with ExitStack() as pins:
+        before = {path: pins.enter_context(windows.checked(path, directory=False, share_write=True))[1]
+                  for path in existing}
+        initialize(sidecars if existing else ())
+        for path in sidecars:
+            _, identity = pins.enter_context(windows.checked(path, directory=False, share_write=True))
+            if path in before and identity != before[path]:
+                raise ValueError("Windows canonical WAL identity changed during SQLite open")
+        yield sidecars
 
 
 @contextmanager

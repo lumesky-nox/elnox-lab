@@ -300,6 +300,7 @@ def _verify_session_store(prefix):
             pass
         else:
             raise RuntimeError("Windows allowed replacement of the leased database file")
+        _verify_partial_wal_refusal(store, windows, owned)
         with closing(sqlite3.connect(owned.as_uri() + "?mode=rw", uri=True)) as connection, connection:
             if connection.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
                 raise RuntimeError("leased Windows SQLite did not enter WAL mode")
@@ -328,6 +329,27 @@ def _verify_session_store(prefix):
     displaced.rename(database)
     print("Windows retained SQLite identity, lock contention, replacement refusal and reopen passed")
     _verify_wal_crash(prefix, database, arguments)
+
+
+def _verify_partial_wal_refusal(store, windows, database):
+    wal = database.with_name(database.name + "-wal")
+    evidence = b"preserve partial crash evidence"
+    with wal.open("xb") as stream:
+        stream.write(evidence)
+    try:
+        def refuse_initialize(_existing):
+            raise RuntimeError("partial WAL pair reached SQLite initialization")
+
+        try:
+            with store["pin_canonical_wal"](windows, database, refuse_initialize):
+                raise RuntimeError("partial WAL pair was admitted")
+        except ValueError as exc:
+            if "complete crash-left WAL pair" not in str(exc):
+                raise
+        if wal.read_bytes() != evidence:
+            raise RuntimeError("Windows changed ambiguous SQLite recovery evidence")
+    finally:
+        wal.unlink()
 
 
 def _verify_pinned_sidecar_commit(windows, database, connection):
@@ -1018,6 +1040,7 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     print("The confined runner resolved the recovered route through the real trusted SessionAuthority.")
     print("Canonical FIFO blocked a successor until authorized discard, then claimed and returned that exact successor.")
     print("A fourth generation listed the closed compressed session and restored its exact retained transcript.")
+    print("Windows refused replacement of the crash-left WAL pair before SQLite reopened and during its live lease.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):
