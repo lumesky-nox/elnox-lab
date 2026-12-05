@@ -1,5 +1,21 @@
 # elnox installer, updater and distribution handoff
 
+## Windows x64 application runtime
+
+The pinned application at `3e0db16ef73f236fb03ca2595e5f1f4dea0de0ca`
+and the `elnox-application-runtime-v1` Windows x64 pairing qualified on
+native Windows under a standard user. The runtime uses CPython 3.14.9
+(`cp314`), 85 reviewed core wheels and SQLite 3.54.1. The stock Hermes
+fixture verifies plugin/profile isolation. Installed plugin dispatch,
+receipt admission, WFP and Desktop approval remain separate gates.
+
+| Artifact | ZIP SHA-256 | Manifest SHA-256 |
+| --- | --- | --- |
+| Application | `7cac542de88efb6a03a4c15666d36c4dddc37470c9c24d8fdee90e2d9c808f32` | `8ead47b94a871c892d09238afee60d4b6819317f51b4a0618f8b7c04b98a69cc` |
+| Windows runtime | `1d00c099db769bc6bc83393fdb456d900ad1f491672c8616a54b74c0c20c516b` | `57a820c5eba717d577d7e8af84519df82e829aeab2ab4e6ce76bd82436eaf7f7` |
+
+[Windows qualification, rebuild instructions and integration contract](ELNOX_WINDOWS_ENGINE.md)
+
 ## Complete Python application payload
 
 Distribution started at `e81f6649831048a2a5f612348c1b2449a063075c`.
@@ -21,9 +37,9 @@ data, default policy, profile isolation and security refusals. Focused
 tests passed 211 cases with zero failures. The historical formats
 verified and Desktop still reports `missing-required-artifact`.
 
-Alt 1 owns admitted launcher dispatch and generation binding. Windows
-and macOS dependencies, native admission, Desktop build approval,
-signing and publication remain separate gates.
+Alt 1 owns admitted launcher dispatch and generation binding. macOS
+dependencies, native admission, Desktop build approval, signing and
+publication remain separate gates.
 [Exact package, Linux evidence and integration contract](ELNOX_ENGINE_PAYLOAD.md)
 
 ## Plugin distribution and first-install verification
