@@ -2,6 +2,51 @@
 
 Workstream Alt 2. Branch `engineering/rebrand-distribution` started from verified
 `origin/elnox-development` at `1527b04536eaa252f440ee302a81bc7f6ce59211`.
+The owned distribution milestone series resumed at `9ab11305ef02963c8e5cafbc8501ea91893478c7`.
+
+## Offline source package and native entry points
+
+Use a trusted checkout of the distribution tools and a separate, explicit local
+elnox lab Git checkout for package inputs. Supply the full trusted commit SHA.
+The packager reads only the allowed Git blobs from that commit, with lazy fetch
+disabled. Output is a deterministic, uncompressed ZIP with canonical
+`elnox-manifest.json` first, followed by the sorted file inventory. It records
+product, Git provenance, SHA-256 and size per file, target tuples, standard
+library Python requirements, notices, and excluded payloads.
+
+```sh
+python3 -I -S -B scripts/elnox_distribution.py prepare \
+  --repo /absolute/source --commit "$commit" --output /absolute/staging/elnox.zip
+python3 -I -S -B scripts/elnox_distribution.py verify \
+  --package /absolute/staging/elnox.zip --manifest-sha256 "$manifest_sha256"
+scripts/install-elnox --package /absolute/staging/elnox.zip \
+  --manifest-sha256 "$manifest_sha256" --prefix "/absolute/private elnox"
+```
+
+Keep the printed manifest SHA-256 in the trusted build record. The receiving
+verifier takes that expected digest as a separate input. The ZIP carries its
+payload manifest and the licensed native source installer files. Run the
+wrappers from the trusted distribution tools checkout.
+
+On Windows x64, use PowerShell with the absolute trusted Python path or set
+`ELNOX_PYTHON` to that path before invoking CMD.
+
+```powershell
+.\scripts\install-elnox.ps1 -Python C:\Tools\Python\python.exe -Package $package `
+  -ManifestSha256 $manifestSha256 -Prefix $prefix
+```
+
+```bat
+scripts\install-elnox.cmd --package "%PACKAGE%" --manifest-sha256 "%MANIFEST_SHA256%" --prefix "%PREFIX%"
+```
+
+The POSIX entry point covers Linux x64/ARM64 and macOS Intel/Apple Silicon.
+Each wrapper passes verified files from a temporary account-owned staging
+directory to the existing native installer. Native ownership, receipt,
+repeat-install, protected roster and foreign-root checks govern prefix
+publication. POSIX and CMD accept repeated `--foreign-root`. PowerShell
+accepts `-ForeignRoot` as an array. The package contains no runtime binaries or
+production distribution metadata.
 
 ## Source installation and updates
 
