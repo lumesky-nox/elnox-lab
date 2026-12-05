@@ -348,7 +348,7 @@ def verify_stock(prepared, root):
         restored = stock.turn(previous=seed)
         if successor["instance_id"] == first["instance_id"] or restored != seed or len(stock.provider.requests) != 1:
             raise RuntimeError("stock gateway restart changed the transcript, terminal receipt or provider count")
-        print(f"Native stock Hermes qualification passed: exact transcript SHA256={digest} "
+        print(f"Stock Hermes qualification passed on {sys.platform}: exact transcript SHA256={digest} "
               f"and terminal receipt {seed['admission']} restored without a second model request.", flush=True)
 
 

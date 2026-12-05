@@ -647,7 +647,7 @@ def _run_checked_subprocess(command, cwd):
     return process.stdout
 
 
-def _verify_confinement(prefix, native_assets, foreign, canonical, storage_source):
+def _verify_confinement(prefix, native_assets, foreign, canonical, storage_source, peer_fixture):
     code = prefix / "code"
     api = runpy.run_path(str(code / "elnox_bootstrap.py"))
     context = api["_admit"](code, "desktop", "fenko")
@@ -697,7 +697,7 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
                 failures.append(exc)
             runtime_probe = runpy.run_path(str(Path(__file__).with_name("windows_runtime_probe.py")))
             try:
-                epoch_fixture = (partial(_verify_durable_epoch, prefix, storage_source.resolve(strict=True))
+                epoch_fixture = (partial(_verify_durable_epoch, prefix, storage_source.resolve(strict=True), peer_fixture)
                                  if storage_source else None)
                 runtime_probe["verify_runtime"](launcher, generation, windows, code, code / api["RECEIPT"], foreign,
                                                 canonical, _python_provider, _verify_python_listener, epoch_fixture)
@@ -1249,7 +1249,7 @@ class _TcpListener(c.Structure):
                                             "remote_port", "owner_pid")]
 
 
-def _listener_is_listed(port):
+def _listener_owners(port):
     read_table = c.WinDLL("iphlpapi").GetExtendedTcpTable
     read_table.argtypes = (c.c_void_p, c.POINTER(w.DWORD), w.BOOL, w.ULONG, c.c_int, w.ULONG)
     read_table.restype = w.DWORD
@@ -1265,7 +1265,11 @@ def _listener_is_listed(port):
         raise c.WinError(error)
     count = w.DWORD.from_buffer(table).value
     entries = (_TcpListener * count).from_buffer(table, c.sizeof(w.DWORD))
-    return any(socket.ntohs(entry.local_port & 0xffff) == port for entry in entries)
+    return {entry.owner_pid for entry in entries if socket.ntohs(entry.local_port & 0xffff) == port}
+
+
+def _listener_is_listed(port):
+    return bool(_listener_owners(port))
 
 
 def _require_listener_withdrawal(port):
@@ -1346,7 +1350,7 @@ def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, instal
 
 
 def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale, *, abrupt=False, epoch=None,
-                           startupinfo=None, stop_storage=None, websocket_client=None):
+                           startupinfo=None, stop_storage=None, websocket_client=None, observer=None, after_viewer=None):
     started = time.monotonic()
     with (windows.checked(scratch, directory=True, share_write=True),
           subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
@@ -1364,8 +1368,12 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
             if abrupt:
                 _terminate_asgi_supervisor(process, windows, pid, port, grants[0], nonce, installation)
                 return None
+            if observer is not None:
+                observer(process.pid, pid, port)
             if websocket_client is not None:
                 websocket_client(port, grants, epoch)
+                if after_viewer is not None:
+                    after_viewer()
             if stop_storage is not None:
                 with _live_worker(windows, pid) as (kernel, handle):
                     _read_asgi_profile(port, grants[0], nonce, installation, epoch)
@@ -1468,10 +1476,12 @@ def _reject_contending_epoch(prefix, source):
     print("An overlapping trusted storage attempt was refused before publishing an epoch.")
 
 
-def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows, foreign, installation):
+def _verify_durable_epoch(prefix, source, peer_fixture, launcher, runtime, generation, windows, foreign, installation):
     proof = uuid4().hex
     if _canonical_provider_reply([["user", "Again?"]]) == (b"Fenko", b" again"):
         raise RuntimeError("canonical provider fixture answered the follow-up without history")
+    if peer_fixture is not None:
+        peer_fixture.capture("before epoch 1", peer_fixture.before_epoch, 1)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener, ThreadPoolExecutor(max_workers=1) as pool:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         listener.bind(("127.0.0.1", 0))
@@ -1482,20 +1492,22 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
         probe = pool.submit(_canonical_provider_rounds, listener, proof, withdrawn, viewer_lost)
         try:
             _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation,
-                                     endpoint, withdrawn, viewer_lost)
+                                     endpoint, withdrawn, viewer_lost, peer_fixture)
             probe.result(timeout=5)
         finally:
             listener.close()
 
 
 def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, provider,
-                             withdrawn, viewer_lost):
+                             withdrawn, viewer_lost, peer_fixture):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
     previous = stale = transcript = None
     histories = {}
     stages = (None, "seed", "verify", "reopen", "reopen", "turn-crash", "turn-recover", "reopen")
     for attempt, recovery in enumerate(stages, start=1):
+        if peer_fixture is not None and attempt != 1:
+            peer_fixture.capture(f"before epoch {attempt}", peer_fixture.before_epoch, attempt)
         scratch = generation / f"python-epoch-{attempt}"
         scratch.mkdir(mode=0o700)
         nonce = uuid4().hex
@@ -1516,8 +1528,13 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
                 stop = partial(_stop_provider_owner, interrupt, withdrawn)
             websocket_client = (partial(_verify_diagnostic_websocket, runtime, SOURCE / "uv.lock", viewer_lost)
                                 if attempt in {1, 2, 4} else None)
+            observer = after_viewer = None
+            if peer_fixture is not None:
+                observer = partial(peer_fixture.capture, f"live epoch {attempt}", peer_fixture.observe, attempt, pid)
+                after_viewer = partial(peer_fixture.capture, f"after viewer epoch {attempt}", peer_fixture.after_viewer, attempt)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
-                                             startupinfo=startup, stop_storage=stop, websocket_client=websocket_client)
+                                             startupinfo=startup, stop_storage=stop, websocket_client=websocket_client,
+                                             observer=observer, after_viewer=after_viewer)
             report = _listener_worker_report(scratch).splitlines()
             digest = _attestation(report, "trusted canonical transcript digest ")
             if transcript is not None and digest != transcript:
@@ -1527,6 +1544,8 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
             if recovery is None:
                 _reject_contending_epoch(prefix, source)
             previous = epoch
+        if peer_fixture is not None:
+            peer_fixture.capture(f"after epoch {attempt}", peer_fixture.after_epoch, attempt)
     print("Confined profile readiness advanced after storage-owner death and refused a previous-generation epoch offer.")
     print("The confined runner created canonical sessions, refused a foreign profile row, and restored the exact transcript.")
     print("The successor cleared the interrupted routing marker and preserved the canonical FIFO fence.")
@@ -1683,7 +1702,7 @@ def _run_confinement(launcher, worker, scratch, foreign):
     print(evidence.strip())
 
 
-def verify_source_install(root, *, native_assets=None, canonical=None, storage_source=None):
+def verify_source_install(root, *, native_assets=None, canonical=None, storage_source=None, stock_root=None):
     peer = root / "Windows Hermes"
     peer.mkdir(mode=0o700)
     survivor = peer / "config.yaml"
@@ -1691,6 +1710,10 @@ def verify_source_install(root, *, native_assets=None, canonical=None, storage_s
     survivor.write_bytes(sentinel)
     prefix = root / "Private elnox"
     peer_arg = ("--foreign-root", peer)
+    if stock_root is not None:
+        live_peer = root / "Stock Hermes live peer"
+        live_peer.mkdir(mode=0o700)
+        peer_arg += ("--foreign-root", live_peer)
     attempted_peer = peer / "blocked elnox"
     conflict = _setup(root, attempted_peer, environment={**os.environ, "HERMES_DESKTOP_USER_DATA_DIR": str(peer)})
     if conflict.returncode != 1 or "overlaps a foreign root" not in conflict.stderr or attempted_peer.exists():
@@ -1726,7 +1749,7 @@ def verify_source_install(root, *, native_assets=None, canonical=None, storage_s
     _verify_gateway_transport(prefix, context)
     _verify_session_store(prefix)
     if native_assets is not None:
-        _verify_confinement(prefix, native_assets, survivor, canonical, storage_source)
+        _verify_native_pair(root, prefix, native_assets, survivor, canonical, storage_source, stock_root)
 
     changed = profiles / "echo/config.yaml"
     changed.write_bytes(b'{"operator_edit": true}\n')
@@ -1754,6 +1777,32 @@ def verify_source_install(root, *, native_assets=None, canonical=None, storage_s
     _refused(prefix, "desktop_user_data:", "desktop", "--profile", "default")
     state.mkdir(mode=0o700)
     _refused(prefix, "desktop_user_data:", "desktop")
+
+
+def _verify_native_pair(root, prefix, native_assets, survivor, canonical, storage_source, stock_root):
+    if stock_root is None:
+        _verify_confinement(prefix, native_assets, survivor, canonical, storage_source, None)
+        return
+
+    def reject_peer(home):
+        attempted = home / "blocked-elnox"
+        result = _setup(root, attempted, "--foreign-root", home)
+        if result.returncode != 1 or "overlaps a foreign root" not in result.stderr or attempted.exists():
+            raise RuntimeError(f"Windows setup accepted a live stock profile: {result.stderr}")
+
+    fixture = runpy.run_path(str(Path(__file__).with_name("windows_live_coexistence.py")))
+    with fixture["coexistence"](stock_root, prefix, _listener_owners, _require_listener_exclusive, reject_peer) as pair:
+        errors = []
+        try:
+            _verify_confinement(prefix, native_assets, survivor, canonical, storage_source, pair)
+        except Exception as exc:
+            errors.append(exc)
+        try:
+            pair.finish()
+        except RuntimeError as exc:
+            errors.append(exc)
+        if errors:
+            raise ExceptionGroup("Windows native acceptance results", errors)
 
 
 def _windows_window(root, electron, bundle):
@@ -1933,6 +1982,8 @@ def main():
     canonical = (*canonical_inputs, SOURCE / "uv.lock") if native_assets else None
     if args.storage_source and not native_assets:
         parser.error("canonical storage verification requires the native fixture")
+    if args.stock_root and not args.storage_source:
+        parser.error("stock coexistence requires the native canonical storage fixture")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
         if args.sqlite_candidate_extension:
@@ -1951,7 +2002,8 @@ def main():
         verify(root)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)
-        verify_source_install(root, native_assets=native_assets, canonical=canonical, storage_source=args.storage_source)
+        verify_source_install(root, native_assets=native_assets, canonical=canonical, storage_source=args.storage_source,
+                              stock_root=args.stock_root if stock_failure is None else None)
         if stock_failure:
             raise RuntimeError("native stock Hermes qualification failed") from stock_failure
     print("Windows receipt admission and source installation checks passed")
