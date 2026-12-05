@@ -1041,6 +1041,7 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     print("Canonical FIFO blocked a successor until authorized discard, then claimed and returned that exact successor.")
     print("A fourth generation listed the closed compressed session and restored its exact retained transcript.")
     print("Windows refused replacement of the crash-left WAL pair before SQLite reopened and during its live lease.")
+    print("Native diagnostic grants refused foreign epochs, purposes, installations, generations and replay.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):

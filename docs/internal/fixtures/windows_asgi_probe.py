@@ -227,6 +227,40 @@ def _verify_compressed_history(repository, sid):
             raise RuntimeError("Windows restore changed the compressed transcript")
 
 
+def _verify_interactive_grant_binding(epoch, home):
+    """Exercise the canonical ticket store inside the diagnostic without mounting RPC."""
+    profile = str(home)
+    binding = epoch.encode()
+    store = TicketStore(epoch.instance, frozenset({profile}), runtime_binding=binding)
+    ticket = store.mint(profile_id=profile, subject="diagnostic", purpose="interactive")
+    foreign_install = "0" * 32 if epoch.installation != "0" * 32 else "1" * 32
+    other_worker = "0" * 32 if epoch.generation != "0" * 32 else "1" * 32
+    other_instance = "0" * 32 if epoch.instance != "0" * 32 else "1" * 32
+    for wrong_profile, wrong_purpose, wrong_binding in (
+            (profile, "native-http", binding), ("scout", "interactive", binding),
+            (profile, "interactive", replace(epoch, installation=foreign_install).encode()),
+            (profile, "interactive", replace(epoch, generation=other_worker).encode()),
+            (profile, "interactive", replace(epoch, instance=other_instance).encode()),
+            (profile, "interactive", None),
+            (profile, "interactive", replace(epoch, epoch=epoch.epoch + 1).encode())):
+        _require_grant_refusal(store, ticket, wrong_profile, wrong_purpose, wrong_binding)
+    grant = store.redeem(ticket, profile_id=profile, purpose="interactive", runtime_binding=binding)
+    if (grant["instance_id"], grant["profile_id"], grant["scope"]) != (epoch.instance, profile, "profile"):
+        raise RuntimeError("Windows diagnostic grant changed its admitted scope")
+    _require_grant_refusal(store, ticket, profile, "interactive", binding)
+    store.TTL_SECONDS = 0
+    expired = store.mint(profile_id=profile, subject="diagnostic", purpose="interactive")
+    _require_grant_refusal(store, expired, profile, "interactive", binding)
+
+
+def _require_grant_refusal(store, ticket, profile, purpose, binding):
+    try:
+        store.redeem(ticket, profile_id=profile, purpose=purpose, runtime_binding=binding)
+    except PermissionError:
+        return
+    raise RuntimeError("Windows diagnostic redeemed a replayed or foreign gateway grant")
+
+
 def _verify_live_fifo(repository, sid, state):
     from elnox_windows_session_wire import Refusal, SessionPipeRefused
 
@@ -263,6 +297,7 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
     started = perf_counter()
     probe = ReadinessProbe(listener.getsockname()[1], generation, installation, epoch, storage)
     if epoch is not None:
+        _verify_interactive_grant_binding(epoch, probe.home)
         record(f"trusted canonical transcript digest {probe.transcript_digest}")
         record(f"real GatewayRunner profile construction completed in {round((perf_counter() - started) * 1000)} ms")
     config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,

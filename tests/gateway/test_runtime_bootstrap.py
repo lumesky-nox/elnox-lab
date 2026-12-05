@@ -78,6 +78,20 @@ def test_ticket_atomic_single_use_profile_purpose_expiry_and_capacity(monkeypatc
         store.mint(profile_id='a', subject='uid:1', purpose='interactive')
 
 
+def test_runtime_bound_ticket_requires_the_verified_generation():
+    from gateway.runtime_bootstrap import TicketStore
+
+    store = TicketStore('instance', frozenset({'fenko'}), runtime_binding=b'installed-generation')
+    ticket = store.mint(profile_id='fenko', subject='test', purpose='interactive')
+    for binding in (None, b'previous-generation'):
+        with pytest.raises(PermissionError, match='binding rejected'):
+            store.redeem(ticket, profile_id='fenko', purpose='interactive', runtime_binding=binding)
+    verify = {'profile_id': 'fenko', 'purpose': 'interactive', 'runtime_binding': b'installed-generation'}
+    assert store.redeem(ticket, **verify)['scope'] == 'profile'
+    with pytest.raises(PermissionError, match='invalid bootstrap ticket'):
+        store.redeem(ticket, **verify)
+
+
 @pytest.mark.platforms("linux")
 @pytest.mark.asyncio
 async def test_old_socket_cleanup_cannot_unlink_replacement(tmp_path):
