@@ -21,6 +21,9 @@ class Operation(IntEnum):
     RESUME = 3
     RECOVERED = 4
     RESOLVE = 5
+    PENDING = 6
+    DISCARD = 7
+    CANCEL = 8
 
 
 class Refusal(IntEnum):
@@ -32,10 +35,17 @@ class Refusal(IntEnum):
     LIMIT = 6
     SUPERSEDED = 7
     AUTHORITY = 8
+    STALE_CLAIM = 9
 
 
 class SessionPipeError(ValueError):
     """The private Windows session channel could not be used."""
+
+
+class SessionPipeRefused(SessionPipeError):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(f"trusted Windows session request refused ({code.name})")
 
 
 def _read_exact(pipe, size):
@@ -91,7 +101,12 @@ class TrustedSessions:
             raise SessionPipeError("Windows session reply does not match its request")
         _, code, _, raw = frame
         if code:
-            raise SessionPipeError(f"trusted Windows session request refused ({code})")
+            if raw:
+                raise SessionPipeError("invalid Windows session refusal")
+            refusal = Refusal(code)
+            if refusal not in {Refusal.BINDING, Refusal.ORDER, Refusal.SUPERSEDED}:
+                self._failed = False
+            raise SessionPipeRefused(refusal)
         result = json.loads(raw)
         if not isinstance(result, dict):
             raise SessionPipeError("invalid Windows session reply")
@@ -112,3 +127,13 @@ class TrustedSessions:
 
     def resolve(self, session_id):
         return self._request(Operation.RESOLVE, session_id.encode("ascii"))
+
+    def pending(self, session_id):
+        return self._request(Operation.PENDING, session_id.encode("ascii"))
+
+    def discard(self, session_id, admission_id, generation):
+        return self._request(Operation.DISCARD, b"\0".join((session_id.encode("ascii"), admission_id.encode("ascii"),
+                                                           str(generation).encode("ascii"))))
+
+    def cancel(self, session_id, admission_id):
+        return self._request(Operation.CANCEL, b"\0".join((session_id.encode("ascii"), admission_id.encode("ascii"))))

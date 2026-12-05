@@ -1,6 +1,7 @@
 """Exercise canonical Fenko persistence in the trusted native fixture."""
 
 import argparse
+import asyncio
 from contextlib import ExitStack, contextmanager, redirect_stdout
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -13,14 +14,14 @@ from uuid import uuid4
 
 
 CONVERSATION = (("user", "Fenko Windows storage fixture"), ("assistant", "Retained canonical reply"))
-_RECOVERY_PRINCIPAL = "elnox-epoch-recovery-fixture"
 _RECOVERY_STARTED = "started-before-owner-loss"
 _RECOVERY_FOLLOWER = "queued-before-owner-loss"
-_RECOVERY_ROUTE = "agent:main:local:elnox-epoch-recovery-fixture"
-_RECOVERY_MARKER = {"session_key": _RECOVERY_ROUTE, "active_turn_token": "interrupted-turn",
+_RECOVERY_CANCEL = "cancel-after-owner-loss"
+_RECOVERY_MARKER = {"active_turn_token": "interrupted-turn",
                     "active_turn_started_at": "2026-01-01T00:00:00+00:00"}
 _LOCAL_PRINCIPAL = "elnox-local-recovery-fixture"
 _LOCAL_REQUEST = "before-owner-loss"
+_LIVE_REQUEST = "active-live-authority"
 
 
 def _write(windows, database, session_id):
@@ -94,28 +95,35 @@ def _profile_ownership(windows, home):
             process_ownership.release(home)
 
 
-def _seed_recovery(store, session_id, epoch, recovered, routing_scope):
-    from persistence.conversation.sessions import NewSession
+async def _claim_live(owner, session_id):
+    from gateway.session_contract import SessionRef
 
-    if recovered != 0 or store.sessions.get(session_id) is not None:
-        raise RuntimeError("Windows recovery seed requires a fresh fixture session and no recovered admissions")
-    store.sessions.create(NewSession(session_id, "local", profile_name="fenko"))
+    authority = owner._authority
+    return await authority._claim_next(SessionRef(authority.profile_id, session_id), authority.sessions[session_id])
+
+
+def _seed_recovery(owner, session_id, routing_scope):
+    store, epoch = owner.store, owner.epoch.epoch
     admissions = store.admissions
-    started, created = admissions.admit(epoch=epoch, principal_id=_RECOVERY_PRINCIPAL, session_id=session_id,
+    started, created = admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
                                          request_id=_RECOVERY_STARTED, payload={"text": _RECOVERY_STARTED})
-    claimed = admissions.claim(epoch=epoch, session_id=session_id)
-    if not created or not claimed or (claimed.admission_id, claimed.status, claimed.owner_epoch) != (
+    claimed, _ = asyncio.run(_claim_live(owner, session_id))
+    if not created or not claimed or (claimed["admission_id"], claimed["status"], claimed["owner_epoch"]) != (
             started.admission_id, "started", epoch):
-        raise RuntimeError("Windows recovery seed did not start its canonical admission")
-    follower, created = admissions.admit(epoch=epoch, principal_id=_RECOVERY_PRINCIPAL, session_id=session_id,
-                                          request_id=_RECOVERY_FOLLOWER, payload={"text": _RECOVERY_FOLLOWER})
-    if not created or follower.status != "queued":
-        raise RuntimeError("Windows recovery seed did not queue its canonical follower")
-    route = dict(_RECOVERY_MARKER, session_id=session_id)
-    store.routing.upsert_routing_entry(_RECOVERY_ROUTE, json.dumps(route), routing_scope=routing_scope)
+        raise RuntimeError("Windows live authority did not claim its canonical admission")
+    for request in (_RECOVERY_FOLLOWER, _RECOVERY_CANCEL):
+        follower, created = admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
+                                              request_id=request, payload={"text": request})
+        if not created or follower.status != "queued":
+            raise RuntimeError("Windows recovery seed did not queue its canonical follower")
+    route = owner._authority.sessions[session_id].route
+    data = dict(_RECOVERY_MARKER, session_id=session_id, session_key=route,
+                created_at=_RECOVERY_MARKER["active_turn_started_at"], updated_at=_RECOVERY_MARKER["active_turn_started_at"])
+    store.routing.upsert_routing_entry(route, json.dumps(data), routing_scope=routing_scope)
 
 
-def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=True, subject=_LOCAL_PRINCIPAL):
+def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=True, subject=_LOCAL_PRINCIPAL,
+                       compressed=True):
     from gateway.session import SessionEntry, build_session_key
     from gateway.session_local_recovery import standalone_local_source
     from gateway.session_policy import LocalSessionPolicy
@@ -135,6 +143,8 @@ def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=T
         fields["cwd"] = "relative"
     store.bindings.reserve(epoch=epoch, owner=None, binding=NewSessionBinding(
         str(home), subject, request_id, sid, route, entry.to_dict(), fields, "desktop"))
+    if not compressed:
+        return sid, None
     # Model an older writer that opened the next compression segment without advancing its receipt.
     child = SessionId(f"{sid}-child")
     store.sessions.create(NewSession(child, "local", parent_session_id=sid, profile_name="fenko",
@@ -156,40 +166,61 @@ def _require_recovery_refusal(reason):
         raise RuntimeError(f"Windows recovery write did not refuse with {reason}")
 
 
-def _verify_recovery(store, session_id, epoch, recovered, routing_scope, verdict):
+def _verify_recovery(owner, session_id, routing_scope):
+    store, epoch, recovered = owner.store, owner.epoch.epoch, owner.epoch.recovered
     session = store.sessions.get(session_id)
     admissions = store.admissions
     rows = admissions.list(session_id=session_id, pending_only=False)
-    if recovered != 1 or session is None or session.message_count != 0 or len(rows) != 2:
+    if recovered != 1 or session is None or session.message_count != 0 or len(rows) != 3:
         raise RuntimeError("Windows recovery did not preserve exactly one interrupted claim and its follower")
-    head, follower = rows
+    head, follower, cancellable = rows
     prior_epoch = epoch - 1
     if (head.principal_id, head.request_id, head.status, head.owner_epoch, head.generation, head.outcome) != (
-            _RECOVERY_PRINCIPAL, _RECOVERY_STARTED, "unknown", prior_epoch, 1, None):
+            _LOCAL_PRINCIPAL, _RECOVERY_STARTED, "unknown", prior_epoch, 1, None):
         raise RuntimeError("Windows recovery did not fence the prior owner's claim as unknown")
     if (follower.principal_id, follower.request_id, follower.status, follower.generation, follower.outcome) != (
-            _RECOVERY_PRINCIPAL, _RECOVERY_FOLLOWER, "queued", None, None):
+            _LOCAL_PRINCIPAL, _RECOVERY_FOLLOWER, "queued", None, None):
         raise RuntimeError("Windows recovery did not preserve its queued follower")
+    if (cancellable.request_id, cancellable.status) != (_RECOVERY_CANCEL, "queued"):
+        raise RuntimeError("Windows recovery did not preserve its cancellable admission")
 
     with _require_recovery_refusal("stale_epoch"):
         admissions.resolve_unknown(epoch=prior_epoch, admission_id=head.admission_id, generation=head.generation)
     with _require_recovery_refusal("stale_epoch"):
         admissions.cancel(epoch=prior_epoch, admission_id=follower.admission_id)
     with _require_recovery_refusal("unknown_execution"):
-        admissions.claim(epoch=epoch, session_id=session_id)
+        asyncio.run(_claim_live(owner, session_id))
     if (admissions.list(session_id=session_id, pending_only=False) != rows or store.sessions.get(session_id) != session
             or store.runtime.current_epoch() != epoch):
         raise RuntimeError("Windows recovery changed durable state after refusing a fenced write")
-    marker = json.loads(store.routing.load_routing_entries(routing_scope=routing_scope)[_RECOVERY_ROUTE])
-    if verdict["interrupted_markers"] != 1 or marker != dict(
-            _RECOVERY_MARKER, session_id=session_id, active_turn_token=None, active_turn_started_at=None):
+    route = owner._authority.sessions[session_id].route
+    marker = json.loads(store.routing.load_routing_entries(routing_scope=routing_scope)[route])
+    if (owner.recovery["interrupted_markers"] != 1 or marker.get("session_id") != session_id
+            or marker.get("active_turn_token") is not None or marker.get("active_turn_started_at") is not None):
         raise RuntimeError("Windows recovery did not clear only the canonical interrupted routing marker")
+
+
+def _verify_successor_claim(owner, session_id):
+    admissions, epoch = owner.store.admissions, owner.epoch.epoch
+    head, follower, cancelled = admissions.list(session_id=session_id, pending_only=False)
+    if (head.status, head.outcome, cancelled.status, cancelled.outcome) != (
+            "terminal", "interrupted", "terminal", "cancelled"):
+        raise RuntimeError("Windows authority did not durably settle the expected receipts")
+    claimed, _ = asyncio.run(_claim_live(owner, session_id))
+    if not claimed or (claimed["admission_id"], claimed["owner_epoch"], claimed["generation"]) != (
+            follower.admission_id, epoch, head.generation + 1):
+        raise RuntimeError("Windows live authority allowed the wrong successor after settlement")
+    returned = admissions.return_claim(epoch=epoch, admission_id=follower.admission_id,
+                                       generation=claimed["generation"], queued_owner_epoch=follower.owner_epoch)
+    if (returned.status, returned.seq, returned.generation) != ("queued", follower.seq, None):
+        raise RuntimeError("Windows live authority did not return its unexecuted diagnostic claim")
 
 
 def _authority(windows, database, installation, generation, offer_output, recovery=None):
     from elnox_windows_epoch import EpochOffer
     from elnox_windows_session_owner import SessionOwner, recover_storage
     from persistence import SessionId
+    from persistence.authority.bindings import local_session_id
     from persistence.conversation.sessions import NewSession
     from persistence_assembly import open_persistence, profile_scope, store_location
 
@@ -213,24 +244,27 @@ def _authority(windows, database, installation, generation, offer_output, recove
             _write_transcript(store, transcript)
             store.sessions.create(NewSession(SessionId(f"elnox-runtime-foreign-{installation}"), "local",
                                              profile_name="scout"))
-        recovery_session = SessionId(f"elnox-epoch-recovery-{installation}")
+        recovery_session = local_session_id(str(home), _LOCAL_PRINCIPAL, _LIVE_REQUEST)
         if recovery == "seed":
-            _seed_recovery(store, recovery_session, epoch, recovered, routing_scope)
+            seed_local_receipt(store, epoch, home, request_id=_LIVE_REQUEST, compressed=False)
             seed_local_receipt(store, epoch, home)
         elif recovery == "verify":
-            _verify_recovery(store, recovery_session, epoch, recovered, routing_scope, verdict)
-            from persistence.authority.bindings import local_session_id
-
             sid = local_session_id(str(home), _LOCAL_PRINCIPAL, _LOCAL_REQUEST)
             if (verdict["local_receipts_recovered"], verdict["local_compressions_adopted"],
-                    store.bindings.receipt(sid).current_target) != (1, 1, f"{sid}-child"):
+                    store.bindings.receipt(sid).current_target) != (2, 1, f"{sid}-child"):
                 raise RuntimeError("Windows recovery did not advance the owned local receipt to its compression target")
         offer = EpochOffer(installation, generation, instance, epoch, recovered)
         owner = SessionOwner(store, offer, verdict)
         owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=routing_scope)
+        if recovery == "seed":
+            _seed_recovery(owner, recovery_session, routing_scope)
+        elif recovery == "verify":
+            _verify_recovery(owner, recovery_session, routing_scope)
         offer_output.write(offer.encode())
         offer_output.flush()
         owner.serve(sys.stdin.buffer, offer_output)
+        if recovery == "verify":
+            _verify_successor_claim(owner, recovery_session)
 
 
 def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None):

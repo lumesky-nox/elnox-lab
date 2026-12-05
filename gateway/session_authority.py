@@ -152,12 +152,13 @@ async def keyed_turn(table, key, *, queued=None):
 
 
 class SessionAuthority:
-    def __init__(self, runner, *, profile_id, instance_id, epoch, persistence):
+    def __init__(self, runner, *, profile_id, instance_id, epoch, persistence, schedule_execution=True):
         self.runner = runner
         self.profile_id = profile_id
         self.instance_id = instance_id
         self.persistence = persistence
         self.epoch = epoch
+        self._schedule_execution = schedule_execution
         self.sessions = {}
         self.waiters = {}
         self.events = {}
@@ -508,10 +509,13 @@ class SessionAuthority:
                 'execution_generation': handle.execution_generation,
                 'revision': handle.revision,
             }, event_type='session.info')
-        from gateway.session_bot_mailbox import wake_bot_receipts
-        wake_bot_receipts(self, ref.session_id)
+        if self._schedule_execution:
+            from gateway.session_bot_mailbox import wake_bot_receipts
+            wake_bot_receipts(self, ref.session_id)
 
     def _schedule(self, ref):
+        if not self._schedule_execution:
+            return  # The trusted storage runtime has no admitted turn executor yet.
         from gateway.session_retirement import restore_retired
         restore_retired(self, ref.session_id)
         live = self.sessions[ref.session_id]

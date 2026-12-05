@@ -8,7 +8,9 @@ import sqlite3
 
 import pytest
 
-from docs.internal.fixtures.windows_canonical_store import seed_local_receipt
+from docs.internal.fixtures.windows_canonical_store import (
+    _LOCAL_PRINCIPAL, _seed_recovery, _verify_recovery, _verify_successor_claim, seed_local_receipt,
+)
 from elnox_windows_epoch import EpochOffer
 from elnox_windows_session_owner import SessionOwner, recover_storage
 from elnox_windows_session_wire import (
@@ -204,3 +206,42 @@ def test_live_authority_publishes_only_its_enrolled_recovered_bindings(enrolled_
     store.runtime.begin_epoch(instance_id="successor")
     with pytest.raises(ValueError, match="subject and epoch"):
         owner.publish_recovered("owned", routing_scope=scope)
+
+
+def test_live_authority_preserves_fifo_until_explicit_discard(enrolled_store):
+    store, first, database = enrolled_store
+    home = database.parent
+    scope = str(home / "sessions")
+    sid, _ = seed_local_receipt(store, first.epoch, home, compressed=False)
+    original = SessionOwner(store, first, {})
+    original.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    _seed_recovery(original, sid, scope)
+
+    instance = "e" * 32
+    epoch = store.runtime.begin_epoch(instance_id=instance)
+    recovered = store.admissions.recover(epoch=epoch)
+    successor = replace(first, generation="f" * 32, instance=instance, epoch=epoch, recovered=recovered)
+    owner = SessionOwner(store, successor, recover_storage(store, epoch, routing_scope=scope))
+    owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    _verify_recovery(owner, sid, scope)
+    head, follower, later = store.admissions.list(session_id=sid)
+    route = sid.encode()
+    selection = route + b"\0" + head.admission_id.encode() + b"\0"
+    cancel = route + b"\0" + later.admission_id.encode()
+    binding = successor.encode()
+    requests = _request_bytes((
+        (1, Operation.RECOVERY, b"", None), (2, Operation.PENDING, route, None),
+        (3, Operation.DISCARD, selection + b"2", None), (4, Operation.CANCEL, cancel, None),
+        (5, Operation.PENDING, route, None), (6, Operation.DISCARD, selection + b"1", first.encode()),
+        (6, Operation.DISCARD, selection + b"1", None), (7, Operation.DISCARD, selection + b"1", None),
+        (8, Operation.PENDING, route, None),
+    ), binding)
+    output = BytesIO()
+    owner.serve(requests, output)
+    output.seek(0)
+    replies = list(iter(lambda: receive(output, RESPONSE, RESPONSE_LIMIT), None))
+    assert [item[1] for item in replies] == [0, 0, Refusal.STALE_CLAIM, 0, 0, Refusal.BINDING, 0, 0, 0]
+    assert [row["admission_id"] for row in json.loads(replies[4][3])["pending"]] == [head.admission_id, follower.admission_id]
+    assert replies[6][3] == replies[7][3]
+    assert [row["admission_id"] for row in json.loads(replies[8][3])["pending"]] == [follower.admission_id]
+    _verify_successor_claim(owner, sid)

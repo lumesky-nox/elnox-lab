@@ -1016,6 +1016,7 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     print("The successor cleared the interrupted routing marker and preserved the canonical FIFO fence.")
     print("The trusted successor recovered the owned local receipt and adopted its durable compression target.")
     print("The confined runner resolved the recovered route through the real trusted SessionAuthority.")
+    print("Canonical FIFO blocked a successor until authorized discard, then claimed and returned that exact successor.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):

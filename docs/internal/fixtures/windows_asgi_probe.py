@@ -165,29 +165,69 @@ def _verify_trusted_sessions(runner, epoch, storage):
         if (tuple((row["role"], row["content"]) for row in retained[view]) != expected
                 or any(not row.get("_row_id") for row in retained[view])):
             raise RuntimeError("trusted repository changed the canonical transcript projection")
-    bindings = repository.recovered()["bindings"]
-    if len(bindings) != (1 if epoch.recovered else 0):
-        raise RuntimeError("unexpected canonical authority recovery publication")
-    if bindings:
-        local = bindings[0]
-        sid = local["session_id"]
-        if (local != {"session_id": sid, "route": f"agent:main:local:dm:{sid}",
-                      "target": f"{sid}-child", "lineage": [sid, f"{sid}-child"]}
-                or not re.fullmatch(r"local-[0-9a-f]{64}", sid)):
-            raise RuntimeError("trusted authority changed the recovered canonical route or lineage")
-        handle = repository.resolve(sid)
-        if (handle["ref"] != {"profile_id": "fenko", "session_id": sid}
-                or handle["instance_id"] != epoch.instance or handle["authority_epoch"] != epoch.epoch
-                or handle["execution_state"] != "idle"):
-            raise RuntimeError("canonical authority resolved the wrong recovered session")
+    _verify_live_authority(repository, epoch)
     _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
-    sequence = 7 if bindings else 6
+    sequence = repository._sequence + 1
     _require_storage_refusal(storage, sequence, 255, binding, Refusal.OPERATION)
     _require_storage_refusal(storage, sequence + 1, Operation.RESUME, binding, Refusal.INPUT, b"../state.db")
     foreign_id = f"elnox-runtime-foreign-{epoch.installation}".encode("ascii")
     _require_storage_refusal(storage, sequence + 2, Operation.RESUME, binding, Refusal.MISSING, foreign_id)
     _require_storage_refusal(storage, sequence + 3, Operation.RESOLVE, binding, Refusal.MISSING, foreign_id)
     return hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
+
+
+def _verify_live_authority(repository, epoch):
+    bindings = repository.recovered()["bindings"]
+    if len(bindings) != epoch.epoch - 1:
+        raise RuntimeError("unexpected canonical authority recovery publication")
+    states = set()
+    for local in bindings:
+        sid, target = local["session_id"], local["target"]
+        lineage = [sid] if sid == target else [sid, f"{sid}-child"]
+        if (local != {"session_id": sid, "route": f"agent:main:local:dm:{sid}",
+                      "target": lineage[-1], "lineage": lineage}
+                or not re.fullmatch(r"local-[0-9a-f]{64}", sid)):
+            raise RuntimeError("trusted authority changed the recovered canonical route or lineage")
+        handle = repository.resolve(sid)
+        if (handle["ref"] != {"profile_id": "fenko", "session_id": sid}
+                or handle["instance_id"] != epoch.instance or handle["authority_epoch"] != epoch.epoch):
+            raise RuntimeError("canonical authority resolved the wrong recovered session")
+        state = handle["execution_state"]
+        states.add(state)
+        if state in {"running", "unknown"}:
+            _verify_live_fifo(repository, sid, state)
+    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}}[epoch.epoch]:
+        raise RuntimeError("canonical authority did not reflect the interrupted claim")
+
+
+def _verify_live_fifo(repository, sid, state):
+    from elnox_windows_session_wire import Refusal, SessionPipeRefused
+
+    rows = repository.pending(sid)["pending"]
+    head_state = "unknown" if state == "unknown" else "started"
+    if [row["status"] for row in rows] != [head_state, "queued", "queued"]:
+        raise RuntimeError("canonical live authority changed FIFO admission order")
+    if state != "unknown":
+        return
+    head, follower, later = rows
+    aid, generation = head["admission_id"], head["execution_generation"]
+    try:
+        repository.discard(sid, aid, generation + 1)
+    except SessionPipeRefused as exc:
+        if exc.code != Refusal.STALE_CLAIM:
+            raise
+    else:
+        raise RuntimeError("canonical authority accepted a stale execution generation")
+    cancelled = repository.cancel(sid, later["admission_id"])
+    if (cancelled["status"], cancelled["outcome"]) != ("terminal", "cancelled"):
+        raise RuntimeError("canonical authority did not cancel the selected queued admission")
+    if repository.pending(sid)["pending"] != [head, follower]:
+        raise RuntimeError("canonical authority advanced the unresolved FIFO head")
+    settled = repository.discard(sid, aid, generation)
+    if (settled["status"], settled["outcome"], settled["admission_id"]) != ("terminal", "interrupted", aid):
+        raise RuntimeError("canonical authority did not durably discard the interrupted head")
+    if repository.discard(sid, aid, generation) != settled or repository.pending(sid)["pending"] != [follower]:
+        raise RuntimeError("canonical authority duplicated settlement or advanced an unexecuted follower")
 
 
 async def _serve(listener, acknowledge, generation, installation, record, epoch, storage):

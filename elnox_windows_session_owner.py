@@ -18,8 +18,11 @@ from persistence.core.identity import SessionId
 
 
 _SESSION_ID = re.compile(rb"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+_ADMISSION_ID = re.compile(rb"[a-f0-9]{32}")
+_CLAIM_GENERATION = re.compile(rb"[1-9][0-9]{0,18}")
 _TRANSCRIPT_ROWS = 256
 _RECOVERY_BINDINGS = 64
+_PENDING_RECEIPTS = 64
 
 
 def _owned_local_lineage(store, binding):
@@ -153,7 +156,7 @@ class SessionOwner:
         routes._loaded = routes._routing_db_loaded = True
         runner = SimpleNamespace(session_store=routes, config=config, adapters={}, _draining=False)
         authority = SessionAuthority(runner, profile_id=str(profile), instance_id=self.epoch.instance,
-                                     epoch=self.epoch.epoch, persistence=self.store)
+                                     epoch=self.epoch.epoch, persistence=self.store, schedule_execution=False)
         entries = self.store.routing.load_routing_entries(routing_scope=routing_scope)
         published = {}
         for sid in self.store.bindings.boot_session_ids():
@@ -177,7 +180,8 @@ class SessionOwner:
         if self.store.runtime.current_epoch() != self.epoch.epoch:
             raise ValueError("Windows live recovery lost its authority epoch")
         self._authority = authority
-        self._actor = SessionActor(subject, authority.profile_id, frozenset({"session:read"}), self.epoch.generation)
+        capabilities = frozenset({"session:read", "session:submit", "session:control"})
+        self._actor = SessionActor(subject, authority.profile_id, capabilities, self.epoch.generation)
         self._bound = published
 
     @staticmethod
@@ -200,7 +204,7 @@ class SessionOwner:
                 routes._entries.pop(route, None)
                 raise
 
-    def _resolve(self, raw):
+    def _bound_ref(self, raw):
         from gateway.session_contract import SessionRef
 
         if not _SESSION_ID.fullmatch(raw):
@@ -208,14 +212,69 @@ class SessionOwner:
         sid = raw.decode("ascii")
         if sid not in self._bound:
             return Refusal.MISSING, None
-        ref = SessionRef(self._authority.profile_id, sid)
+        return 0, SessionRef(self._authority.profile_id, sid)
+
+    def _project(self, record):
+        result = asdict(record)
+        result["ref"]["profile_id"] = self.epoch.profile
+        return result
+
+    def _inspect(self, tag, raw):
+        refusal, ref = self._bound_ref(raw)
+        if refusal:
+            return refusal, None
+        authority = self._authority
         try:
-            handle = asyncio.run(self._authority.resolve(self._actor, ref))
+            if tag == Operation.RESOLVE:
+                return 0, self._project(asyncio.run(authority.resolve(self._actor, ref)))
+            authority.authorize(self._actor, ref, "session:read")
+            pending = authority._pending_rows(ref)
+            if len(pending) > _PENDING_RECEIPTS:
+                return Refusal.LIMIT, None
+            return 0, {"pending": [self._project(authority._receipt(row)) for row in pending
+                                   if row["principal_id"] == self._actor.subject]}
         except AuthorityRefusal:
             return Refusal.AUTHORITY, None
-        projected = asdict(handle)
-        projected["ref"]["profile_id"] = self.epoch.profile
-        return 0, projected
+
+    async def _settle_admission(self, ref, admission_id, generation):
+        from gateway.session_runtime_workers import mutation_tasks
+
+        authority = self._authority
+        if generation is None:
+            receipt = await authority.cancel_queued(self._actor, ref, admission_id)
+        else:
+            receipt = await authority.resolve_unknown(self._actor, ref, admission_id, generation)
+        while tasks := mutation_tasks(authority):
+            await asyncio.gather(*tasks)
+        return self._project(receipt)
+
+    def _mutate_admission(self, tag, raw):
+        fields = raw.split(b"\0")
+        discard = tag == Operation.DISCARD
+        if len(fields) != (3 if discard else 2) or not _ADMISSION_ID.fullmatch(fields[1]):
+            return Refusal.INPUT, None
+        if discard and not _CLAIM_GENERATION.fullmatch(fields[2]):
+            return Refusal.INPUT, None
+        refusal, ref = self._bound_ref(fields[0])
+        if refusal:
+            return refusal, None
+        aid = fields[1].decode("ascii")
+        row = self.store.admissions.get(admission_id=aid)
+        if row is None or row.target_session_id != ref.session_id or row.principal_id != self._actor.subject:
+            return Refusal.MISSING, None
+        # Only a previous owner's unknown viewer input may be explicitly discarded over
+        # this diagnostic channel. The canonical authority checks and commits the generation.
+        generation = int(fields[2]) if discard else None
+        if discard:
+            from gateway.session_authority import admission_row
+            from gateway.session_operator import is_viewer_input
+
+            if row.owner_epoch == self.epoch.epoch or not is_viewer_input(admission_row(row)):
+                return Refusal.AUTHORITY, None
+        try:
+            return 0, asyncio.run(self._settle_admission(ref, aid, generation))
+        except AuthorityRefusal as exc:
+            return (Refusal.STALE_CLAIM if exc.reason == "stale_generation" else Refusal.AUTHORITY), None
 
     def _resume(self, raw):
         if not _SESSION_ID.fullmatch(raw):
@@ -256,8 +315,11 @@ class SessionOwner:
             return self._resume(body)
         if tag == Operation.RECOVERED and not body and self._authority is not None:
             return 0, {"bindings": list(self._bound.values())}
-        if tag == Operation.RESOLVE and self._authority is not None:
-            return self._resolve(body)
+        if self._authority is not None:
+            if tag in {Operation.RESOLVE, Operation.PENDING}:
+                return self._inspect(tag, body)
+            if tag in {Operation.DISCARD, Operation.CANCEL}:
+                return self._mutate_admission(tag, body)
         return Refusal.OPERATION, None
 
     def _step(self, sequence, tag, binding, body):
