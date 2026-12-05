@@ -1,5 +1,172 @@
 # elnox installer, updater and distribution handoff
 
+## Desktop packaging and portable layout rehearsal
+
+This milestone started at `0d32690dc602685fdc5b6ed0b945e8c7ce38a038`.
+The native packaging code checkpoint is `497092cd9df17dba035a21e5b75298a4d4b7c4fd`.
+The production Electron builder still refuses elnox without approved identity
+and feed configuration. This branch adds an isolated offline entry point
+with a fixed rehearsal identity, a null feed, publisher, package family,
+protocol and signing identity, and `activation: unavailable` on every plan.
+The workflow uploads short-lived verification JSON from the private lab.
+
+### Artifact and trust contracts
+
+Use trusted `python -I -S -B scripts/elnox_desktop_distribution.py`.
+
+| Command | Inputs and result |
+| --- | --- |
+| `acquire` | `--target` and a new `--inputs` directory. Retrieves exact Electron and npm artifacts using the official pinned SHA-256 and npm SRI values. Windows selects a separately pinned get-windows binding archive. |
+| `verify-electron` and `native-check` | `--target --electron ZIP` for portable inspection or `--target --inputs DIR` for native smoke. Linux can also bind an exact `--linux-pty` and `--linux-pty-pin`. The native test runs Electron's Node mode and loads only selected native bindings in disposable scratch. |
+| `seal-app` | Unaliased `--app` directory with Main's `app.asar`, `app.asar.unpacked/` and `desktop-build.json`, plus a new `--output`. Prints a manifest pin for review. |
+| `trust-from-git` | Full `--commit`, `--repo`, `--target`, existing `--source-pin` and `--runtime-pin`, and new `--output`. `--app-pin`, `--evidence-pin` and `--linux-pty-pin` bind independently reviewed input hashes. Keep the printed trust record pin separately. |
+| `prepare`, `verify`, `inventory`, `sbom` | `prepare` accepts `--trust --trust-pin --source-package --runtime-package --inputs --output`, optional `--evidence --linux-pty` and the independently pinned `--app` for the full candidate. `--inputs-only` explicitly produces the partial diagnostic artifact. Subsequent commands use `--package --pin --trust --trust-pin`. |
+| `stage-layout` and `verify-layout` | `stage-layout --package --pin --trust --trust-pin --output ZIP` requires a complete application input. `verify-layout --package ZIP --pin SHA256` checks the separate layout manifest, member bytes, permissions and supported framework links. |
+| `fixture-feed` and `plan-feed` | The local fixture binds exactly one archive and separate manifest/trust pins to a ref, expiry and rehearsal channel. `plan-feed` accepts this `--feed --feed-pin`, the offline `--repo`, `--package --trust --trust-pin` and a separate `--installed-package --installed-pin --installed-trust --installed-trust-pin`. The installed inputs are supplied baseline artifacts. |
+
+`elnox-desktop-trust-v1` binds the Git commit and tree, package declaration and
+pnpm lock, independently pinned source and Python runtime manifests, Electron
+archive, optional Main build, native ABI evidence and Linux node-pty binary.
+`elnox-desktop-build-v1` records all ASAR and unpacked member hashes, main,
+preload and renderer identities, platform icon, native files, components and
+notice evidence. `elnox-desktop-candidate-v1` binds those inputs together.
+Verification recomputes the records instead of accepting archive assertions.
+Portable `elnox-desktop-layout-v1` stages a Windows development directory,
+macOS `.app` tree or Linux application directory with `.desktop` and icon
+metadata. The output keeps the verified Python and source ZIPs in the
+application resources. Framework symlinks are checked against real internal
+destinations. Signing and installation remain unavailable.
+
+The hosted diagnostics deliberately use `--inputs-only`. All required native
+inputs are checked, then assembly without Main's renderer, main and preload
+refuses. Each verified input candidate reports `missing-required-artifact`.
+The result also records withheld signing, owner authorization and installed
+runtime admission. There are no produced installers, MSIX files, notarized
+apps or AppImages. The layout writer has a separate static ASAR rehearsal.
+
+### Verified dependency and notice scope
+
+Electron is `44.10.2`. The pinned binaries contain Node `24.22.2` with module
+ABI `149` and N-API `10`. The input verifier inspects PE, architecture-specific
+Mach-O and ELF images, and records native dependencies. Linux rebuilds
+node-pty `1.1.0` using locked Node `26.12.1` build headers, node-addon-api
+`7.1.1` and the runner's C++ toolchain. This is a separate N-API artifact
+from the embedded Node runtime. Windows uses pinned ConPTY, WinPTY and
+get-windows `9.3.0` binaries. macOS uses the exact target node-pty prebuild
+and verifies the universal get-windows helper's slices and imports. The
+helper is inspected without querying windows. Linux selects no native
+get-windows payload.
+
+The Desktop SBOM verifies Electron and Chromium notice bytes, the selected
+MIT npm notices, WinPTY's additional notice on Windows, the Linux
+node-addon-api notice, the CPython and locked-wheel notices, and the exact
+Hermes-derived MIT source and upstream attribution. A supplied application
+must reconcile its actual asset bytes with the Main-approved origin, license,
+notice and file inventory. The branding review provides candidate platform
+icons and records Geist 1.7.0 under OFL 1.1 and Lucide 0.577.0 with ISC/MIT
+attribution. That review pack supplies design inputs. Main still selects and
+builds the actual assets before the full inventory can be verified. [Brand asset review](https://github.com/lumesky-nox/elnox-lab/blob/f38cb0a6e661fd5702d7c708c0f0642fbfa09e12/branding/handoff/asset-inventory.md)
+
+### Verification results and digests
+
+All five hosted jobs passed on their matching native runners. Each verified
+the source, CPython 3.14.9 runtime and locked Python wheels before checking
+the Desktop input candidate and local plan. The Windows lane loaded the three
+node-pty bindings and get-windows from the staged paths. All four Unix lanes
+loaded their target node-pty binding. All five evidence ZIP hashes matched
+the GitHub artifact records. The 23-component SBOMs for Windows and macOS
+and the 24-component SBOMs for Linux describe verified inputs. The native
+ABI runs start Electron in Node mode without launching the application.
+[Desktop verification](https://github.com/lumesky-nox/elnox-lab/actions/runs/47496421823)
+
+| Target | Candidate manifest SHA-256 | Electron executable SHA-256 |
+| --- | --- | --- |
+| [Windows x64](https://github.com/lumesky-nox/elnox-lab/actions/runs/47496421823/job/145600456591) | `d588a924a7e5ec50b1c85942aca742b960660ecf78348403c7be18518538bdf0` | `05e472fd3b2159c8965e7113cbea05ef3c1ca3419f779ea3af4e2da8e40f13be` |
+| [Linux x64](https://github.com/lumesky-nox/elnox-lab/actions/runs/47496421823/job/145600456741) | `aefb1b94512dbc42bd4af0577b2f1b4bbb8287d5fcde41ee5c5a63509f6ccffa` | `8a411f05cbc67ce8bc9a9ffaf9840c81cba28d6ea0565ebd507419dad6cbc5fe` |
+| [Linux ARM64](https://github.com/lumesky-nox/elnox-lab/actions/runs/47496421823/job/145600456816) | `8bdbb509f8da0ad5d6a55bb45bf287f9c5d60b7c8c6ec2d8d33a9a85c6f65df4` | `aa7fd250741b317254b165d6cb6857d4dd378b4aa214d7f1cb227e9a7f6d2d58` |
+| [macOS Intel](https://github.com/lumesky-nox/elnox-lab/actions/runs/47496421823/job/145600456930) | `ba1981f2e0f132451be2b8cd6dd5534d781c4afecc033641c3a4854be9d1de0a` | `c127610ea807c14edeaf2546e786d3bbab5422aabfeb2e44ecc424191c4c6419` |
+| [macOS Apple Silicon](https://github.com/lumesky-nox/elnox-lab/actions/runs/47496421823/job/145600456908) | `de200201f2fe06c97748cb8d6964a2e9dd8e5e97ae6630150b280f91a3a9eb27` | `2db5dceea5bb6510d5f77caec2d49739e2567db4edae642e3691a161ecb2811e` |
+
+The shared source manifest SHA-256 was
+`366b9b6ee38e541f054dbe107f59a400f8e8303ff1033d9a7082576bdf7f25fb`.
+Two Linux x64 assemblies of the same inputs produced byte-identical ZIPs
+with SHA-256 `6a0bba29068b2f6d3f321a255cd28667342eae7336473c85b997452ffa1c3a97`.
+The rebuilt Linux x64 and ARM64 node-pty SHA-256 values were respectively
+`4b8df99c439c93fb078d432e6cc671f765c4bcdd887f9a1a91b7557491ab503a` and
+`033d2c98c90acb46f70792ed9bb5d493434b8bee9fb2d8d1fd73a960a088c36f`.
+Two independent local x64 rebuilds using Debian C++ 14.2.0 both produced
+`98723a6abdfedae1520187404cb59f807b0b087d3d055370d77e7f7c9458b90f`.
+The hosted Linux binary hashes above came from Ubuntu C++ 13.3.0.
+The retrieved reports retain the complete manifest pins, loader inventories,
+notice digests and compiler invocation for each lane. The first hosted run
+identified a Linux header notice filename mismatch and macOS `otool` failures
+on Electron helpers. The successful run used the pinned `LICENSE.md` and
+inspected Mach-O load commands directly before native startup.
+[Initial run](https://github.com/lumesky-nox/elnox-lab/actions/runs/47495936001)
+
+The final local regression set passed 207 tests with zero failures and eight
+platform-specific skips. Desktop tests covered ASAR corruption, missing
+renderer resources and notices, altered bindings and native architectures,
+unexpected identity, publisher and signing metadata, stale/revoked feeds,
+parallel read-only checks, interrupted writes and stale output paths. The
+source and native runtime regressions also passed on their hosted matrices.
+[Source CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47495935976) · [Python runtime CI](https://github.com/lumesky-nox/elnox-lab/actions/runs/47495935929)
+
+Local layout fixtures generated with the pinned `@electron/asar` 4.1.1
+writer joined synthetic app resources to real pinned Electron, source and
+Python runtime artifacts. Independent inspection passed for the Linux x64
+portable directory and for the Windows and macOS layouts inspected from
+Linux. The checks covered the ASAR, unpacked native modules, application
+metadata, macOS framework links and read-only update plan. The fixture main
+and preload files were never executed.
+
+| Static layout fixture | Layout manifest SHA-256 | Members |
+| --- | --- | --- |
+| Linux x64 | `57668bebcc16a16e56011a8bb88f61b627f280b1ab85c7ac55bed795f4d28387` | 77 |
+| Windows x64 | `d50d6f52b092d30e3d8b2cc46efcf14325b6960b78f3a2bbb4eae94bc3a04aab` | 85 |
+| macOS Intel | `8361c27cab3bd13d862a3a63c58bc53b0501989faf4f1a0162746c84d6d61b5f` | 280 |
+| macOS Apple Silicon | `959a50f5cbf3c3d7b3b210e53fc9bb782881638ec941a283cc36bd68fbad91eb` | 280 |
+
+### Integration and remaining release work
+
+Main should produce an exact elnox-targeted ASAR and unpacked sibling for
+each selected target from a reviewed source tree. `desktop-build.json`
+binds `source_commit`, `source_tree`, `pnpm_lock_sha256`,
+`desktop_package_sha256`, `target`, `electron`, `build_id`, `platform_icon`,
+the native component map and the notice inventory. The record uses `schema`
+1 and `product` `elnox`. The `native` map keys are ASAR-relative unpacked
+paths, with `component`, `origin` and `sha256` per entry. Each `components`
+entry has `name`, `version`, `origin`, `license`, `notice` and explicit
+`files`. The `platform_icon` names the bundled `.ico`, `.icns` or `.png`.
+Place source notices under `notices/source/` and the selected npm notices
+under `notices/npm/<package>/` with their names intact. ASAR `package.json`
+names `elnox-desktop-rehearsal`, `elnox Desktop Rehearsal` and
+`dist/electron-main.mjs`, with an explicit `-rehearsal` version. It must
+contain `dist/index.html`, its local renderer entry, and
+`dist/electron-elnox-chat-preload.cjs`. Main also owns the Desktop's local
+runtime handoff and settings presentation. The versioned planner exposes
+the existing verification, architecture, restart, missing component and
+upgrade fields plus `changes` with shutdown, receipt and approval needs.
+
+Alt 1 owns the independently verified installation receipt transition,
+exclusive shutdown, runtime admission and crash recovery. The proposed
+receipt data binds the candidate, target identity, Electron/native/ASAR
+digests and the exact source and Python runtime manifests to the native
+installation ID and receipt generation. The existing SQLite 3.54.1 Windows
+ABI evidence applies to the packaging CPython pin. Alt 1's actual canonical
+worker still needs selected SQLite, mapping, creation and cleanup acceptance.
+The packaging rehearsal launches no installed gateway and gives no receipt
+authority. [Alt 1 Windows lifecycle review](https://github.com/lumesky-nox/elnox-lab/blob/1e912f495502888b276ee0bb82c0ece828110fb9/docs/internal/WINDOWS_CANONICAL_WORKER_REVIEW.md#sqlite-artifact-and-file-lifecycle)
+
+The next milestone is the approved Main build handoff on one native host,
+followed by portable layout assembly and artifact inspection on all selected
+targets. Installed UI smoke requires the approved Alt 1 admission path.
+The owner must approve icon and asset redistribution, platform identities,
+package formats, destinations, channel, feed, publisher and signing before
+installer generation and receiver tests. macOS needs Developer ID and
+notarization, Windows needs approved package/publisher metadata and signing,
+and Linux needs owner-approved install integration and update metadata.
+
 ## Native runtime and candidate rehearsal
 
 This milestone started at `19e094126e234ed112e83ba4c40a946c62c4e498`. The
