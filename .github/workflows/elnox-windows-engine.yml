@@ -56,6 +56,12 @@ jobs:
           New-Item -ItemType Directory -Path "$lane\stage", "$lane\scratch", "$lane\probe", "$lane\stock", "$lane\stock-source" | Out-Null
           $probe = 'acceptance.py', 'lane.py', 'plugins.py', 'fixture.json' | ForEach-Object { Join-Path 'scripts/elnox_winengine' $_ }
           python -I -S -B scripts/elnox_windows_engine.py stage --application $app --package $runtime --pin $env:ELNOX_RUNTIME_PIN --directory "$lane\stage"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $foreign = python -I -S -B scripts/elnox_windows_engine.py stage --application $app --package $runtime --pin $env:ELNOX_RUNTIME_PIN --directory "$lane\.hermes\engine" 2>&1 | Out-String
+          $foreignExit = $LASTEXITCODE
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($foreignExit -eq 0 -or $foreign -notmatch 'existing product or peer root') { throw 'Foreign staging did not fail closed.' }
+          Write-Host 'PROOF Windows foreign root refused'
           Copy-Item -LiteralPath $probe -Destination "$lane\probe"
           $gitUrl = 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/PortableGit-2.56.1-64-bit.7z.exe'
           Invoke-WebRequest -Uri $gitUrl -OutFile "$lane\portable-git.exe"
