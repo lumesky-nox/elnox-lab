@@ -1163,30 +1163,7 @@ def _verify_diagnostic_websocket(runtime, lock, viewer_lost, port, grants, epoch
     refused(ticket)
     cursor = {**session, "replay_epoch": before["replay_epoch"], "last_sequence": before["last_sequence"]}
     with socket_for(reconnect) as successor:
-        for _ in range(12):
-            replay = rpc(successor, "session.events.since", cursor)
-            events = replay["events"]
-            if any(event["type"] == "message.complete" for event in events):
-                break
-            time.sleep(0.1)
-        else:
-            raise RuntimeError("viewer loss prevented canonical completion from reaching replay")
-        sequences = [event["seq"] for event in events]
-        deltas = [event["payload"]["text"] for event in events if event["type"] == "message.delta"]
-        terminals = [event for event in events if event["type"] == "message.complete"]
-        delivered = deltas == ["Partial"] if answer is None else len(deltas) >= 2 and "".join(deltas) == answer
-        if replay["snapshot_required"] or sequences != sorted(set(sequences)) or len(terminals) != 1 or not delivered:
-            raise RuntimeError("WebSocket replay lost ordering, a provider delta or the single terminal event")
-        after = rpc(successor, "session.resume", {**session, "display_projection": True})
-        for projection in ("messages", "display_messages"):
-            messages = after[projection]
-            if answer is None:
-                preserved = messages == before[projection]
-            else:
-                preserved = messages[:-2] == before[projection] and [
-                    (row["role"], row["content"]) for row in messages[-2:]] == [("user", question), ("assistant", answer)]
-            if not preserved:
-                raise RuntimeError("native WebSocket reconnect changed the canonical transcript")
+        _verify_reconnected_viewer(partial(rpc, successor), cursor, before, question, answer)
         replayed = rpc(successor, "prompt.submit", {**session, "input_id": request_id, "text": question})
         expected_outcome = "interrupted" if answer is None else "completed"
         if replayed["admission_id"] != turn["admission_id"] or replayed["outcome"] != expected_outcome:
@@ -1201,6 +1178,33 @@ def _verify_diagnostic_websocket(runtime, lock, viewer_lost, port, grants, epoch
             raise RuntimeError("native WebSocket accepted an oversized frame")
     print(f"Native canonical WebSocket epoch {epoch.epoch} verified ticket redemption, viewer loss, ordered event replay, "
           "and the exact retained provider turn.", flush=True)
+
+
+def _verify_reconnected_viewer(rpc, cursor, before, question, answer):
+    for _ in range(12):
+        replay = rpc("session.events.since", cursor)
+        events = replay["events"]
+        if any(event["type"] == "message.complete" for event in events):
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("viewer loss prevented canonical completion from reaching replay")
+    sequences = [event["seq"] for event in events]
+    deltas = [event["payload"]["text"] for event in events if event["type"] == "message.delta"]
+    terminals = [event for event in events if event["type"] == "message.complete"]
+    delivered = deltas == ["Partial"] if answer is None else len(deltas) >= 2 and "".join(deltas) == answer
+    if replay["snapshot_required"] or sequences != sorted(set(sequences)) or len(terminals) != 1 or not delivered:
+        raise RuntimeError("WebSocket replay lost ordering, a provider delta or the single terminal event")
+    after = rpc("session.resume", {"session_id": cursor["session_id"], "display_projection": True})
+    for projection in ("messages", "display_messages"):
+        messages = after[projection]
+        if answer is None:
+            preserved = messages == before[projection]
+        else:
+            preserved = messages[:-2] == before[projection] and [
+                (row["role"], row["content"]) for row in messages[-2:]] == [("user", question), ("assistant", answer)]
+        if not preserved:
+            raise RuntimeError("native WebSocket reconnect changed the canonical transcript")
 
 
 def _read_asgi_profile(port, ticket, nonce, installation, epoch=None):
@@ -1501,7 +1505,7 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
             stop = interrupt if recovery == "seed" else None
             if recovery == "turn-crash":
                 stop = partial(_stop_provider_owner, interrupt, withdrawn)
-            websocket_client = (partial(_verify_diagnostic_websocket, runtime, prefix / "code/uv.lock", viewer_lost)
+            websocket_client = (partial(_verify_diagnostic_websocket, runtime, SOURCE / "uv.lock", viewer_lost)
                                 if attempt in {1, 2, 4} else None)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
                                              startupinfo=startup, stop_storage=stop, websocket_client=websocket_client)
