@@ -117,7 +117,7 @@ def _transfer_listener(control, listener, worker, other_peer):
         return proof
 
 
-def _exercise_listener(prefix):
+def _exercise_listener(prefix, *, report=None):
     bootstrap = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
     with (TemporaryDirectory(prefix="listener-", dir=prefix.parent) as directory,
           chdir(directory),
@@ -140,10 +140,10 @@ def _exercise_listener(prefix):
             decoy.connect(CONTROL)
             other_peer, _ = control.accept()
             with other_peer:
-                _handoff_listener(control, listener, address, other_peer)
+                _handoff_listener(control, listener, address, other_peer, report=report)
 
 
-def _handoff_listener(control, listener, address, other_peer):
+def _handoff_listener(control, listener, address, other_peer, *, report):
     read_fd, write_fd = os.pipe()
     with os.fdopen(read_fd, "rb") as lifetime, os.fdopen(write_fd, "wb") as owner:
         worker = subprocess.Popen(
@@ -156,6 +156,8 @@ def _handoff_listener(control, listener, address, other_peer):
             proof = _transfer_listener(control, listener, worker, other_peer)
             listener.close()
             _verify_live_listener(address, proof)
+            if report is not None:
+                report(worker.pid, address[1], proof)
         finally:
             owner.close()
             try:
@@ -185,6 +187,57 @@ def _verify_live_listener(address, proof):
     with socket.create_connection(address, timeout=5) as client, client.makefile("rb") as stream:
         if stream.read(LISTENER_CHALLENGE_SIZE + 1) != proof:
             raise RuntimeError("macOS worker did not serve the transferred listener")
+
+
+def _listener_supervisor(prefix):
+    def report(pid, port, proof):
+        print(json.dumps({"pid": pid, "port": port, "proof": proof.hex()}), flush=True)
+        if sys.stdin.buffer.read(1):
+            raise RuntimeError("unexpected verifier command for the macOS listener")
+
+    state = os.open(prefix / "desktop-state", os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        lease = _run(prefix, "--lease-desktop-state", str(state), descriptors=(state,))
+        if lease.returncode or json.loads(lease.stdout)["profile"] != "fenko":
+            raise RuntimeError(f"macOS supervisor could not hold the enrolled Fenko lease: {lease.stderr}")
+        _exercise_listener(prefix, report=report)
+    finally:
+        os.close(state)
+
+
+def _verify_abrupt_listener(prefix):
+    command = [sys.executable, "-I", "-S", "-B", SCRIPT, "--arch", platform.machine(), "--listener-supervisor", prefix]
+    with subprocess.Popen(command, env={}, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as supervisor:
+        try:
+            ready, _, _ = select.select((supervisor.stdout,), (), (), 15)
+            if not ready or supervisor.poll() is not None:
+                raise RuntimeError("macOS supervisor did not transfer its listener")
+            offer = json.loads(supervisor.stdout.readline(512))
+            address = LOOPBACK, offer["port"]
+            with select.kqueue() as watch:
+                worker_exit = select.kevent(offer["pid"], filter=select.KQ_FILTER_PROC,
+                                            flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                            fflags=select.KQ_NOTE_EXIT)
+                watch.control([worker_exit], 0, 0)
+                _verify_live_listener(address, bytes.fromhex(offer["proof"]))
+                supervisor.kill()
+                supervisor.wait(timeout=5)
+                events = watch.control(None, 1, 10)
+                if len(events) != 1 or events[0].ident != offer["pid"] or not events[0].fflags & select.KQ_NOTE_EXIT:
+                    raise RuntimeError("macOS did not report the exact listener worker's exit after supervisor death")
+            try:
+                with socket.create_connection(address, timeout=5):
+                    raise RuntimeError("macOS listener remained reachable after supervisor death")
+            except ConnectionRefusedError:
+                pass
+        finally:
+            if supervisor.poll() is None:
+                supervisor.stdin.close()
+                try:
+                    supervisor.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    supervisor.kill()
+                    supervisor.wait(timeout=5)
 
 
 def verify(root):
@@ -258,6 +311,7 @@ def verify_source_install(root):
         os.close(first)
         os.close(contender)
 
+    _verify_abrupt_listener(prefix)
     retry = os.open(state, os.O_DIRECTORY | os.O_RDONLY)
     try:
         reopened = _run(prefix, "--lease-desktop-state", str(retry), descriptors=(retry,))
@@ -274,12 +328,14 @@ def verify_source_install(root):
         raise RuntimeError("macOS source setup modified the Hermes peer")
     print("macOS source installation, protected roster, enrolled lease and ACL refusal passed")
     print("macOS exact peer identity, listener custody and withdrawal on owner pipe closure passed")
+    print("macOS native worker exit, listener withdrawal and lease reacquisition after supervisor death passed")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=("arm64", "x86_64"), required=True)
     parser.add_argument("--listener-worker", type=int, nargs=3, help=argparse.SUPPRESS)
+    parser.add_argument("--listener-supervisor", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "darwin" or not os.getuid() or os.getuid() != os.geteuid():
         parser.error("native unelevated macOS is required")
@@ -287,6 +343,9 @@ def main():
         parser.error(f"expected native {args.arch} macOS, got {platform.machine()}")
     if args.listener_worker is not None:
         _listener_worker(*args.listener_worker)
+        return
+    if args.listener_supervisor is not None:
+        _listener_supervisor(args.listener_supervisor.resolve(strict=True))
         return
     with TemporaryDirectory(prefix="elnox-macos-receipt-") as scratch:
         root = Path(scratch).resolve(strict=True)
