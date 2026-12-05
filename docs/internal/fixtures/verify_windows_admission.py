@@ -569,7 +569,7 @@ def _verify_storage_interruptions(root, source, foreign):
         return json.loads(_run_checked_subprocess([*command, "--storage-stage", name], prefix))
 
     seed = stage("seed")
-    for name, expected_columns in (("migration-before", []), ("migration-between", ["last_read_at"])):
+    for name, expected_columns in (("migration-before", []), ("migration-between", ["billing_mode"])):
         _terminate_storage_owner([*command, "--storage-stage", name], prefix, name)
         if stage("inspect") != {"columns": expected_columns, "version": seed["legacy_version"], "ids": seed["ids"]}:
             raise RuntimeError(f"interrupted {name} left unexpected committed schema or file identities")
@@ -1065,6 +1065,105 @@ def _check_asgi_requests(port, grants, nonce, installation, stale, epoch=None):
     return unused, instance
 
 
+def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
+    from itertools import count
+
+    probe = runpy.run_path(str(Path(__file__).resolve().with_name("windows_runtime_probe.py")))
+    inventory = probe["_locked_wheels"](lock)["websockets"]
+    wheel = runtime / inventory["url"].rsplit("/", 1)[1]
+    if wheel.stat().st_size != inventory["size"] or "sha256:" + hashlib.sha256(wheel.read_bytes()).hexdigest() != inventory["hash"]:
+        raise RuntimeError("native diagnostic client wheel differs from uv.lock")
+    sys.path.insert(0, str(wheel))
+    try:
+        from websockets.exceptions import InvalidStatus
+        from websockets.sync.client import connect
+    finally:
+        sys.path.remove(str(wheel))
+
+    protocol = "hermes-gateway-v1"
+    url = f"ws://127.0.0.1:{port}/api/ws"
+    request_ids = count(1)
+
+    def socket_for(ticket, **options):
+        return connect(url, subprotocols=[protocol, f"hermes-gateway-ticket.{ticket}"], proxy=None,
+                       compression=None, open_timeout=3, close_timeout=1, **options)
+
+    def refused(ticket, **options):
+        try:
+            with socket_for(ticket, **options):
+                raise RuntimeError("Windows diagnostic accepted an invalid upgrade")
+        except InvalidStatus as exc:
+            if exc.response.status_code not in {400, 403}:
+                raise
+
+    def rpc(client, method, params, *, error=None):
+        rid = next(request_ids)
+        client.send(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}))
+        reply = json.loads(client.recv(timeout=3))
+        if reply.get("id") != rid or reply.get("jsonrpc") != "2.0":
+            raise RuntimeError("diagnostic WebSocket returned the wrong RPC envelope")
+        if error is not None:
+            if reply.get("error", {}).get("data", {}).get("reason") != error:
+                raise RuntimeError(f"diagnostic WebSocket did not refuse {method} with {error}")
+            return None
+        if "result" not in reply:
+            raise RuntimeError(f"diagnostic WebSocket refused {method}: {reply.get('error')}")
+        return reply["result"]
+
+    ticket, reconnect = grants[2:]
+    refused(grants[0])
+    refused(ticket, origin="https://unrelated.invalid")
+    refused(ticket, additional_headers={"Host": "unrelated.invalid"})
+    with socket_for(ticket) as viewer:
+        description = rpc(viewer, "runtime.describe", {})
+        if (viewer.subprotocol, description["profile_id"], description["instance_id"], description["authority_epoch"]) != (
+                protocol, epoch.profile, epoch.instance, epoch.epoch):
+            raise RuntimeError("Windows WebSocket upgraded to a different diagnostic authority")
+        rows = rpc(viewer, "session.list", {"scope": "stored"})["sessions"]
+        if len(rows) != 1:
+            raise RuntimeError("Windows WebSocket did not expose its one bound Fenko session")
+        session = {"session_id": rows[0]["session_id"]}
+        before = rpc(viewer, "session.resume", {**session, "display_projection": True})
+        rpc(viewer, "shell.exec", {}, error="unknown_method")
+        if epoch.epoch == 1:
+            request_id, question, answer = "turn-one", "Name?", "Fenko"
+        else:
+            request_id, question, answer = "turn-two", "Again?", "Fenko again"
+        turn = rpc(viewer, "prompt.submit", {**session, "input_id": request_id, "text": question})
+        if turn["status"] != "started" or turn["authority_epoch"] != epoch.epoch:
+            raise RuntimeError("Windows WebSocket did not start one canonical admission")
+        viewer.socket.shutdown(socket.SHUT_RDWR)
+
+    refused(ticket)
+    cursor = {**session, "replay_epoch": before["replay_epoch"], "last_sequence": before["last_sequence"]}
+    with socket_for(reconnect) as successor:
+        for _ in range(12):
+            replay = rpc(successor, "session.events.since", cursor)
+            events = replay["events"]
+            if any(event["type"] == "message.complete" for event in events):
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("viewer loss prevented canonical completion from reaching replay")
+        sequences = [event["seq"] for event in events]
+        deltas = [event["payload"]["text"] for event in events if event["type"] == "message.delta"]
+        terminals = [event for event in events if event["type"] == "message.complete"]
+        if (replay["snapshot_required"] or sequences != sorted(set(sequences)) or len(terminals) != 1
+                or len(deltas) < 2 or "".join(deltas) != answer):
+            raise RuntimeError("WebSocket replay lost ordering, a provider delta or the single terminal event")
+        after = rpc(successor, "session.resume", {**session, "display_projection": True})
+        for projection in ("messages", "display_messages"):
+            messages = after[projection]
+            if messages[:-2] != before[projection] or [(row["role"], row["content"]) for row in messages[-2:]] != [
+                    ("user", question), ("assistant", answer)]:
+                raise RuntimeError("native WebSocket reconnect changed the canonical transcript")
+        replayed = rpc(successor, "prompt.submit", {**session, "input_id": request_id, "text": question})
+        if replayed["admission_id"] != turn["admission_id"] or replayed["outcome"] != "completed":
+            raise RuntimeError("native WebSocket receipt replay did not return the committed turn")
+    print(f"Native canonical WebSocket epoch {epoch.epoch} verified ticket redemption, viewer loss, ordered event replay, "
+          "and the exact retained provider turn.", flush=True)
+
+
 def _read_asgi_profile(port, ticket, nonce, installation, epoch=None):
     status, headers, raw = _probe_http(port, ticket)
     body = json.loads(raw)
@@ -1195,7 +1294,7 @@ def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, instal
 
 
 def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale, *, abrupt=False, epoch=None,
-                           startupinfo=None, stop_storage=None):
+                           startupinfo=None, stop_storage=None, websocket_client=None):
     started = time.monotonic()
     with (windows.checked(scratch, directory=True, share_write=True),
           subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
@@ -1227,6 +1326,8 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
                 _require_listener_withdrawal(port)
                 print("Terminating the trusted storage owner withdrew the real runner and its listener.")
                 return grants[-1], epoch.instance
+            if websocket_client is not None:
+                websocket_client(port, grants, epoch)
             result = _check_asgi_requests(port, grants, nonce, installation, stale, epoch)
             if process.wait(timeout=6):
                 raise RuntimeError("canonical readiness server did not drain")
@@ -1360,8 +1461,10 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
             stop = interrupt if recovery == "seed" else None
             if recovery == "turn-crash":
                 stop = partial(_stop_provider_owner, interrupt, withdrawn)
+            websocket_client = (partial(_verify_diagnostic_websocket, runtime, prefix / "code/uv.lock")
+                                if attempt in {1, 4} else None)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
-                                             startupinfo=startup, stop_storage=stop)
+                                             startupinfo=startup, stop_storage=stop, websocket_client=websocket_client)
             report = _listener_worker_report(scratch).splitlines()
             digest = _attestation(report, "trusted canonical transcript digest ")
             if transcript is not None and digest != transcript:

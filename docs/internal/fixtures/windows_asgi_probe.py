@@ -22,11 +22,13 @@ from elnox_gateway import _desktop_routes
 from gateway.run_api import GatewayRuntimeAPI
 from gateway.runtime_bootstrap import TicketStore
 from gateway.session_authorities import SessionAuthorities
+from windows_diagnostic_socket import DiagnosticSocket, FRAME_LIMIT
 from windows_iocp_probe import run
 
 
 _PROFILE_ROUTE = "/api/profiles/active"
 _HEADER_LIMIT = 4096
+_SOCKET_EPOCHS = frozenset({1, 4})
 
 
 class ReadinessProbe:
@@ -58,6 +60,8 @@ class ReadinessProbe:
         self.runner.session_runtime_descriptor = descriptor
         self.home = home
         self.host = f"127.0.0.1:{port}"
+        self.socket = (DiagnosticSocket(self.host, epoch, self.runner.admitted_sessions)
+                       if epoch is not None and epoch.epoch in _SOCKET_EPOCHS else None)
         routes = _desktop_routes(self.runner, self.host, home, "fenko", installation)
         app = Starlette(routes=[route for route in routes if route.path == _PROFILE_ROUTE])
         app.router.redirect_slashes = False
@@ -71,6 +75,8 @@ class ReadinessProbe:
         def mint(purpose):
             return self.store.mint(profile_id=str(self.home), subject=f"fixture:{self.generation}", purpose=purpose)
 
+        if self.socket is not None:
+            return mint("native-http"), mint("native-http"), self.socket.mint(), self.socket.mint()
         unexpected = mint("interactive") if self.epoch is None else token_urlsafe(32)
         return mint("native-http"), mint("native-http"), unexpected, mint("native-http")
 
@@ -78,11 +84,16 @@ class ReadinessProbe:
         self.runner.session_runtime_descriptor["state"] = "draining"
         self.runner._draining = True
         self.store.revoke()
+        if self.socket is not None:
+            self.socket.tickets.revoke()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             if scope["type"] == "websocket":
-                await send({"type": "websocket.close", "code": 1008})
+                if self.socket is None:
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await self.socket(scope, receive, send)
             return
         if scope.get("raw_path") != _PROFILE_ROUTE.encode("ascii"):
             await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
@@ -235,13 +246,12 @@ def _verify_canonical_turns(repository, epoch):
     full = (*first, ("user", "Again?"), ("assistant", "Fenko again"))
     recovered = (*full, ("user", "Next?"), ("assistant", "Fenko again"))
     if epoch.epoch == 1:
-        return {"first": _exercise_turn(repository, "turn-one", "Name?", "Fenko", first)}
+        return {}  # The native WebSocket client runs this turn after listener admission.
     if epoch.epoch in {2, 3}:
         _exercise_interrupted_provider(repository, cancel=epoch.epoch == 2)
         return {"first": _turn_history(repository, first)}
     if epoch.epoch == 4:
-        return {"first": _turn_history(repository, first),
-                "both": _exercise_turn(repository, "turn-two", "Again?", "Fenko again", full)}
+        return {"first": _turn_history(repository, first)}
     if epoch.epoch == 5:
         if repository.turn("turn-two", "Again?")["response"] != "Fenko again":
             raise RuntimeError("fresh authority did not replay the previous epoch's successful settlement")
@@ -437,7 +447,9 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
         for stage, digest in getattr(probe.runner, "text_turn_digests", {}).items():
             record(f"trusted canonical provider history {stage} {digest}")
         record(f"real GatewayRunner profile construction completed in {round((perf_counter() - started) * 1000)} ms")
-    config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,
+    config = uvicorn.Config(probe, http="h11", ws="websockets-sansio" if probe.socket else "none",
+                            ws_max_size=FRAME_LIMIT, ws_max_queue=2, ws_per_message_deflate=False,
+                            lifespan="off", log_config=None,
                             proxy_headers=False, access_log=False, h11_max_incomplete_event_size=_HEADER_LIMIT,
                             timeout_graceful_shutdown=2)
     server = uvicorn.Server(config)
@@ -449,7 +461,14 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
     try:
         acknowledge(probe.mark_ready())
         record("canonical authenticated profile route ready over the original Windows socket")
-        await asyncio.wait_for(probe.complete.wait(), timeout=8)
+        await asyncio.wait_for(probe.complete.wait(), timeout=18 if probe.socket else 8)
+        if probe.socket is not None:
+            history = (("user", "Name?"), ("assistant", "Fenko"))
+            if epoch.epoch == 4:
+                history += (("user", "Again?"), ("assistant", "Fenko again"))
+            digest = _turn_history(probe.runner.admitted_sessions, history)
+            stage = "first" if epoch.epoch == 1 else "both"
+            record(f"trusted canonical provider history {stage} {digest}")
     finally:
         probe.drain()
         await server.shutdown(sockets=[listener])

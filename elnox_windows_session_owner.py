@@ -535,6 +535,21 @@ class SessionOwner:
             reply["target"] = target
         return 0, reply
 
+    def _replay_provider_session(self, raw):
+        from gateway.session_contract import SessionRef
+
+        epoch, separator, sequence = raw.partition(b"\0")
+        if not separator or not re.fullmatch(rb"[A-Za-z0-9_.:-]{0,80}", epoch) or not re.fullmatch(rb"[0-9]{1,10}", sequence):
+            return Refusal.INPUT, None
+        session_id = self._turn_provider[0]
+        ref = SessionRef(self._authority.profile_id, session_id)
+        try:
+            self._authority.authorize(self._actor, ref, "session:read")
+        except AuthorityRefusal:
+            return Refusal.AUTHORITY, None
+        result = self._authority.sessions[session_id].event_stream.since(epoch.decode("ascii") or None, int(sequence))
+        return 0, {**result, "open_requests": []}
+
     async def _dispatch(self, tag, body):
         if tag == Operation.RECOVERY and not body and not self._initialized:
             self._initialized = True
@@ -556,6 +571,8 @@ class SessionOwner:
                 return await self._turn(body, streaming=tag == Operation.START_TURN)
             if tag in {Operation.TURN_EVENTS, Operation.INTERRUPT_TURN}:
                 return await self._turn_control(tag, body)
+            if tag == Operation.SESSION_REPLAY:
+                return self._replay_provider_session(body)
         if tag == Operation.RECOVERED and not body and self._authority is not None:
             return 0, {"bindings": list(self._bound.values())}
         if self._authority is not None:

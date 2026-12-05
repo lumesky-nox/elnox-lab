@@ -25,6 +25,7 @@ _CANONICAL_SOURCES = frozenset({
     "hermes_cli/__init__.py", "hermes_cli/_startup_fast.py", "hermes_cli/browser_credential.py",
     "hermes_cli/release_channels.py", "hermes_cli/steward.py", "hermes_cli/update_channel.py",
     "hermes_cli/version_info.py", "hermes_cli/web_session_sockets.py",
+    "hermes_cli/web_server_boundary.py",
     "hermes_cli/dashboard_auth/__init__.py", "hermes_cli/dashboard_auth/base.py",
     "hermes_cli/dashboard_auth/native_http.py", "hermes_cli/dashboard_auth/registry.py",
     "hermes_constants.py", "hermes_yaml.py", "persistence/__init__.py", "persistence/core/__init__.py",
@@ -39,7 +40,7 @@ _CANONICAL_SOURCES = frozenset({
 _CANONICAL_ARCHIVE = "canonical-source.zip"
 _RUNTIME_PACKAGES = frozenset({
     "anyio", "certifi", "click", "colorama", "h11", "httpcore", "httpx", "idna", "markdown-it-py", "mdurl",
-    "pygments", "python-dotenv", "rich", "ruamel-yaml", "starlette", "typing-extensions", "tzdata", "uvicorn",
+    "pygments", "python-dotenv", "rich", "ruamel-yaml", "starlette", "typing-extensions", "tzdata", "uvicorn", "websockets",
 })
 
 
@@ -298,7 +299,7 @@ def _stage_runtime(runtime, resolver, canonical, installation):
     (runtime / f"{python_tag}._pth").write_text("\n".join(search) + "\n", encoding="ascii")
     prelude = f"APPROVED_HTTP_WHEELS = {wheels!r}\nAPPROVED_INSTALLATION = {installation!r}\n"
     (runtime / "bootstrap.py").write_text(prelude + _ENTRY, encoding="utf-8")
-    for name in ("windows_listener_probe.py", "windows_iocp_probe.py", "windows_asgi_probe.py"):
+    for name in ("windows_listener_probe.py", "windows_iocp_probe.py", "windows_asgi_probe.py", "windows_diagnostic_socket.py"):
         shutil.copyfile(Path(__file__).resolve().with_name(name), runtime / name)
     shutil.copyfile(resolver, runtime / "product_ownership.py")
 

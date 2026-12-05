@@ -30,7 +30,7 @@ _LOCAL_PRINCIPAL = "elnox-local-recovery-fixture"
 _LOCAL_REQUEST = "before-owner-loss"
 _LIVE_REQUEST = "active-live-authority"
 _PROVIDER_REQUEST = "trusted-text-provider"
-_LEGACY_COLUMNS = ("last_read_at", "prompt_cache_clock")
+_LEGACY_COLUMNS = ("billing_mode", "prompt_cache_clock")
 
 
 def _assert_replacement_refused(paths):
