@@ -50,6 +50,26 @@ def test_rpath_resolves_exact_bundle_and_refuses_unknown_absolute_paths():
         macho.resolve(inventory, exe)
 
 
+def test_reviewed_build_rpath_is_refused_if_it_could_affect_loading():
+    exe = "python/bin/python3.14"
+    jpeg = "site/PIL/.dylibs/libjpeg.62.4.0.dylib"
+    sibling = "site/PIL/.dylibs/sibling.dylib"
+    origin = "pillow-13.0.0-cp314-cp314-macosx_11_0_arm64.whl"
+    build_path = "/Users/runner/work/Pillow/Pillow/build/deps/darwin/lib"
+    inventory = {exe: macho.inspect(_thin(0x0100000C, 2), "arm64"),
+                 sibling: macho.inspect(_thin(0x0100000C, 6), "arm64")}
+    for mode in ("@loader_path", "@rpath"):
+        image = _thin(0x0100000C, 6, _load_path(0x8000001C, build_path), _load_path(0x8000001C, "@loader_path/."),
+                      _load_path(0xC, mode + "/sibling.dylib"))
+        inventory[jpeg] = {**macho.inspect(image, "arm64"), "origin": origin}
+        if mode == "@loader_path":
+            macho.resolve(inventory, exe)
+            assert inventory[jpeg]["inactiveBuildRpaths"] == [build_path]
+        else:
+            with pytest.raises(DistributionRefusal, match="build path could affect loader resolution"):
+                macho.resolve(inventory, exe)
+
+
 @pytest.mark.parametrize(("tags", "arch", "accepted"), [
     ("cp311-abi3-macosx_11_0_arm64", "arm64", True),
     ("cp311-abi3-macosx_11_0_arm64", "x64", False),
