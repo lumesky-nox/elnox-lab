@@ -53,9 +53,10 @@ def _record(windows, unique, path):
 
 
 @contextmanager
-def _files(windows, directory):
+def _files(windows, directory, *, share_write=False):
     with ExitStack() as pins:
-        yield {name: pins.enter_context(windows.checked(directory / name, directory=False)) for name in _MEMBERS}
+        yield {name: pins.enter_context(windows.checked(directory / name, directory=False, share_write=share_write))
+               for name in _MEMBERS}
 
 
 def _copy_member(windows, source, destination):
@@ -283,12 +284,11 @@ def maintain(windows, store, context, unique, admit, *, operation, request, epoc
         root = database.parent / store["_MAINTENANCE"]
         root.mkdir(mode=0o700, exist_ok=True)
         with (windows.checked(root, directory=True) as (_, root_id),
-              windows.checked(database.parent / store["_LOCK"], directory=False) as (_, lease_id)):
-            with _files(windows, database.parent) as files:
-                original = _identities(files)
+              windows.checked(database.parent / store["_LOCK"], directory=False) as (_, lease_id),
+              _files(windows, database.parent, share_write=True) as files):
             binding = {"version": 1, "installation": context["identity"], "profile": context["profile"],
                        "receipt": {"id": list(receipt_id), "sha256": sha256(windows.read_record(receipt, 65536)).hexdigest()},
-                       "authority": [epoch, instance], "lease": list(lease_id), "original": original,
+                       "authority": [epoch, instance], "lease": list(lease_id), "original": _identities(files),
                        "root": list(root_id), "operation": operation, "request": request,
                        "destination": "quarantined" if operation == "quarantine" else f"repair-{request}"}
             return _Maintenance(windows, store, unique, database, root, binding).run()
