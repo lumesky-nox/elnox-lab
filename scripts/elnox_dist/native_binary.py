@@ -49,7 +49,7 @@ def inspect(data: bytes) -> Image | None:
     return Image(system, targets[cpu])
 
 
-def pe_imports(data: bytes, *, suffixes: tuple[str, ...] = (".dll",)) -> list[str]:
+def pe_imports(data: bytes, *, suffixes: tuple[str, ...] = (".dll",), extra_name_chars: str = "") -> list[str]:
     """Resolve import and delay-import names through the file's section table."""
     header = pe_header(data)
     sections, = struct.unpack_from("<H", data, header + 6)
@@ -91,7 +91,7 @@ def pe_imports(data: bytes, *, suffixes: tuple[str, ...] = (".dll",)) -> list[st
             if end <= start:
                 raise DistributionRefusal("unterminated PE import name")
             name = data[start:end].decode("ascii").casefold()
-            if not name.endswith(suffixes) or not all(char.isalnum() or char in "._-" for char in name):
+            if not name.endswith(suffixes) or not all(char.isalnum() or char in "._-" + extra_name_chars for char in name):
                 raise DistributionRefusal("unexpected PE DLL import name")
             names.add(name)
         else:

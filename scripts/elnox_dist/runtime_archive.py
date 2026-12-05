@@ -81,15 +81,16 @@ def atomic_output(path: Path):
             scratch.unlink()
 
 
-def write_package(path: Path, manifest: dict, members: dict[str, Member]) -> str:
+def write_package(path: Path, manifest: dict, members: dict[str, Member], *, stored: bool = False) -> str:
     check_names([MANIFEST, *members])
     raw = canonical_json(manifest)
-    with atomic_output(path) as stream, ZipFile(stream, "w", compression=ZIP_DEFLATED, compresslevel=5) as archive:
+    compression = ZIP_STORED if stored else ZIP_DEFLATED
+    with atomic_output(path) as stream, ZipFile(stream, "w", compression=compression, compresslevel=5) as archive:
         for name, item in [(MANIFEST, Member(raw)), *sorted(members.items())]:
             info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             info.create_system = 3
             info.external_attr = (stat.S_IFREG | (0o700 if item.executable else 0o600)) << 16
-            archive.writestr(info, item.data, compress_type=ZIP_DEFLATED, compresslevel=5)
+            archive.writestr(info, item.data, compress_type=compression, compresslevel=5)
     return digest(raw)
 
 
