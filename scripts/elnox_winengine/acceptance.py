@@ -116,14 +116,8 @@ def sqlite_check(scratch: Path) -> dict:
 
 
 def smoke(stage: Path, scratch: Path) -> None:
-    import ssl
-
     handles = configure(stage, stage / "application")
     manifest = json.loads((stage / "manifest.json").read_bytes())
-    for name in ("_sqlite3", "_ssl", "aiohttp", "cryptography.hazmat.bindings._rust", "_ruamel_yaml", "psutil",
-                 "watchfiles._rust_notify", "PIL._imaging", "pillow_heif", "pydantic_core", "winpty",
-                 "win32api", "win32file", "winrt.windows.foundation", "httptools", "nemo_relay"):
-        importlib.import_module(name)
     if sys.version.split()[0] != "3.14.9" or sysconfig.get_config_var("EXT_SUFFIX") != ".cp314-win_amd64.pyd":
         raise RuntimeError("unexpected Windows interpreter or extension ABI")
     images = manifest["native"]
@@ -134,6 +128,12 @@ def smoke(stage: Path, scratch: Path) -> None:
         binary = stage / relative
         if file_hash(binary) != expected["sha256"]:
             raise RuntimeError(f"staged native file differs: {relative}")
+    for name in ("_sqlite3", "_ssl", "aiohttp", "cryptography.hazmat.bindings._rust", "_ruamel_yaml", "psutil",
+                 "watchfiles._rust_notify", "PIL._imaging", "pillow_heif", "pydantic_core", "winpty",
+                 "win32api", "win32file", "winrt.windows.foundation", "httptools", "nemo_relay"):
+        importlib.import_module(name)
+    import ssl
+
     libraries = module_paths()
     sqlite_record = sqlite_check(scratch)
     path = Path(libraries["sqlite3.dll"]).resolve()

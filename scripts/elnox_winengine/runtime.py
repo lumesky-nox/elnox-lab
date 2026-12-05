@@ -28,6 +28,8 @@ APP_PIN = "8ead47b94a871c892d09238afee60d4b6819317f51b4a0618f8b7c04b98a69cc"
 PYTHON = "3.14.9+20261021"
 SQLITE_DLL = "python/DLLs/sqlite3.dll"
 SQLITE_EXT = "python/DLLs/_sqlite3.pyd"
+STARTUP_PATH = "python/python314._pth"
+STARTUP = b"Lib\nDLLs\n"
 NATIVE_SUFFIXES = (".dll", ".exe", ".pyd", ".drv", ".ocx", ".so", ".dylib")
 WHEEL_REVIEW = Path(__file__).with_name("wheels.json")
 LOCKS = ("pyproject.toml", "uv.lock", "pm/pyproject.toml", "pm/uv.lock", "pm/lock.json")
@@ -123,9 +125,13 @@ def _python_files(raw: bytes) -> dict:
             with stream:
                 files[name] = archive.Member(stream.read(), name.lower().endswith(NATIVE_SUFFIXES))
     archive.check_names(files)
-    required = {"python/python.exe", "python/python314.dll", SQLITE_DLL, SQLITE_EXT, "python/LICENSE.txt"}
+    required = {"python/python.exe", "python/python314.dll", SQLITE_DLL, SQLITE_EXT, "python/LICENSE.txt",
+                "python/Lib/os.py", "python/Lib/encodings/__init__.py"}
     if required - files.keys():
         raise source.DistributionRefusal("required Windows interpreter, SQLite or license file is missing")
+    if STARTUP_PATH in files:
+        raise source.DistributionRefusal("unexpected Windows interpreter path override in CPython input")
+    files[STARTUP_PATH] = archive.Member(STARTUP)
     return files
 
 
@@ -230,6 +236,7 @@ def _manifest(app: dict, app_files: dict, files: dict) -> dict:
             "publication": "unavailable", "source": app["source"], "stamp": app["stamp"],
             "application": {"archiveSha256": APP_ZIP, "manifestSha256": APP_PIN},
             "interpreter": {"version": PYTHON, "abi": ABI, "path": "python/python.exe",
+                            "searchPath": {"path": STARTUP_PATH, **interpreter[STARTUP_PATH].record()},
                             "notice": interpreter["python/LICENSE.txt"].record(),
                             "origin": specs["cpython.tar.gz"]["url"]},
             "locks": {name: app_files[name].record() for name in LOCKS},
