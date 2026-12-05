@@ -14,6 +14,7 @@ Windows activation require separate owner authorization.
 | Distribution merge | Two-parent checkpoint | `56542a936b4f768ab81d565a822adfb67efe3c9a` |
 | Combined source | Two-parent checkpoint | `86d253835f89d0a23ab4100fba2d1d03b5fc4fc0` |
 | Takeover baseline | `integration/rebrand-candidate` | `2fb8154cb828a75e9bfdfe3125fc570ac00ef04c` |
+| Later distribution inspection | `engineering/rebrand-distribution` | `d0831334e27bc1e62a82db960fc8587e9a7ff2ac` |
 
 Both source branches descend from the pinned base. The Windows tip adds a
 handoff commit after the supplied `0543823d` checkpoint. Both rehearsals
@@ -120,8 +121,16 @@ standard and opt-in WFP runs. [Native matrix](https://github.com/lumesky-nox/eln
 | Requires independent review | Qualify the final trust boundary for the worker, listener, broker, SQLite lifecycle and owner recovery alongside the exact runtime artifacts and eventual ticket path. Enrollment needs independent source and runtime pins plus verified loader paths and a reviewed receipt transition. [Windows review](WINDOWS_CANONICAL_WORKER_REVIEW.md) · [Enrollment interface](REBRAND_DISTRIBUTION_HANDOFF.md#integration-boundaries) |
 | Requires owner approval | Installed runtime enrollment or receipt mutation, production Windows chat and ticket issuance, real provider access, promotion, application identity, signing and distribution channel selection. [Owner actions](OWNER_ACTIONS.md) |
 
-Desktop verification still reports `missing-required-artifact`. The Desktop
-handoff calls for `app.asar` and
+The distribution branch advanced during the takeover. The candidate applied
+the two new commits covering the read-only Desktop inspector and its build
+evidence. Alt 2 compiled genuine inherited renderer and main outputs and
+the receipt-bound restricted main and preload at the starting integration
+revision. The inspection archive records the two component sets separately.
+The integrated Desktop inspection and packaging suite passed 34 tests with
+0 failures and 0 skips. The application result is `missing-required-artifact`.
+[Compiled components and release scope](REBRAND_DISTRIBUTION_HANDOFF.md#first-release-source-build-and-packaging-readiness) · [Test ledger](TEST_RESULTS.md#combined-candidate-takeover)
+
+The approved Desktop build requires `app.asar` and
 `app.asar.unpacked/`, compiled main, restricted preload and renderer,
 platform icon, loader and asset inventories, source/license notices, and
 `desktop-build.json` bound to the selected commit, tree, lock and hashes.

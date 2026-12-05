@@ -790,3 +790,10 @@ without alterations. The hosted source rehearsal passed all four jobs
 across Linux x64, Intel macOS, Apple Silicon and Windows x64. The Windows
 source scenarios use a synthetic Hermes peer. Live native Windows Hermes
 runtime overlap remains unverified. [Source rehearsal](https://github.com/lumesky-nox/elnox-lab/actions/runs/47511666613)
+
+After applying the two new distribution commits from `d0831334`, the
+integration candidate passed 34 Desktop inspection, distribution and
+layout tests across three files, with 0 failures and 0 skips. This set
+overlaps the earlier regression set. Alt 2's separately recorded Linux x64
+compile at `2fb8154c` supplies genuine components and an inspection ASAR.
+The approved, launchable application build remains unavailable. [Desktop build record](REBRAND_DISTRIBUTION_HANDOFF.md#first-release-source-build-and-packaging-readiness)
