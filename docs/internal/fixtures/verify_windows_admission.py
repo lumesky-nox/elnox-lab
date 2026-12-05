@@ -1486,7 +1486,7 @@ def _verify_durable_epoch(prefix, source, peer_fixture, launcher, runtime, gener
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
-        listener.settimeout(35)
+        listener.settimeout(95 if peer_fixture is not None else 35)
         endpoint = (launcher, str(listener.getsockname()[1]), proof)
         withdrawn, viewer_lost = Event(), Event()
         probe = pool.submit(_canonical_provider_rounds, listener, proof, withdrawn, viewer_lost)
@@ -1952,6 +1952,8 @@ def _exercise_sqlite_candidate(root):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--electron-dir", type=Path)
     parser.add_argument("--bundle", type=Path)

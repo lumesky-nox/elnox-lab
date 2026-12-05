@@ -242,7 +242,7 @@ class StockGateway:
             (root / directory).mkdir()
         base = f"http://127.0.0.1:{provider.server_port}"
         config = {
-            "gateway": {"multiplex_profiles": False},
+            "gateway": {"standalone": True},
             "model": {"provider": "custom", "default": "hermes-peer-model", "base_url": base + "/v1",
                       "key_env": "OPENAI_API_KEY"},
             "platform_toolsets": {"cli": []}, "updates": {"check": False}, "model_catalog": {"enabled": False},
@@ -298,7 +298,7 @@ class StockGateway:
                 print(f"Stock Hermes live control {json.dumps(evidence)}", flush=True)
                 return identity
             Event().wait(0.15)
-        raise RuntimeError(f"stock Hermes never became ready: {self.log.read_text(errors='replace')[-6000:]}")
+        raise RuntimeError(f"stock Hermes never became ready: {self.log.read_text(encoding='utf-8', errors='replace')[-6000:]}")
 
     def turn(self, prompt=None, previous=None):
         values = {"prompt": prompt, "session": previous["session"] if previous else None,

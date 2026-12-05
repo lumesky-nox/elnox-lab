@@ -480,7 +480,9 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
     try:
         acknowledge(probe.mark_ready())
         record("canonical authenticated profile route ready over the original Windows socket")
-        await asyncio.wait_for(probe.complete.wait(), timeout=18 if probe.socket else 8)
+        # Epoch four also hosts two ordered starts of the independent stock peer.
+        timeout = 90 if epoch is not None and epoch.epoch == 4 else 18 if probe.socket else 8
+        await asyncio.wait_for(probe.complete.wait(), timeout=timeout)
         if probe.socket is not None:
             history = (("user", "Name?"), ("assistant", "Fenko"))
             if epoch.epoch == 4:

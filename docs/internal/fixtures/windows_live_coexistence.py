@@ -104,10 +104,11 @@ class Coexistence:
 
     def observe(self, attempt, owner, supervisor, worker, port):
         if attempt == 4:
+            self.reverse_elnox_port = port
             if _stock_home_digest(self.stock.home) != self.stopped_stock_files:
                 raise RuntimeError("running elnox changed the stopped stock Hermes profile bytes")
             self.stock.start()
-            restarted = self.stock.ready(timeout=9)
+            restarted = self.stock.ready()
             if (restarted["instance_id"] == self.first_identity["instance_id"] or
                     self.stock.turn(previous=self.overlap) != self.overlap):
                 raise RuntimeError("stock restart changed the committed transcript or terminal receipt")
@@ -146,9 +147,19 @@ class Coexistence:
         elif attempt == 2:
             self.evidence.add("elnox survived stock mid-stream process death")
         elif attempt == 4:
-            _exact_stock_turn(self.pending.result(timeout=10), REVERSE, self.stock.provider)
+            reverse = _exact_stock_turn(self.pending.result(timeout=12), REVERSE, self.stock.provider)
             self.pending = None
-            self.evidence.update(("elnox-first", "stock exact restart receipt and transcript"))
+            previous = self.stock.identity
+            self.stock.stop()
+            if self.listener_owners(urlsplit(previous["api_origin"]).port):
+                raise RuntimeError("stock orderly shutdown left its listener bound")
+            self.stock.start()
+            restarted = self.stock.ready()
+            if restarted["instance_id"] == previous["instance_id"] or self.stock.turn(previous=reverse) != reverse:
+                raise RuntimeError("repeated elnox-first startup changed the stock instance or retained receipt")
+            if not self.listener_owners(self.reverse_elnox_port):
+                raise RuntimeError("stock orderly restart withdrew the live elnox listener")
+            self.evidence.update(("elnox-first and repeated reverse startup", "stock exact restart receipt and transcript"))
 
     def after_epoch(self, attempt):
         if attempt == 6:
