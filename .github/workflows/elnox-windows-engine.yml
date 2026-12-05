@@ -20,8 +20,8 @@ jobs:
     env:
       ELNOX_SOURCE: 3e0db16ef73f236fb03ca2595e5f1f4dea0de0ca
       ELNOX_APPLICATION_PIN: 8ead47b94a871c892d09238afee60d4b6819317f51b4a0618f8b7c04b98a69cc
-      ELNOX_RUNTIME_PIN: 2b49aeec8c7956f0ef36d26b559a4aaac934dc8d62002ce7401d046046c91c5d
-      ELNOX_RUNTIME_ZIP: 8c3eb9a325d73ba65abc17d5d34d50859bf5800672a34d44f9c4d578d84c8ef6
+      ELNOX_RUNTIME_PIN: 57a820c5eba717d577d7e8af84519df82e829aeab2ab4e6ce76bd82436eaf7f7
+      ELNOX_RUNTIME_ZIP: 1d00c099db769bc6bc83393fdb456d900ad1f491672c8616a54b74c0c20c516b
       ELNOX_GIT_PIN: 9dd04a608ceb5f6ab32a73709e0ecb159d211da71b697c45ff81f6dd0c6b49c7
       ELNOX_STOCK_REF: a6d60eda2aa6d0bf59189a79647ca8e35600a141
     steps:
@@ -78,6 +78,7 @@ jobs:
           try {
             Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
             icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)M" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            icacls.exe "$lane\stage" /grant:r "*$($user.SID):(OI)(CI)M" /T | Out-Null
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
             $stdout = "$lane\native-stdout.log"

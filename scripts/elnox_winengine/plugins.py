@@ -1,6 +1,7 @@
 """Exercise the inherited Windows plugin operations with a local reviewed fixture."""
 
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -80,79 +81,101 @@ def catalog_entry(scratch: Path, action: str):
     return entry, repo + "#extensions/parity-proof", pins
 
 
-def exercise(profile: Path, action: str, entry, location: str, pins: dict) -> None:
-    destination = profile / "plugins/parity-proof"
-    if action == "bundled":
-        assert running_hermes_version() == "0.23.6"
-        cli("enable", "security-guidance")
-        row = listing()["security-guidance"]
-        assert row["enabled"] and row["source"] == "bundled" and row["hooks"] == 2, row
-    elif action in {"install", "stock-install"}:
-        if action == "stock-install":
-            cli("install", location, "--ref", pins["first"], "--no-enable")
-        else:
-            cli("install", "parity-proof", "--no-enable")
-        row = listing()["parity-proof"]
-        assert not row["enabled"] and row["tools"] == 0, row
-        assert (destination / "version.txt").read_text() == "1.0.0"
-        assert not (destination / "outside.txt").exists()
-    elif action == "enable":
+@dataclass(frozen=True)
+class Fixture:
+    profile: Path
+    entry: plugin_catalog.PluginCatalogEntry
+    location: str
+    pins: dict[str, str]
+
+    @property
+    def target(self) -> Path:
+        return self.profile / "plugins/parity-proof"
+
+
+def bundled(fixture: Fixture):
+    assert running_hermes_version() == "0.23.6"
+    cli("enable", "security-guidance")
+    row = listing()["security-guidance"]
+    assert row["enabled"] and row["source"] == "bundled" and row["hooks"] == 2, row
+
+
+def install(fixture: Fixture, *, external: bool = False):
+    if external:
+        cli("install", fixture.location, "--ref", fixture.pins["first"], "--no-enable")
+    else:
+        cli("install", "parity-proof", "--no-enable")
+    row = listing()["parity-proof"]
+    assert not row["enabled"] and row["tools"] == 0, row
+    assert (fixture.target / "version.txt").read_text() == "1.0.0"
+    assert not (fixture.target / "outside.txt").exists()
+
+
+def enable(fixture: Fixture):
+    cli("enable", "parity-proof")
+    row = listing()["parity-proof"]
+    assert row["enabled"] and row["tools"] == 1, row
+    with plugin_db("parity-proof") as conn:
+        conn.execute("create table proof (data text)")
+        conn.execute("insert into proof values ('retained')")
+
+
+def update(fixture: Fixture):
+    cli("update", "parity-proof")
+    assert (fixture.target / "version.txt").read_text() == "1.0.1"
+    meta = json.loads((fixture.profile / "plugins/.install-metadata.json").read_bytes())["parity-proof"]
+    assert meta["revision"] == meta["catalog"]["pin"] == fixture.pins["second"]
+    with plugin_db("parity-proof") as conn:
+        assert conn.execute("select data from proof").fetchone()[0] == "retained"
+
+
+def remove(fixture: Fixture):
+    cli("disable", "parity-proof")
+    assert not listing()["parity-proof"]["enabled"]
+    cli("remove", "parity-proof")
+    assert not fixture.target.exists()
+    assert (fixture.profile / "plugin-data/parity-proof/data.db").is_file()
+
+
+def defaults(fixture: Fixture):
+    from hermes_cli.config import load_config
+
+    home = fixture.profile
+    assert "parity-proof" not in listing() and not (home / "plugin-data/parity-proof").exists()
+    assert install_defaults(home, entries=[fixture.entry]).get("skipped") == "lazy-installs-disabled"
+    os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "0"
+    (home / "config.yaml").write_bytes(b"plugins:\n  disabled: [parity-proof]\n")
+    for _ in range(2):
+        assert install_defaults(home, entries=[fixture.entry]) == {"installed": [], "owed": []}
+    assert "parity-proof" in load_config()["plugins"]["disabled"] and not fixture.target.exists()
+
+
+def missing_dependency(fixture: Fixture):
+    cli("install", fixture.location, "--ref", fixture.pins["missing"], "--no-enable")
+    try:
         cli("enable", "parity-proof")
-        row = listing()["parity-proof"]
-        assert row["enabled"] and row["tools"] == 1, row
-        with plugin_db("parity-proof") as conn:
-            conn.execute("create table proof (data text)")
-            conn.execute("insert into proof values ('retained')")
-    elif action == "update":
-        cli("update", "parity-proof")
-        assert (destination / "version.txt").read_text() == "1.0.1"
-        meta = json.loads((profile / "plugins/.install-metadata.json").read_bytes())["parity-proof"]
-        assert meta["revision"] == meta["catalog"]["pin"] == pins["second"]
-        with plugin_db("parity-proof") as conn:
-            assert conn.execute("select data from proof").fetchone()[0] == "retained"
-    elif action == "remove":
-        cli("disable", "parity-proof")
-        assert not listing()["parity-proof"]["enabled"]
-        cli("remove", "parity-proof")
-        assert not destination.exists() and (profile / "plugin-data/parity-proof/data.db").is_file()
+    except DependencyConflict as exc:
+        assert "elnox-local-fixture-package-absent==1.0.0" in str(exc), exc
     else:
-        policies(profile, action, entry, location, pins)
+        raise RuntimeError("offline plugin with a missing dependency was admitted")
+    assert not listing()["parity-proof"]["enabled"]
 
 
-def policies(profile: Path, action: str, entry, location: str, pins: dict) -> None:
-    target = profile / "plugins/parity-proof"
-    if action == "defaults":
-        assert "parity-proof" not in listing() and not (profile / "plugin-data/parity-proof").exists()
-        assert install_defaults(profile, entries=[entry]).get("skipped") == "lazy-installs-disabled"
-        os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "0"
-        (profile / "config.yaml").write_bytes(b"plugins:\n  disabled: [parity-proof]\n")
-        for _ in range(2):
-            assert install_defaults(profile, entries=[entry]) == {"installed": [], "owed": []}
-        from hermes_cli.config import load_config
+def refusal(fixture: Fixture, case: str):
+    arguments = {
+        "wrong-sha": (fixture.location, "--ref", "1" * 40),
+        "bad-path": (fixture.location.replace("#extensions", "#../extensions"), "--ref", fixture.pins["first"]),
+        "incompatible": ("parity-proof",),
+        "removed": (fixture.location, "--ref", fixture.pins["removed"]),
+    }
+    refused("install", *arguments[case], "--no-enable")
+    assert not fixture.target.exists() and not (fixture.profile / "plugins/or-picker").exists()
 
-        assert "parity-proof" in load_config()["plugins"]["disabled"]
-    elif action == "wrong-sha":
-        refused("install", location, "--ref", "1" * 40, "--no-enable")
-    elif action == "bad-path":
-        refused("install", location.replace("#extensions", "#../extensions"), "--ref", pins["first"], "--no-enable")
-    elif action == "incompatible":
-        refused("install", "parity-proof", "--no-enable")
-    elif action == "removed":
-        refused("install", location, "--ref", pins["removed"], "--no-enable")
-        assert not (profile / "plugins/or-picker").exists()
-    elif action == "missing-dep":
-        cli("install", location, "--ref", pins["missing"], "--no-enable")
-        try:
-            cli("enable", "parity-proof")
-        except DependencyConflict as exc:
-            assert "elnox-local-fixture-package-absent==1.0.0" in str(exc), exc
-        else:
-            raise RuntimeError("offline plugin with a missing dependency was admitted")
-        assert not listing()["parity-proof"]["enabled"]
-        return
-    else:
-        raise ValueError(action)
-    assert not target.exists()
+
+ACTIONS = {
+    "bundled": bundled, "install": install, "stock-install": lambda fixture: install(fixture, external=True),
+    "enable": enable, "update": update, "remove": remove, "defaults": defaults, "missing-dep": missing_dependency,
+}
 
 
 def main():
@@ -167,7 +190,12 @@ def main():
     plugin_catalog.fetch_live_catalog = lambda **kwargs: None
     fixture_worker(args.stage, args.application, args.profile, args.scratch)
     entry, location, pins = catalog_entry(args.scratch, args.action)
-    exercise(args.profile, args.action, entry, location, pins)
+    fixture = Fixture(args.profile, entry, location, pins)
+    handler = ACTIONS.get(args.action)
+    if handler is None:
+        refusal(fixture, args.action)
+    else:
+        handler(fixture)
     print(f"PROOF Windows plugin {args.action}", flush=True)
 
 
