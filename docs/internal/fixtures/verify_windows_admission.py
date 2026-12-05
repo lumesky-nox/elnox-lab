@@ -1355,6 +1355,8 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
             if abrupt:
                 _terminate_asgi_supervisor(process, windows, pid, port, grants[0], nonce, installation)
                 return None
+            if websocket_client is not None:
+                websocket_client(port, grants, epoch)
             if stop_storage is not None:
                 with _live_worker(windows, pid) as (kernel, handle):
                     _read_asgi_profile(port, grants[0], nonce, installation, epoch)
@@ -1369,8 +1371,6 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
                 _require_listener_withdrawal(port)
                 print("Terminating the trusted storage owner withdrew the real runner and its listener.")
                 return grants[-1], epoch.instance
-            if websocket_client is not None:
-                websocket_client(port, grants, epoch)
             result = _check_asgi_requests(port, grants, nonce, installation, stale, epoch)
             if process.wait(timeout=6):
                 raise RuntimeError("canonical readiness server did not drain")
