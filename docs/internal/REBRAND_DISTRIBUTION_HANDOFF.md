@@ -5,10 +5,10 @@
 This milestone started at `19e094126e234ed112e83ba4c40a946c62c4e498`. The
 reviewed Alt 1 runtime branch was `01f64a390749fe84ffea535355d62a6fad883b05`.
 Its Windows diagnostics used CPython 3.13.17, a narrow pure HTTP graph from
-`uv.lock), and diagnostic SQLite 3.50.4. The Windows handoff still calls for
-a patched, qualified trusted SQLite dependency and native transaction
-lifecycle acceptance. The reviewed tree supplies no approved patched binary,
-patch recipe or trusted package digest. [Alt 1 blockers](https://github.com/lumesky-nox/elnox-lab/blob/01f64a390749fe84ffea535355d62a6fad883b05/docs/internal/BLOCKERS.md)
+`uv.lock`, and diagnostic SQLite 3.50.4. Alt 1 subsequently documented a pinned
+upstream SQLite 3.54.1 x64 candidate at
+`9d3a776333fff739ab919e95d851aab8c0fd4356`. Trusted-store qualification
+still depends on native file-lifecycle acceptance. [Alt 1 baseline blockers](https://github.com/lumesky-nox/elnox-lab/blob/01f64a390749fe84ffea535355d62a6fad883b05/docs/internal/BLOCKERS.md) · [Alt 1 SQLite review](https://github.com/lumesky-nox/elnox-lab/blob/9d3a776333fff739ab919e95d851aab8c0fd4356/docs/internal/WINDOWS_CANONICAL_WORKER_REVIEW.md#sqlite-artifact-and-file-lifecycle)
 
 ### Formats and commands
 
@@ -60,7 +60,7 @@ against their selected versions. [Desktop staging evidence](DISTRIBUTION.md#desk
 
 ### Native evidence and limits
 
-The final verified code checkpoint was `cbff75a9555b96912ad716b8677ba17033b58f3c`.
+The five-target runtime code checkpoint was `cbff75a9555b96912ad716b8677ba17033b58f3c`.
 The native workflow completed the source, runtime, loader, candidate and
 local-feed checks on all five declared targets. Windows ran the loader check
 as a standard user and confirmed the diagnostic SQLite DLL location.
@@ -79,11 +79,13 @@ The first runtime run passed both Linux lanes. The macOS jobs stopped on an
 empty array under Bash 3.2 with nounset enabled. Windows correctly rejected
 elevated staging. The final run uses portable argument handling and runs the
 Windows check under its own standard user. Each successful job uploaded
-JSON evidence with three-day retention. The Cloud workspace received HTTP
-403 when downloading those artifacts. [First runtime run](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489159166) · [Final runtime evidence](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249)
+JSON evidence with three-day retention. All five retrieved evidence ZIPs
+matched the published artifact SHA-256 values. Their candidate and local plan
+records verified the selected target and reported `activation: unavailable`.
+Each candidate SBOM contained 21 components. [First runtime run](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489159166) · [Final runtime evidence](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249)
 
-The final local matrix passed 183 tests with zero failures and one
-Windows-only legacy staged-Git skip. The source acceptance workflow also
+The final Linux-hosted regression matrix passed 182 tests with zero failures
+and eight platform-specific skips. The source acceptance workflow also
 passed its four native lanes on the runtime code checkpoint. Tests covered
 lock substitutions, altered source and runtime inputs, tampered notices and
 native images, cross-architecture selection, stale or revoked feed metadata,
@@ -92,8 +94,9 @@ injects `ENOSPC` and verifies cleanup. A partial archive fixture remains
 unaccepted and intact. The source acceptance lanes retain synthetic Hermes
 survivor checks. [Source acceptance](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760259)
 
-Locally, Linux x64 loaded CPython 3.14.9, SQLite 3.53.1 built into the
-interpreter, and OpenSSL 3.5.9. The interpreter requires glibc 2.17.
+All five native reports recorded CPython 3.14.9, SQLite 3.53.1 and OpenSSL
+3.5.9. SQLite came from a pinned staged DLL on Windows and was built into
+CPython on macOS and Linux. The local Linux x64 interpreter requires glibc 2.17.
 All native lanes verified the Python pin and the installed wheel import
 locations. The pinned wheel set is anyio 4.15.1, certifi 2026.10.19,
 click 8.5.0, colorama 0.4.6, h11 0.16.0, httpcore 1.0.9, httpx 0.28.1,
@@ -124,14 +127,76 @@ cached inputs. Final Desktop archives need platform-by-platform notice
 and copied-member inspection, including selected adapted code, assets and
 fonts.
 
+### Windows SQLite ABI candidate
+
+`elnox-sqlite-abi-candidate-v1` stages the SQLite project's upstream Windows
+x64 SQLite 3.54.1 DLL, export definition and public-domain notice. SQLite's
+upstream release includes the WAL-reset fix. The published archive provides a
+prebuilt DLL. The packager verifies its architecture, full export definition,
+ordinary imported DLL names and pinned payload hashes. This artifact has an
+unresolved trusted-store digest and a separate diagnostic format. [Upstream binary](https://sqlite.org/2026/sqlite-dll-win-x64-3540100.zip) · [WAL-reset fix](https://sqlite.org/wal.html#the_wal_reset_bug) · [SQLite copyright](https://sqlite.org/copyright.html)
+
+| Verified input or output | Digest |
+| --- | --- |
+| Upstream ZIP SHA-256 | `f436f53ad8f965af43f3817b42c99c0689e6787f6b7ace208fe38dab7ffc4971` |
+| Upstream ZIP SHA3-256 | `c2d09c8babb9399277055c057c97a53f1ffd7c5f11d0c1f2118ffdfa39f2daa4` |
+| Imported `sqlite3.dll` SHA-256 | `4b59d3cded9dc1608544160f3b4b10ac974c6ac0d6ffc23064e5f4c8dbd05aea` |
+| Upstream `sqlite3.def` SHA-256 | `4fd9c79ce52498bc69a2c588680888ece2dff33d47a949416da34148c660b6b5` |
+| Locally repeated candidate ZIP SHA-256 | `5713081251daa91905faa79bc1fb8129461ec14e8963ededdd02ba4317d30aef` |
+| Candidate manifest SHA-256 | `61647ec4c2645680bd97c37d7bb61ce0e327c4b12b111c166f4db5aff5af02bb` |
+
+Use `python -I -S -B scripts/elnox_sqlite_candidate.py acquire --output FILE`
+to retrieve the pinned upstream ZIP. Use `prepare --input FILE --output ZIP`
+offline and retain the printed manifest pin separately. `verify --package ZIP
+--pin SHA256` verifies the bundle. `compare` adds `--runtime ZIP --runtime-pin
+SHA256` and checks whether the DLL supplies the CPython extension's imported
+symbols. `native-check` takes the same arguments on Windows x64 under a
+standard user and loads the candidate only in a disposable copy of the verified
+runtime. It records the actual DLL hash and loaded extension path identity,
+SQLite version, source ID, compiler options and test capabilities.
+
+The local comparison found all 87 required `_sqlite3.pyd` imports among the
+379 upstream exports. Independent manifest repinning cannot authorize a
+substituted DLL. The focused runtime and SQLite suite passed 34 tests,
+including altered upstream bytes, substituted binaries, missing notices and
+truncated PE data.
+
+The Windows x64 job passed under a standard user at
+`9a8d56f506dcf6291725b0a678db5e393249a47d`. The loaded DLL and extension were
+`python/DLLs/sqlite3.dll` and `python/DLLs/_sqlite3.pyd`. CPython 3.14.9
+reported SQLite 3.54.1, `COMPILER=msvc-1951`, `THREADSAFE=1`, `ENABLE_FTS5`
+and source ID `2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76`.
+FTS5, JSON, WAL, checkpoint and backup checks passed against disposable
+databases. The job records the full observed compile options. Its evidence
+ZIP matched the published digest
+`a4632b6f32a8690ede3559530d66b81408806d744de9906a6d3487190368f40e`.
+The first job rejected a comparison of the reported CPython version with
+the full upstream build tag. The corrected comparison uses the reported
+version and verifies the exact build archive and binary digests separately.
+[First ABI job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47493568268/job/145591511997) · [Passing ABI job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47493782381/job/145592183737)
+
+Alt 1 still needs to qualify the selected DLL with its canonical worker
+interpreter and verify restricted file creation, mapping, cleanup and crash
+recovery. The official prebuilt archive and ABI evidence leave the complete
+upstream compiler invocation and the elnox native file-lifecycle approval
+unresolved.
+
 ### Integration boundaries
 
-The proposed enrollment request binds a fresh installed product and
-installation ID, expected receipt generation, target, canonical source
-commit and tree, source/runtime manifest digests, interpreter digest and
-native dependency digests. A trusted SQLite artifact digest and its approved
-build/patch provenance are required before using a persistent Windows
-store. The diagnostic manifest represents this field as unresolved.
+The proposed `elnox-native-artifact-enrollment-v1` request has the following
+required fields. These names describe the reviewed interface dependency.
+
+| Field | Required binding |
+| --- | --- |
+| `product`, `installation_id`, `target` | `elnox`, the exact receipt-bound installation and declared native target. |
+| `expected_receipt_generation` | Current durable generation read for this installation. |
+| `source_commit`, `source_tree`, `source_manifest_sha256` | Full approved Git object IDs and independently pinned source manifest. |
+| `runtime_manifest_sha256`, `interpreter_sha256` | Independently approved runtime manifest and exact installed interpreter bytes. |
+| `native_dependencies` | Each approved installation-relative path, role, target and SHA-256. |
+| `trusted_sqlite` | Required for persistent Windows stores. Bind candidate manifest, approved DLL SHA-256, source release, patch and build provenance, and native lifecycle approval reference. |
+
+All SHA-256 values use lowercase 64-character hexadecimal digits. The
+diagnostic manifest represents the trusted SQLite artifact as unresolved.
 Alt 1 independently revalidates the source, installed directory identity,
 all artifact bytes and loader paths at use time, then serializes an atomic
 receipt transition under the exclusive native lease. Generation changes
@@ -148,11 +213,17 @@ channels, revoked artifacts, incompatible targets or missing components.
 Every result reports `activation: unavailable`. Optional prefix
 verification is read-only and reuses the receipt-bound source planner.
 
-The next integration is an approved exact canonical source/runtime inventory
-and a qualified trusted Windows SQLite build handed to Alt 1. The release
-owner still selects the actual channel/ref, publisher, signing identities,
-feed and redistribution inventory. Keep the evidence-only rehearsal lane
-separate from publication and installed activation.
+1. Alt 2 and Alt 1 review the exact canonical source/runtime inventory and
+   agree on the worker interpreter and SQLite candidate pins. Alt 1 runs the
+   native lifecycle and recovery checks on that combination.
+2. Alt 1 owns the receipt-generation transition in a reviewed integration
+   commit after validating the artifact pins and native rollback behavior.
+3. Main reviews the versioned read-only plan JSON against the settings and
+   update surfaces in its own branch. Diagnostic candidates remain
+   unavailable for installed activation.
+4. The release owner approves the platform payloads and redistribution
+   inventory before selecting actual channel/ref, publisher, signing
+   identities and feed. The rehearsal lanes emit evidence only.
 
 Workstream Alt 2. Branch `engineering/rebrand-distribution` started from verified
 `origin/elnox-development` at `1527b04536eaa252f440ee302a81bc7f6ce59211`.
