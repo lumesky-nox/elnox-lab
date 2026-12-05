@@ -196,8 +196,11 @@ def _seed_storage_interruption(windows, database, scope, pin_wal, session_id):
             "legacy_version": SCHEMA_VERSION - 1}
 
 
-def _pause_storage_owner(stage):
-    print(json.dumps({"interrupted": stage}), flush=True)
+def _pause_storage_owner(stage, state=None):
+    marker = {"interrupted": stage}
+    if state is not None:
+        marker["state"] = state
+    print(json.dumps(marker), flush=True)
     sys.stdin.buffer.read(1)
     os._exit(87)  # The supervisor must terminate the process rather than releasing the boundary.
 
@@ -343,11 +346,31 @@ def _seed_maintenance(windows, database, scope, pin_wal, session_id, *, damage_f
             with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection, connection:
                 connection.execute("INSERT INTO messages_fts(messages_fts) VALUES ('delete-all')")
         state = _maintenance_state(store, session_id)
-    main_only = database.as_uri() + "?mode=ro&immutable=1"
-    with closing(sqlite3.connect(main_only, uri=True)) as connection:
-        if connection.execute("SELECT count(*) FROM messages").fetchone() != (0,):
-            raise RuntimeError("maintenance seed did not leave the committed transcript solely in WAL")
-    return {**state, "epoch": epoch, "instance": instance, "ids": _storage_ids(windows, database)}
+        main_only = database.as_uri() + "?mode=ro&immutable=1"
+        with closing(sqlite3.connect(main_only, uri=True)) as connection:
+            if connection.execute("SELECT count(*) FROM messages").fetchone() != (0,):
+                raise RuntimeError("maintenance seed did not leave the committed transcript solely in WAL")
+        _pause_storage_owner("maintenance-seed", {**state, "epoch": epoch, "instance": instance,
+                                                  "ids": _storage_ids(windows, database)})
+
+
+def _truncate_retained_pair(connection, database):
+    wal = database.with_name(database.name + "-wal")
+    probe = "windows_maintenance_read_probe"
+    connection.execute("PRAGMA wal_autocheckpoint=0")
+    connection.execute("INSERT INTO state_meta(key, value) VALUES (?, 'reader')", (probe,))
+    connection.commit()
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as reader:
+        reader.execute("BEGIN")
+        if reader.execute("SELECT value FROM state_meta WHERE key=?", (probe,)).fetchone() != ("reader",):
+            raise RuntimeError("the SQLite reader did not attach to the committed WAL snapshot")
+        connection.execute("PRAGMA busy_timeout=0")
+        if connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] != 1 or not wal.stat().st_size:
+            raise RuntimeError("SQLite reset a WAL that an active reader still needed")
+    connection.execute("DELETE FROM state_meta WHERE key=?", (probe,))
+    connection.commit()
+    if connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0) or wal.stat().st_size:
+        raise RuntimeError("SQLite did not reset the canonical WAL under its guarded lifecycle")
 
 
 def _inspect_maintenance(windows, database, scope, pin_wal, session_id, *, checkpoint=False):
@@ -359,14 +382,18 @@ def _inspect_maintenance(windows, database, scope, pin_wal, session_id, *, check
             connection.execute("BEGIN IMMEDIATE")
             health["fts_ok"] = _fts_healthy(connection)
             connection.rollback()
-            if checkpoint and connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0):
-                raise RuntimeError("SQLite did not reset the canonical WAL under its own guarded lifecycle")
+            if checkpoint:
+                _truncate_retained_pair(connection, database)
     return {**health, "ids": _storage_ids(windows, database)}
 
 
 def _maintenance_interrupt(module, windows, store, context, boundary):
     if boundary is None:
         return nullcontext()
+    if boundary == "invalid-repair":
+        from persistence.sqlite._state import repair
+
+        return patch.object(repair, "_strategy_rebuild_fts", lambda *_: None)
     if boundary == "repair-write":
         repair = module._repair_fts
         wal = Path(context["profile_home"]) / "state.db-wal"
@@ -795,7 +822,7 @@ def main():
     parser.add_argument("--epoch", type=int)
     parser.add_argument("--instance")
     parser.add_argument("--interrupt", choices=("before-plan", "planned", "first-file", "staged", "repair-write",
-                                                "repair-committed", "published"))
+                                                "repair-committed", "published", "invalid-repair"))
     args = parser.parse_args()
     if (args.recovery or args.provider_broker) and args.mode != "authority":
         parser.error("recovery and provider brokering require authority mode")

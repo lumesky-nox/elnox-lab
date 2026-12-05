@@ -1,6 +1,7 @@
 """Verify native SQLite maintenance with disposable standard-user installations."""
 
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -29,7 +30,8 @@ def _maintenance_case(root, source, foreign, operation):
     directory = Path(context["profile_home"]) / ".elnox-sqlite-maintenance"
     request = uuid4().hex
     seed = "seed-repair" if operation == "repair-fts" else "seed"
-    state = json.loads(_run_checked_subprocess([*command, request, "--maintenance", seed], prefix))
+    state = _terminate_storage_owner([*command, request, "--maintenance", seed], prefix,
+                                     "maintenance-seed", include_state=True)
     binding = ["--epoch", str(state.pop("epoch")), "--instance", state.pop("instance")]
     if state["pending"] != [["unknown", "unknown"], ["follower", "queued"]]:
         raise RuntimeError("native maintenance seed lacks the canonical FIFO fence")
@@ -62,6 +64,10 @@ def _verify_quarantine(root, source, foreign):
     final.rename(directory / "refused-destination-fixture")
     ready = json.loads((pending / "ready.json").read_bytes())
     stage = pending / ready["name"] / "state.db-wal"
+    alias = directory / "staged-alias-fixture"
+    os.link(stage, alias)
+    _maintenance_refused(quarantine, prefix, "hard-linked file")
+    alias.unlink()
     displaced = stage.with_suffix(".original")
     stage.rename(displaced)
     stage.write_bytes(displaced.read_bytes())
@@ -85,9 +91,8 @@ def _verify_fts_maintenance(root, source, foreign):
     prefix, directory, command, request, binding, state = _maintenance_case(root, source, foreign, "repair-fts")
     repair = [*command, request, "--maintenance", "repair-fts", *binding]
     inspect = [*command, request, "--maintenance", "inspect"]
-    if json.loads(_run_checked_subprocess(inspect, prefix)) != {**state, "fts_ok": False}:
-        raise RuntimeError("native repair fixture did not establish isolated FTS drift")
     _maintenance_refused([*repair[:-1], uuid4().hex], prefix, "stale Windows maintenance authority")
+    _maintenance_refused([*repair, "--interrupt", "invalid-repair"], prefix, "FTS repair failed content verification")
     for boundary in ("repair-write", "repair-committed", "published"):
         _terminate_storage_owner([*repair, "--interrupt", boundary], prefix, boundary)
     expected = {"published": f"repair-{request}"}

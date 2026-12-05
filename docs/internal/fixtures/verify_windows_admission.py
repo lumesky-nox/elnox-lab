@@ -537,7 +537,7 @@ def _verify_canonical_store(prefix, source):
           "orderly close and transcript restoration in a fresh process.")
 
 
-def _terminate_storage_owner(command, prefix, expected):
+def _terminate_storage_owner(command, prefix, expected, *, include_state=False):
     with subprocess.Popen(command, cwd=prefix, env=_environment(),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True) as process, ThreadPoolExecutor(max_workers=1) as pool:
@@ -546,7 +546,10 @@ def _terminate_storage_owner(command, prefix, expected):
             if not marker:
                 process.wait(timeout=5)
                 raise RuntimeError(f"storage owner exited before {expected}: {process.stderr.read()}")
-            if process.poll() is not None or json.loads(marker) != {"interrupted": expected}:
+            payload = json.loads(marker)
+            state = payload.pop("state", None) if include_state else None
+            if (process.poll() is not None or payload != {"interrupted": expected}
+                    or (include_state and not isinstance(state, dict))):
                 raise RuntimeError(f"storage owner missed its {expected} interruption boundary")
             _refused(prefix, "already leased", "gateway", "--probe-windows-session-lease")
         finally:
@@ -555,6 +558,7 @@ def _terminate_storage_owner(command, prefix, expected):
             process.wait(timeout=10)
         if process.returncode != 1:  # Windows subprocess.kill() uses TerminateProcess(handle, 1).
             raise RuntimeError(f"storage owner did not terminate at {expected}: {process.stderr.read()}")
+        return state
 
 
 def _verify_storage_interruptions(root, source, foreign):

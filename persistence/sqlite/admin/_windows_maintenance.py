@@ -84,6 +84,8 @@ def _connection(windows, pin_wal, database, original, *, writable=False):
             mode = "rw" if writable else "ro"
             connection = connections.enter_context(closing(sqlite3.connect(
                 database.as_uri() + f"?mode={mode}", uri=True, timeout=0, isolation_level=None)))
+            if writable:
+                connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
             connection.execute("PRAGMA temp_store=MEMORY")
             if connection.execute("PRAGMA journal_mode").fetchone() != ("wal",):
                 raise ValueError("Windows maintenance requires SQLite WAL mode")
