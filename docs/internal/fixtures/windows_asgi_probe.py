@@ -149,6 +149,17 @@ def _require_storage_refusal(storage, sequence, operation, binding, expected, bo
         raise RuntimeError(f"trusted session owner did not refuse operation with {expected.name}")
 
 
+def _expect_repository_refusal(repository, operation, expected, body=b""):
+    from elnox_windows_session_wire import SessionPipeRefused
+
+    try:
+        repository._request(operation, body)
+    except SessionPipeRefused as exc:
+        if exc.code is expected:
+            return
+    raise RuntimeError(f"trusted session repository did not refuse operation with {expected.name}")
+
+
 def _verify_trusted_sessions(runner, epoch, storage):
     from elnox_windows_session_wire import Operation, Refusal, TrustedSessions
 
@@ -185,13 +196,12 @@ def _verify_trusted_sessions(runner, epoch, storage):
     if repository.text_session is not None:
         runner.text_turn_digests = _verify_canonical_turns(repository, epoch)
     _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
-    sequence = repository._sequence + 1
-    _require_storage_refusal(storage, sequence, 255, binding, Refusal.OPERATION)
-    _require_storage_refusal(storage, sequence + 1, Operation.RESUME, binding, Refusal.INPUT, b"../state.db")
+    _expect_repository_refusal(repository, 255, Refusal.OPERATION)
+    _expect_repository_refusal(repository, Operation.RESUME, Refusal.INPUT, b"../state.db")
     foreign_id = f"elnox-runtime-foreign-{epoch.installation}".encode("ascii")
-    _require_storage_refusal(storage, sequence + 2, Operation.RESUME, binding, Refusal.MISSING, foreign_id)
-    _require_storage_refusal(storage, sequence + 3, Operation.RESOLVE, binding, Refusal.MISSING, foreign_id)
-    _require_storage_refusal(storage, sequence + 4, Operation.RESUME, binding, Refusal.MISSING, another_owner.encode())
+    _expect_repository_refusal(repository, Operation.RESUME, Refusal.MISSING, foreign_id)
+    _expect_repository_refusal(repository, Operation.RESOLVE, Refusal.MISSING, foreign_id)
+    _expect_repository_refusal(repository, Operation.RESUME, Refusal.MISSING, another_owner.encode())
     return hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
 
 
