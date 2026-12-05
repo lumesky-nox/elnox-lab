@@ -43,14 +43,17 @@ def _seed_hermes(peer):
 
 
 def _check_native(prefix, env):
-    if sys.platform == "win32":
-        launcher = [sys.executable, "-I", "-S", "-B", str(prefix / "code/elnox_bootstrap.py"),
-                    "cli", "--product-command", "--"]
-    else:
+    if sys.platform == "linux":
         launcher = [str(prefix / "bin/elnox")]
-    status = json.loads(_run([*launcher, "status"], env).stdout)
-    if not _run([*launcher, "version"], env).stdout.startswith("elnox"):
-        raise RuntimeError("wrong product version from installed launcher")
+        status = json.loads(_run([*launcher, "status"], env).stdout)
+        if not _run([*launcher, "version"], env).stdout.startswith("elnox"):
+            raise RuntimeError("wrong product version from installed launcher")
+    else:
+        launcher = [sys.executable, "-I", "-S", "-B", str(prefix / "code/elnox_bootstrap.py"), "cli"]
+        status = json.loads(_run(launcher, env).stdout)
+        version = _run([*launcher, "--product-command", "--", "version"], env, succeeds=False)
+        if "packaged commands require verified native platform tests" not in version.stderr:
+            raise RuntimeError("native bootstrap did not report its retained packaged CLI gate")
     if status["identity"]["product"] != "elnox" or status["profile"] != "fenko":
         raise RuntimeError("native receipt selected the wrong installation or profile")
     profiles = Path(status["data_root"]) / "profiles"
@@ -137,6 +140,16 @@ def main():
     tools = Path(__file__).resolve().parent
     root = args.scratch.resolve()
     root.mkdir(mode=0o700)
+    if sys.platform == "win32":
+        import ctypes
+
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            raise RuntimeError("the Windows source fixture must run as a standard user")
+        account = root / "account"
+        for directory in (account, account / "Temp", account / "Roaming", account / "Local"):
+            directory.mkdir()
+        os.environ.update(USERPROFILE=str(account), APPDATA=str(account / "Roaming"),
+                          LOCALAPPDATA=str(account / "Local"), TEMP=str(account / "Temp"), TMP=str(account / "Temp"))
     for hermes_first in (True, False):
         _coexistence(tools, root / str(hermes_first), package, pin, hermes_first=hermes_first)
     _recovery(tools, root / "recovery", package, pin)

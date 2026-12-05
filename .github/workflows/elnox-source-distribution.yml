@@ -79,6 +79,8 @@ jobs:
             icacls.exe $lane /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($user.SID):(OI)(CI)M"
             if ($LASTEXITCODE -ne 0) { throw 'Could not scope the disposable source rehearsal directory.' }
             Copy-Item scripts/elnox_dist, scripts/elnox_distribution.py, scripts/elnox_distribution_acceptance.py, scripts/install-elnox.ps1, scripts/install-elnox.cmd -Recurse -Destination $tools.FullName
+            Copy-Item elnox_bootstrap.py, elnox_provision.py, elnox_agents.py, product_ownership.py -Destination $tools.Parent.FullName
+            Copy-Item scripts/install_elnox.py, scripts/install_elnox_windows.py -Destination $tools.FullName
             $python = (Get-Command python.exe).Source
             git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
             if ($LASTEXITCODE -ne 0) { throw 'Could not record the local source authority.' }

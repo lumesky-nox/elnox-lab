@@ -6,9 +6,9 @@ import os
 from pathlib import Path
 import re
 import sys
-import tempfile
 
 from . import source
+from .staging import private_stage
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,7 @@ class InstalledSource:
     installation_id: str
     file_digests: dict[str, str]
     receipt_digest: str
+    foreign_roots: tuple[str, ...]
 
 
 def _windows_source(prefix: Path) -> InstalledSource:
@@ -65,10 +66,14 @@ def _checked_observation(record: dict, payloads: dict, digests: dict, raw: bytes
     # again against the parsed snapshot before trusting any build identity.
     from elnox_bootstrap import _unique_record
 
-    if (json.loads(raw, object_pairs_hook=_unique_record) != record or record.get("source_install_version") != 2
+    foreign = record.get("foreign_roots")
+    installation_id = record.get("installation_id")
+    if (not isinstance(installation_id, str) or not re.fullmatch(r"[0-9a-f]{32}", installation_id)
+            or not isinstance(foreign, list) or any(not isinstance(path, str) for path in foreign)
+            or json.loads(raw, object_pairs_hook=_unique_record) != record or record.get("source_install_version") != 2
             or any(record.get(key) != digests[name] for name, key in payloads.items())):
         raise source.DistributionRefusal("installed payload or receipt differs from its native inventory")
-    return InstalledSource(record["installation_id"], digests, source.digest(raw))
+    return InstalledSource(installation_id, digests, source.digest(raw), tuple(foreign))
 
 
 def observe(prefix: Path) -> InstalledSource:
@@ -105,8 +110,7 @@ def plan(prefix: Path, installation_id: str, repo: Path, installed: source.Sourc
     changed = [name for name in source.FILES if installed.files[name] != candidate.files[name]]
     installed_changes = [name for name in changed if name in state.file_digests]
     if rehearse:
-        with tempfile.TemporaryDirectory(prefix="elnox-upgrade-") as scratch:
-            staging = Path(scratch).resolve(strict=True)
+        with private_stage([prefix, *map(Path, state.foreign_roots), *other_prefixes]) as staging:
             source.stage(candidate, staging)
             if any((staging / name).read_bytes() != contents for name, contents in candidate.files.items()):
                 raise source.DistributionRefusal("rehearsal candidate changed in staging")

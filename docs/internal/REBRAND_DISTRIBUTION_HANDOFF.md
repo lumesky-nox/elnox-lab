@@ -82,6 +82,33 @@ with an exclusive native runtime lease, and a recovery protocol that covers
 interrupted replacement. The planner uses the retained native verifier for
 observations and leaves those interfaces unchanged.
 
+## Binary release identity input
+
+The [identity template](../../scripts/elnox_dist/identity.template.json) leaves
+owner decisions unset. The offline validator accepts a separately pinned
+configuration and an explicit target.
+
+```sh
+python3 -I -S -B scripts/elnox_distribution.py validate-identity \
+  --config /absolute/staging/release-identity.json \
+  --config-sha256 "$approved_config_sha256" --target linux-x64
+```
+
+A selected package needs its format, artifact filename, platform package ID,
+publisher, signing method and signing identity reference. The configuration
+also requires one shared elnox app ID and executable, the elnox source
+repository and permitted full refs, a canonical independent HTTPS feed,
+and the required upstream and license records. The result is a typed
+configuration serialized as JSON for review. It performs no network fetch,
+packaging or signing. Integration with a shipping packager requires review
+after the owner approves a real config.
+
+Temporary staging resolves the candidate location before creating files.
+It applies the existing native peer-root checks to the new stage, including
+inherited Hermes environment roots and the destination. The rehearsal stage
+is transient. Interrupted ZIPs must be supplied again as complete verified
+packages. Orphan staging evidence from another invocation is preserved.
+
 ## Source installation and updates
 
 - Install from a verified, local elnox source snapshot with `scripts/install-elnox --prefix PATH`

@@ -237,3 +237,23 @@ def test_upgrade_refusals_do_not_write(installed_and_candidate, repository, case
     assert refusal["result"] == "refused"
     assert expected in refusal["message"]
     assert receipt.read_bytes() == before
+
+
+@pytest.mark.platforms("linux", "macos")
+def test_staging_cannot_use_a_redirected_hermes_temp_directory(repository):
+    path, pin = package_for(repository, commit(repository))
+    peer = path.parent / "Hermes home fixture"
+    peer.mkdir()
+    sentinel = peer / "existing"
+    sentinel.write_bytes(b"fixture")
+    prefix = path.parent / "elnox"
+    env = dict(os.environ, HERMES_HOME=str(peer), TMPDIR=str(peer))
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", str(ROOT / "scripts/elnox_distribution.py"),
+         "install", "--package", str(path), "--manifest-sha256", pin, "--prefix", str(prefix)],
+        env=env, capture_output=True, text=True, check=False, timeout=15,
+    )
+    assert result.returncode == 2
+    assert "overlaps a foreign root" in result.stderr
+    assert {item.name: item.read_bytes() for item in peer.iterdir()} == {"existing": b"fixture"}
+    assert not prefix.exists()

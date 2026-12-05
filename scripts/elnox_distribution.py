@@ -1,10 +1,10 @@
 """Prepare, verify and install pinned elnox source packages or preview upgrades."""
 
 import argparse
+from dataclasses import asdict
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import zipfile
 
 
@@ -40,10 +40,23 @@ def main() -> int:
     planner.add_argument("--other-prefix", type=Path, action="append", default=[])
     planner.add_argument("--rehearse", action="store_true", help="Verify a private transient copy of the candidate")
     planner.add_argument("--json", action="store_true", help="Report the complete plan or refusal in JSON")
+    packaging = commands.add_parser("validate-identity", help="Check an explicitly approved binary packaging config offline")
+    packaging.add_argument("--config", type=Path, required=True)
+    packaging.add_argument("--config-sha256", required=True)
+    packaging.add_argument("--target", required=True)
     args = parser.parse_args()
     try:
         if args.command == "prepare":
             print(source.prepare(args.repo, args.commit, args.output))
+            return 0
+        if args.command == "validate-identity":
+            from scripts.elnox_dist import identity
+
+            selected = identity.validate(args.config, args.config_sha256)
+            if not any(package.target == args.target for package in selected.packages):
+                raise source.DistributionRefusal("requested target has no approved package identity")
+            print(source.canonical_json({"schema": 1, "validated_target": args.target,
+                                         "identity": asdict(selected)}).decode(), end="")
             return 0
         package = source.verify(args.package, args.manifest_sha256)
         if args.command == "verify":
@@ -70,8 +83,9 @@ def main() -> int:
         source.host_target()
         # Stage immutable verified bytes in a new account-owned directory.
         # The native installer still owns all admission and prefix writes.
-        with tempfile.TemporaryDirectory(prefix="elnox-source-") as scratch:
-            root = Path(scratch).resolve(strict=True)
+        from scripts.elnox_dist.staging import private_stage
+
+        with private_stage([args.prefix, *args.foreign_root]) as root:
             source.stage(package, root)
             command = [sys.executable, "-I", "-S", "-B", str(root / source.INSTALL_ENTRY), "--prefix", str(args.prefix)]
             for peer in args.foreign_root:
