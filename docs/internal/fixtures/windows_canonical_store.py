@@ -354,7 +354,7 @@ def _seed_maintenance(windows, database, scope, pin_wal, session_id, *, damage_f
                                                   "ids": _storage_ids(windows, database)})
 
 
-def _truncate_retained_pair(connection, database):
+def _truncate_retained_pair(connection, database, checkpoint):
     wal = database.with_name(database.name + "-wal")
     probe = "windows_maintenance_read_probe"
     connection.execute("PRAGMA wal_autocheckpoint=0")
@@ -369,11 +369,23 @@ def _truncate_retained_pair(connection, database):
             raise RuntimeError("SQLite reset a WAL that an active reader still needed")
     connection.execute("DELETE FROM state_meta WHERE key=?", (probe,))
     connection.commit()
-    if connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0) or wal.stat().st_size:
+    if checkpoint(connection) != (0, 0, 0) or wal.stat().st_size:
         raise RuntimeError("SQLite did not reset the canonical WAL under its guarded lifecycle")
 
 
-def _inspect_maintenance(windows, database, scope, pin_wal, session_id, *, checkpoint=False):
+def _maintenance_checkpoint(windows, database, windows_vfs, boundary, connection):
+    if boundary == "cleanup-before":
+        _pause_storage_owner(boundary)
+    observe = (_observe_database_write(windows, database, windows_vfs, boundary)
+               if boundary == "cleanup-write" else nullcontext())
+    with observe:
+        result = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if result == (0, 0, 0) and boundary == "cleanup-reset":
+        _pause_storage_owner(boundary)
+    return result
+
+
+def _inspect_maintenance(windows, database, scope, pin_wal, session_id, *, checkpoint=None):
     from persistence.sqlite.admin._windows_maintenance import _fts_healthy
 
     with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
@@ -382,8 +394,8 @@ def _inspect_maintenance(windows, database, scope, pin_wal, session_id, *, check
             connection.execute("BEGIN IMMEDIATE")
             health["fts_ok"] = _fts_healthy(connection)
             connection.rollback()
-            if checkpoint:
-                _truncate_retained_pair(connection, database)
+            if checkpoint is not None:
+                _truncate_retained_pair(connection, database, checkpoint)
     return {**health, "ids": _storage_ids(windows, database)}
 
 
@@ -456,7 +468,9 @@ def _maintenance_fixture(windows, store, api, admit, context, args):
             with _pinned_fixture_connection(windows, database, pin_wal) as connection, connection:
                 connection.execute("UPDATE schema_version SET version=2147483647")
             return {"unsupported": True}
-        return _inspect_maintenance(windows, database, scope, pin_wal, session_id, checkpoint=operation == "cleanup")
+        checkpoint = (partial(_maintenance_checkpoint, windows, database, store["_windows_vfs"], interruption)
+                      if operation == "cleanup" else None)
+        return _inspect_maintenance(windows, database, scope, pin_wal, session_id, checkpoint=checkpoint)
 
 
 def _verify_backup_rename_refusals(windows, context, unique_record, admit, store_api):
@@ -822,7 +836,8 @@ def main():
     parser.add_argument("--epoch", type=int)
     parser.add_argument("--instance")
     parser.add_argument("--interrupt", choices=("before-plan", "planned", "first-file", "staged", "repair-write",
-                                                "repair-committed", "published", "invalid-repair"))
+                                                "repair-committed", "published", "invalid-repair", "cleanup-before",
+                                                "cleanup-write", "cleanup-reset"))
     args = parser.parse_args()
     if (args.recovery or args.provider_broker) and args.mode != "authority":
         parser.error("recovery and provider brokering require authority mode")

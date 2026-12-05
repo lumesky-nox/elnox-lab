@@ -117,6 +117,10 @@ def _verify_fts_maintenance(root, source, foreign):
     if json.loads(_run_checked_subprocess(repair, prefix)) != expected or (directory / "pending").exists():
         raise RuntimeError("repair successor did not recognize the original publication")
     cleanup = [*command, request, "--maintenance", "cleanup"]
+    for boundary in ("cleanup-before", "cleanup-write", "cleanup-reset"):
+        _terminate_storage_owner([*cleanup, "--interrupt", boundary], prefix, boundary)
+        if json.loads(_run_checked_subprocess(inspect, prefix)) != {**state, "fts_ok": True}:
+            raise RuntimeError("an interrupted WAL reset changed the canonical turn, FIFO or file identities")
     for check in (inspect, cleanup, cleanup):
         if json.loads(_run_checked_subprocess(check, prefix)) != {**state, "fts_ok": True}:
             raise RuntimeError("FTS repair or checkpoint changed a canonical identity, transcript, receipt or FIFO")
@@ -124,7 +128,8 @@ def _verify_fts_maintenance(root, source, foreign):
     _maintenance_refused([*command, uuid4().hex, "--maintenance", "repair-fts", *binding], prefix,
                          "unsupported Windows maintenance schema version")
     print("Native Windows interrupted transactional FTS repair during a WAL write and after commit, then recovered "
-          "publication and performed repeated SQLite WAL reset while retaining the original file identities.", flush=True)
+          "publication, interrupted native SQLite WAL reset and preserved the original database and sidecar identities.",
+          flush=True)
 
 
 def verify(root, source, foreign):
