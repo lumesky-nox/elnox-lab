@@ -18,7 +18,7 @@ if ((git -C $source rev-parse 'FETCH_HEAD^{commit}') -cne $commit -or
     throw 'Stock Hermes tag does not resolve to the reviewed commit and tree.'
 }
 Invoke-Checked git @('-C', $source, 'fsck', '--full', '--no-dangling')
-Invoke-Checked git @('-C', $source, 'checkout', '--quiet', '--detach', $commit)
+Invoke-Checked git @('-C', $source, '-c', 'core.autocrlf=false', 'checkout', '--quiet', '--detach', $commit)
 if (git -C $source status --porcelain) { throw 'Stock Hermes checkout is dirty.' }
 Write-Output "Stock Hermes v0.23.6 source=$commit tree=$tree"
 
@@ -45,7 +45,24 @@ $env:UV_PROJECT_ENVIRONMENT = Join-Path $Root 'environment'
 $env:UV_CACHE_DIR = Join-Path $Root 'cache'
 try {
     Invoke-Checked $uv @('sync', '--project', $source, '--locked', '--no-dev', '--no-build', '--no-install-project', '--no-managed-python', '--link-mode', 'copy', '--python', $python)
-    Invoke-Checked $uv @('pip', 'check', '--python', (Join-Path $env:UV_PROJECT_ENVIRONMENT 'Scripts/python.exe'))
+    # The upstream lock deliberately overrides Pillow. Reuse the upstream
+    # verifier so an unrelated incompatibility still fails this preparation.
+    $check = @'
+import pathlib
+import runpy
+import subprocess
+import sys
+source = pathlib.Path(sys.argv[1])
+check = subprocess.run([sys.argv[2], '--color', 'never', 'pip', 'check', '--python', sys.argv[3]],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', check=False)
+print(check.stdout, end='')
+if check.returncode:
+    verify = runpy.run_path(str(source / 'pm/pip_check.py'))['unexpected_incompatibilities']
+    if check.returncode != 1 or verify(check.stdout, source / 'uv.lock') != []:
+        raise SystemExit(check.returncode)
+    print('Stock Hermes upstream lock accounts for the reported dependency override.')
+'@
+    Invoke-Checked $python @('-I', '-S', '-B', '-c', $check, $source, $uv, (Join-Path $env:UV_PROJECT_ENVIRONMENT 'Scripts/python.exe'))
 } finally {
     Remove-Item Env:UV_PROJECT_ENVIRONMENT, Env:UV_CACHE_DIR
 }

@@ -251,6 +251,14 @@ def _turn_history(repository, expected):
     return hashlib.sha256(json.dumps(views, sort_keys=True).encode()).hexdigest()
 
 
+def _terminal_provider_receipt(repository):
+    settled = repository.start_turn("turn-two", "Again?")
+    receipt = settled["admission"]
+    if (receipt["status"], receipt["outcome"], settled["response"]) != ("terminal", "completed", "Fenko again"):
+        raise RuntimeError("fresh authority did not replay the previous epoch's successful settlement")
+    return hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+
+
 def _verify_canonical_turns(repository, epoch):
     first = (("user", "Name?"), ("assistant", "Fenko"))
     full = (*first, ("user", "Again?"), ("assistant", "Fenko again"))
@@ -263,19 +271,19 @@ def _verify_canonical_turns(repository, epoch):
         return {"first": _turn_history(repository, first)}
     if epoch.epoch == 4:
         return {"first": _turn_history(repository, first)}
+    receipt = {"terminal-receipt": _terminal_provider_receipt(repository)}
     if epoch.epoch == 5:
-        if repository.turn("turn-two", "Again?")["response"] != "Fenko again":
-            raise RuntimeError("fresh authority did not replay the previous epoch's successful settlement")
-        return {"both": _turn_history(repository, full)}
+        return {"both": _turn_history(repository, full), **receipt}
     if epoch.epoch == 6:
         _leave_provider_claim_started(repository)
-        return {"both": _turn_history(repository, full)}
+        return {"both": _turn_history(repository, full), **receipt}
     if epoch.epoch == 7:
         both = _turn_history(repository, full)
         _settle_lost_provider_claim(repository, epoch)
-        return {"both": both, "after-recovery": _exercise_turn(repository, "after-crash", "Next?", "Fenko again", recovered)}
+        return {"both": both, **receipt,
+                "after-recovery": _exercise_turn(repository, "after-crash", "Next?", "Fenko again", recovered)}
     if epoch.epoch == 8:
-        return {"after-recovery": _turn_history(repository, recovered)}
+        return {"after-recovery": _turn_history(repository, recovered), **receipt}
     return {}
 
 
@@ -477,6 +485,8 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
             history = (("user", "Name?"), ("assistant", "Fenko"))
             if epoch.epoch == 4:
                 history += (("user", "Again?"), ("assistant", "Fenko again"))
+                receipt = _terminal_provider_receipt(probe.runner.admitted_sessions)
+                record(f"trusted canonical provider history terminal-receipt {receipt}")
             digest = _turn_history(probe.runner.admitted_sessions, history)
             stage = "first" if epoch.epoch == 1 else "both"
             record(f"trusted canonical provider history {stage} {digest}")

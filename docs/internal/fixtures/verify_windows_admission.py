@@ -1558,6 +1558,7 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
     print("Trusted canonical Fenko turns streamed and settled through the native provider broker with retained context.")
     print("Canonical cancellation and provider disconnect preserved the prior transcript without committing partial replies.")
     print("Native owner death withdrew an active provider, fenced its interrupted admission and preserved queued FIFO work.")
+    print(f"Exact completed Fenko receipt preserved across worker death: {histories['terminal-receipt']}")
 
 
 def _stop_provider_owner(interrupt, withdrawn):
@@ -1569,12 +1570,13 @@ def _stop_provider_owner(interrupt, withdrawn):
 
 
 def _verify_provider_history(report, attempt, histories):
-    stages = {1: ("first",), 4: ("first", "both"), 5: ("both",), 6: ("both",),
-              7: ("both", "after-recovery"), 8: ("after-recovery",)}
+    stages = {1: ("first",), 4: ("first", "both", "terminal-receipt"), 5: ("both", "terminal-receipt"),
+              6: ("both", "terminal-receipt"), 7: ("both", "after-recovery", "terminal-receipt"),
+              8: ("after-recovery", "terminal-receipt")}
     for stage in stages.get(attempt, ()):
         digest = _attestation(report, f"trusted canonical provider history {stage} ")
         if histories.setdefault(stage, digest) != digest:
-            raise RuntimeError("canonical provider transcript rows changed across authority generations")
+            raise RuntimeError(f"canonical provider {stage} changed across authority generations")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):

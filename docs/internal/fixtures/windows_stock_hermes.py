@@ -109,6 +109,8 @@ def _process_info(identity):
     import psutil
 
     process = psutil.Process(identity["pid"])
+    if process.username() != psutil.Process().username():
+        raise RuntimeError("stock gateway belongs to a different Windows account")
     return {**identity, "image": process.exe(), "parents": [parent.pid for parent in process.parents()],
             "cmdline": process.cmdline(), "username": process.username()}
 
@@ -247,7 +249,7 @@ class StockGateway:
 
     def query(self, action, *values, timeout=25):
         result = subprocess.run(self.command(action, *values), cwd=self.source, env=self.env, encoding="utf-8",
-                                errors="replace", capture_output=True, timeout=timeout)
+                                errors="replace", capture_output=True, check=False, timeout=timeout)
         if result.returncode:
             raise RuntimeError(f"stock Hermes {action} returned {result.returncode}: {result.stderr[-4000:]}")
         return json.loads(result.stdout.splitlines()[-1])
