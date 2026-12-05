@@ -96,6 +96,39 @@ def _component_inventory(verified: runtime.RuntimePackage, evidence: dict) -> di
     }
 
 
+def sbom(selected: NativeCandidate) -> dict:
+    """Export CycloneDX JSON from the verified artifact inventory and observations."""
+    inventory = _component_inventory(selected.runtime, selected.evidence)
+    components = []
+    for item in inventory["components"]:
+        kind = item["kind"]
+        if kind == "source-attribution":
+            continue
+        location = "python/" if kind == "interpreter" else f"dependencies/{item['name']}/"
+        component = {"type": "application" if kind == "interpreter" else "library",
+                     "name": item["name"], "version": item["version"],
+                     "externalReferences": [{"type": "distribution", "url": item["origin"],
+                                             "hashes": [{"alg": "SHA-256", "content": item["input_sha256"]}]}],
+                     "properties": [{"name": "elnox:staged-destination", "value": location}]}
+        component["properties"].extend(
+            {"name": f"elnox:notice-sha256:{name}", "value": digest} for name, digest in item["notices"].items()
+        )
+        if item.get("license_declared"):
+            component["licenses"] = [{"expression": item["license_declared"]}]
+        components.append(component)
+    for name in ("sqlite", "openssl"):
+        info = inventory[name]
+        components.append({"type": "library", "name": name, "version": info["version"],
+                           "properties": [{"name": "elnox:verification-scope", "value": info["status"]}]})
+    attribution = next(item for item in inventory["components"] if item["name"] == "elnox")
+    return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+            "metadata": {"component": {"type": "application", "name": "elnox runtime rehearsal",
+                                       "version": selected.distribution.commit,
+                                       "properties": [{"name": f"elnox:notice-sha256:{name}", "value": digest}
+                                                      for name, digest in attribution["notices"].items()]}},
+            "components": components}
+
+
 def prepare(source_path: Path, runtime_path: Path, runtime_pin: str, evidence_path: Path, output: Path) -> str:
     data = checked_file(runtime_path)
     verified = runtime.verify_bytes(data, runtime_pin)

@@ -32,7 +32,7 @@ def arguments():
     combine.add_argument("--runtime-pin", required=True)
     combine.add_argument("--evidence", type=Path, required=True)
     combine.add_argument("--output", type=Path, required=True)
-    for verb in ("verify-candidate", "fixture-feed"):
+    for verb in ("verify-candidate", "sbom", "fixture-feed"):
         action = commands.add_parser(verb)
         action.add_argument("--package", type=Path, required=True)
         action.add_argument("--pin", required=True)
@@ -58,8 +58,9 @@ def _candidate_command(args):
     if args.command == "prepare-candidate":
         return runtime_candidate.prepare(args.source_package, args.runtime_package, args.runtime_pin,
                                          args.evidence, args.output)
-    if args.command == "verify-candidate":
-        return runtime_candidate.verify_bytes(checked_file(args.package), args.pin).manifest
+    if args.command in {"verify-candidate", "sbom"}:
+        selected = runtime_candidate.verify_bytes(checked_file(args.package), args.pin)
+        return runtime_candidate.sbom(selected) if args.command == "sbom" else selected.manifest
     if args.command == "fixture-feed":
         return runtime_feed.fixture(args.package, args.pin, args.ref, args.expires, args.feed, args.trust)
     installed = source.verify(args.installed_package, args.installed_pin)

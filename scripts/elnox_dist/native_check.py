@@ -127,9 +127,29 @@ def _elf(root: Path, name: str, local: set[str]) -> dict:
             raise source.DistributionRefusal(f"ELF image imports an undeclared native library: {name}: {dep}")
     headers = _tool("/usr/bin/readelf", "-lW", path)
     loaders = re.findall(r"Requesting program interpreter: ([^\]]+)\]", headers)
-    if any(Path(loader).name not in _ELF_SYSTEM or not Path(loader).is_file() for loader in loaders):
+    if any(Path(loader).name not in _ELF_SYSTEM or not Path(loader).is_file()
+           or not str(Path(loader).resolve()).startswith(("/usr/lib/", "/lib/")) for loader in loaders):
         raise source.DistributionRefusal("required ELF system loader is unavailable")
-    return {"dependencies": sorted(deps), "search_paths": paths, "loaders": loaders}
+    versions = _tool("/usr/bin/readelf", "-VW", path)
+    abi = [tuple(int(part) for part in item.split(".")) for item in re.findall(r"Name: GLIBC_(\d+(?:\.\d+)+)", versions)]
+    required = max(abi, default=())
+    glibc = os.confstr("CS_GNU_LIBC_VERSION").removeprefix("glibc ")
+    host = tuple(int(part) for part in glibc.split("."))
+    if required > host:
+        raise source.DistributionRefusal(f"ELF image requires a newer glibc version: {name}")
+    return {"dependencies": sorted(deps), "search_paths": paths, "loaders": loaders,
+            "glibc_required": ".".join(map(str, required)), "glibc_host": glibc}
+
+
+def _mach_path(root: Path, name: str, raw: str) -> Path:
+    token, sep, relative = raw.partition("/")
+    bases = {"@loader_path": (root / name).parent, "@executable_path": root / "python/bin"}
+    if not sep or token not in bases:
+        raise source.DistributionRefusal(f"unexpected Mach-O loader path: {name}: {raw}")
+    resolved = (bases[token] / relative).resolve()
+    if not resolved.is_relative_to(root / "python"):
+        raise source.DistributionRefusal(f"Mach-O loader path escapes the runtime: {name}: {raw}")
+    return resolved
 
 
 def _macos(root: Path, name: str, local: set[str]) -> dict:
@@ -137,22 +157,15 @@ def _macos(root: Path, name: str, local: set[str]) -> dict:
     deps = [line.strip().split(" (", 1)[0] for line in _tool("/usr/bin/otool", "-L", path).splitlines()[1:]
             if line.strip()]
     search = re.findall(r"\bpath (\S+) \(offset \d+\)", _tool("/usr/bin/otool", "-l", path))
-    for item in search:
-        if not item.startswith("@loader_path") or not (root / name).parent.joinpath(
-                item.removeprefix("@loader_path").lstrip("/")).resolve().is_relative_to(root / "python"):
-            raise source.DistributionRefusal(f"Mach-O loader path escapes the runtime: {name}")
+    search_dirs = [_mach_path(root, name, item) for item in search]
     for dep in deps:
         if dep.startswith(("/usr/lib/", "/System/Library/")):
             continue
-        if (dep.startswith("@rpath/") and Path(dep).name in local
-                and any((root / name).parent.joinpath(
-                    base.removeprefix("@loader_path").lstrip("/"), dep.removeprefix("@rpath/")).resolve()
-                        .is_file() for base in search)):
+        if (dep.startswith("@rpath/") and dep.removeprefix("@rpath/") in local
+                and any((base / Path(dep).name).is_file() for base in search_dirs)):
             continue
         if dep.startswith(("@loader_path/", "@executable_path/")):
-            directory = (root / name).parent if dep.startswith("@loader_path/") else root / "python/bin"
-            candidate = (directory / dep.split("/", 1)[1]).resolve()
-            if candidate.is_relative_to(root / "python") and candidate.is_file():
+            if _mach_path(root, name, dep).is_file():
                 continue
         if dep.startswith("@rpath/") and Path(dep).name == Path(name).name:
             continue  # A dylib's own install name.

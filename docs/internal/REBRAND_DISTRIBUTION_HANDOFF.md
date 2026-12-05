@@ -31,6 +31,7 @@ clean-Git feed planner.
 | `verify` and `native-check` | `--package` and independently retained `--pin`. Verification is portable. Native check requires the declared host, inspects native loaders and starts the staged interpreter with isolated flags in private scratch. Capture its JSON as rehearsal evidence. |
 | `prepare-candidate` | `--source-package`, `--runtime-package`, `--runtime-pin`, native `--evidence` and new `--output`. Prints the candidate manifest pin. |
 | `verify-candidate` | `--package` and separately retained `--pin`. Checks the candidate, source, runtime, component notices and evidence offline. |
+| `sbom` | `--package` and separately retained `--pin`. Exports a CycloneDX inventory from the verified candidate. |
 | `fixture-feed` | Verified candidate `--package` and `--pin`, local `--ref`, UTC `--expires`, new `--feed` directory and separate `--trust` file. Prints the synthetic trust record pin. |
 | `plan-feed` | Local `--feed`, separately pinned `--trust` and `--trust-pin`, clean `--repo`, `--installed-package`, `--installed-pin`, and `--target`. Optionally observe the actual native `--prefix` with its exact `--installation-id`. |
 

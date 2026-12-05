@@ -5,6 +5,7 @@ from datetime import datetime, timezone, UTC
 import errno
 import json
 from pathlib import Path
+import stat
 import struct
 from zipfile import BadZipFile, ZipFile
 
@@ -229,3 +230,49 @@ def test_local_feed_is_repeatable_and_runtime_cannot_activate(prepared, tmp_path
         assert first.result()["activation"] == "unavailable"
         assert not first.result()["upgrade_available"]
     assert native_binary.inspect(_image().data).target == TARGET
+
+
+def test_cyclonedx_export_preserves_license_evidence_and_diagnostic_sqlite(prepared):
+    _, _, _, _, artifact, pin = prepared
+    selected = runtime_candidate.verify_bytes(archive.checked_file(artifact), pin)
+    sbom = runtime_candidate.sbom(selected)
+    assert sbom["bomFormat"] == "CycloneDX"
+    assert len(sbom["components"]) == len(runtime_inputs.IMPORTS) + 3
+    sqlite = next(item for item in sbom["components"] if item["name"] == "sqlite")
+    assert sqlite["properties"] == [{"name": "elnox:verification-scope", "value": "stock-diagnostic"}]
+    assert all("notice-sha256" in item["name"] for item in sbom["metadata"]["component"]["properties"])
+
+
+def test_runtime_cannot_claim_trusted_sqlite_with_an_independent_manifest_pin(prepared, tmp_path):
+    _, _, manifest, files, _, _ = prepared
+    manifest["sqlite"]["trusted_artifact_sha256"] = "1" * 64
+    manifest["sqlite"]["status"] = "trusted"
+    path = tmp_path / "claimed-authority.zip"
+    pin = archive.write_package(path, manifest, files)
+    with pytest.raises(source.DistributionRefusal, match="approved diagnostic contract"):
+        runtime.verify(path, pin)
+
+
+def test_archive_symlink_metadata_is_not_materialized(prepared, tmp_path):
+    _, _, manifest, files, _, _ = prepared
+    original, altered = tmp_path / "original.zip", tmp_path / "altered.zip"
+    pin = archive.write_package(original, manifest, files)
+    with ZipFile(original) as pinned, ZipFile(altered, "w") as new:
+        for item in pinned.infolist():
+            contents = pinned.read(item)
+            if item.filename == "python/bin/python3.14":
+                item.external_attr = (stat.S_IFLNK | 0o777) << 16
+            new.writestr(item, contents)
+    with pytest.raises(source.DistributionRefusal, match="invalid runtime package entry"):
+        runtime.verify(altered, pin)
+
+
+def test_native_candidate_rejects_evidence_from_a_different_runtime(prepared, tmp_path):
+    repo, _, _, _, candidate_path, pin = prepared
+    valid = runtime_candidate.verify_bytes(archive.checked_file(candidate_path), pin)
+    evidence = dict(valid.evidence, runtime_manifest_sha256="4" * 64)
+    report = tmp_path / "different-runtime-evidence.json"
+    report.write_bytes(source.canonical_json(evidence))
+    with pytest.raises(source.DistributionRefusal, match="refers to different bytes"):
+        runtime_candidate.prepare(repo.parent / "elnox.zip", repo.parent / "runtime.zip",
+                                  valid.manifest["runtime_manifest_sha256"], report, tmp_path / "refused.zip")
