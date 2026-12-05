@@ -97,6 +97,8 @@ jobs:
           try {
             Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
             icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)RX" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            # Python creates private directories on Windows for mkdir(mode=0o700).
+            icacls.exe "$lane\stage" /grant:r "*$($user.SID):(OI)(CI)RX" /T | Out-Null
             New-Item -ItemType Directory -Path "$lane\stage\site" | Out-Null
             foreach ($writable in @("$lane\stage\site", "$lane\scratch")) {
               icacls.exe $writable /grant:r "*$($user.SID):(OI)(CI)M" | Out-Null
