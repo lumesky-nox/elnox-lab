@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import runpy
+from secrets import token_bytes
 import select
 import socket
 import stat
@@ -20,7 +21,7 @@ SCRIPT = Path(__file__).resolve()
 SOURCE = SCRIPT.parents[3]
 CONTROL = "control.sock"
 LOOPBACK = "127.0.0.1"
-LISTENER_REPLY = b"elnox-darwin-listener"
+LISTENER_CHALLENGE_SIZE = 32
 
 # Darwin sys/un.h. CPython does not expose LOCAL_PEERPID.
 SOL_LOCAL = 0
@@ -52,7 +53,7 @@ def _is_peer(channel, pid):
     return reported == (pid, os.geteuid(), os.getegid())
 
 
-def _serve_listener(listener, owner_fd):
+def _serve_listener(listener, owner_fd, proof):
     while True:
         ready, _, _ = select.select((owner_fd, listener), (), (), 20)
         if owner_fd in ready:
@@ -64,7 +65,7 @@ def _serve_listener(listener, owner_fd):
         connection, _ = listener.accept()
         with connection:
             connection.settimeout(5)
-            connection.sendall(LISTENER_REPLY)
+            connection.sendall(proof)
 
 
 def _listener_worker(owner_pid, owner_fd, port):
@@ -83,12 +84,17 @@ def _listener_worker(owner_pid, owner_fd, port):
         with socket.socket(fileno=descriptors[0]) as listener:
             listener.set_inheritable(False)
             if (listener.family != socket.AF_INET or listener.type != socket.SOCK_STREAM
-                    or not listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
                     or listener.getsockname() != (LOOPBACK, port)):
                 raise RuntimeError("macOS listener worker refused the offered socket")
+            # Darwin does not expose SO_ACCEPTCONN through getsockopt. Prove custody
+            # by serving this private challenge after the supervisor closes its copy.
+            with channel.makefile("rb") as control:
+                proof = control.read(LISTENER_CHALLENGE_SIZE)
+            if len(proof) != LISTENER_CHALLENGE_SIZE:
+                raise RuntimeError("macOS listener worker received an incomplete custody challenge")
             channel.sendall(b"+")
             channel.close()
-            _serve_listener(listener, owner_fd)
+            _serve_listener(listener, owner_fd, proof)
 
 
 def _transfer_listener(control, listener, worker, other_peer):
@@ -102,8 +108,13 @@ def _transfer_listener(control, listener, worker, other_peer):
         connection.sendall(b"?")
         if connection.recv(1) != b"+" or worker.poll() is not None:
             raise RuntimeError("macOS listener worker did not authenticate its supervisor")
-        if socket.send_fds(connection, [b"L"], [listener.fileno()]) != 1 or connection.recv(1) != b"+":
+        if socket.send_fds(connection, [b"L"], [listener.fileno()]) != 1:
+            raise RuntimeError("macOS supervisor could not transfer the held socket")
+        proof = token_bytes(LISTENER_CHALLENGE_SIZE)
+        connection.sendall(proof)
+        if connection.recv(1) != b"+":
             raise RuntimeError("macOS listener worker did not accept custody")
+        return proof
 
 
 def _exercise_listener(prefix):
@@ -142,9 +153,9 @@ def _handoff_listener(control, listener, address, other_peer):
         )
         lifetime.close()
         try:
-            _transfer_listener(control, listener, worker, other_peer)
+            proof = _transfer_listener(control, listener, worker, other_peer)
             listener.close()
-            _verify_live_listener(address)
+            _verify_live_listener(address, proof)
         finally:
             owner.close()
             try:
@@ -162,7 +173,7 @@ def _handoff_listener(control, listener, address, other_peer):
         pass
 
 
-def _verify_live_listener(address):
+def _verify_live_listener(address, proof):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as contender:
         try:
             contender.bind(address)
@@ -172,7 +183,7 @@ def _verify_live_listener(address):
         else:
             raise RuntimeError("macOS allowed a second socket to bind the transferred listener")
     with socket.create_connection(address, timeout=5) as client, client.makefile("rb") as stream:
-        if stream.read(len(LISTENER_REPLY) + 1) != LISTENER_REPLY:
+        if stream.read(LISTENER_CHALLENGE_SIZE + 1) != proof:
             raise RuntimeError("macOS worker did not serve the transferred listener")
 
 
