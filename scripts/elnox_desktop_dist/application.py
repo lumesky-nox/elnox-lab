@@ -7,7 +7,7 @@ import stat
 
 from scripts.elnox_dist.runtime_archive import MIB, Member, checked_file, open_package, write_package
 from scripts.elnox_dist.source import DistributionRefusal, canonical_json, digest
-from . import asar, electron, identity, inputs
+from . import asar, asset_review, electron, identity, inputs
 
 
 FORMAT = "elnox-desktop-build-v1"
@@ -101,7 +101,8 @@ def _notices(files: dict, build: dict) -> list[dict]:
     return reviews
 
 
-def manifest(members: dict, expected_native: dict | None = None, exact_notices: dict | None = None) -> dict:
+def manifest(members: dict, expected_native: dict | None = None, exact_notices: dict | None = None, *,
+             reviewed_assets: dict | None = None) -> dict:
     if not {ASAR, PROVENANCE} <= members.keys() or any(path not in {ASAR, PROVENANCE} and not path.startswith(UNPACKED) for path in members):
         raise DistributionRefusal("Desktop input requires app.asar, desktop-build.json and only declared unpacked files")
     build = json.loads(members[PROVENANCE].data)
@@ -123,6 +124,8 @@ def manifest(members: dict, expected_native: dict | None = None, exact_notices: 
     package = _package(files["package.json"].data)
     native = _native(files, unpacked, build, expected_native)
     notices = _notices(files, build)
+    if reviewed_assets is not None:
+        asset_review.verify(files, build, reviewed_assets)
     if exact_notices is not None and any(name not in files or digest(files[name].data) != pin for name, pin in exact_notices.items()):
         raise DistributionRefusal("source or native-module notice differs from independently approved bytes")
     return {"schema": 1, "format": FORMAT, "product": "elnox", "target": build["target"], "provenance": build,
@@ -133,9 +136,10 @@ def manifest(members: dict, expected_native: dict | None = None, exact_notices: 
             "files": {path: member.record() for path, member in members.items()}}
 
 
-def open_build(data: bytes, pin: str, native: dict | None = None, notices: dict | None = None) -> dict:
+def open_build(data: bytes, pin: str, native: dict | None = None, notices: dict | None = None, *,
+               reviewed_assets: dict | None = None) -> dict:
     selected, files = open_package(data, pin)
-    observed = manifest(files, native, notices)
+    observed = manifest(files, native, notices, reviewed_assets=reviewed_assets)
     if canonical_json(selected) != canonical_json(observed):
         raise DistributionRefusal("Desktop build manifest differs from the observed contents")
     return observed

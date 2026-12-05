@@ -71,3 +71,42 @@ def test_an_independent_inspection_pin_refuses_substituted_output(monkeypatch, c
     monkeypatch.setattr(sys, "argv", argv)
     assert inspection.main() == 2
     assert "independent inspection pin" in capsys.readouterr().err
+
+
+def _build_report(path):
+    raw = source.canonical_json({"schema": 1, "product": "desktop", "node": "26.12.1", "platform": "linux",
+                                 "arch": "x64", "stampClock": "fixture time", "outputHash": "1" * 64,
+                                 "inputs": {"sourceHash": "2" * 64, "env": [["NODE_ENV", "production"]],
+                                            "prepared": [{"name": name, "path": f"{path}/{name}", "hash": "3" * 64}
+                                                         for name in ("icons", "nativeDeps", "stamp")]}})
+    report = {"format": inspection.FORMAT, "source": {"commit": "4" * 40}, "outputs": {
+        "inherited": {inspection.BUILD_RECORD: Member(raw).record(), "entry.js": Member(b"renderer").record()},
+        "native": {"module.node": Member(_elf()).record()},
+        "restricted": {"electron-main.mjs": Member(b"receipt-bound main").record()},
+    }, "inspection_asar": {"sha256": source.digest(raw), "members": 4}}
+    return report, raw
+
+
+def test_portable_evidence_strips_only_the_verified_record_and_envelope_path_difference():
+    first, first_raw = _build_report("/first")
+    second, second_raw = _build_report("/second")
+    assert first != second
+    assert inspection.portable_record(first, first_raw) == inspection.portable_record(second, second_raw)
+    assert first["format"] == inspection.FORMAT
+    assert first["inspection_asar"]["sha256"] == source.digest(first_raw)
+
+
+def test_portable_evidence_preserves_source_receipt_and_native_identity():
+    report, raw = _build_report("/fixture")
+    original = inspection.portable_record(report, raw)
+    for changed in (
+        {**report, "source": {"commit": "5" * 40}},
+        {**report, "outputs": {**report["outputs"], "restricted": {"electron-main.mjs": Member(b"other receipt").record()}}},
+        {**report, "outputs": {**report["outputs"], "native": {"module.node": Member(_elf(183)).record()}}},
+    ):
+        assert inspection.portable_record(changed, raw) != original
+    changed_raw = raw.replace(b"fixture time", b"altered clock")
+    with pytest.raises(source.DistributionRefusal, match="changed during inspection"):
+        inspection.portable_record(report, changed_raw)
+    report["outputs"]["inherited"][inspection.BUILD_RECORD] = Member(changed_raw).record()
+    assert inspection.portable_record(report, changed_raw) != original

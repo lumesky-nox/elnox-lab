@@ -22,10 +22,12 @@ from scripts.elnox_dist.runtime_archive import MIB, Member, check_names, checked
 
 
 FORMAT = "elnox-desktop-source-inspection-v1"
+PORTABLE_FORMAT = "elnox-desktop-portable-inspection-v1"
 TARGET = "linux-x64"
 INHERITED = {"electron-main.mjs", "electron-preload.js", "preview-guest-preload.js"}
 RESTRICTED = {"electron-main.mjs", "electron-elnox-chat-preload.cjs", "electron-elnox-launch.mjs"}
 ICON = "apps/desktop/assets/icon.png"
+BUILD_RECORD = "hermes-build.json"
 
 
 def _files(directory: Path) -> dict[str, Member]:
@@ -114,16 +116,47 @@ def inspect(repo: Path, commit: str, stamp: Path, dist: Path, admission: Path, a
     return result
 
 
+def portable_record(report: dict, raw: bytes) -> dict:
+    """Normalize the prepared paths only after their original build record is observed."""
+    outputs = report["outputs"]
+    files = outputs["inherited"]
+    original = files[BUILD_RECORD]
+    if source.digest(raw) != original["sha256"]:
+        raise source.DistributionRefusal("Desktop build record changed during inspection")
+    record = json.loads(raw)
+    inputs = record["inputs"]
+    prepared = inputs["prepared"]
+    if (record.get("schema") != 1 or record.get("product") != "desktop"
+            or not isinstance(prepared, list) or not all(
+                isinstance(item, dict) and set(item) == {"name", "path", "hash"} and isinstance(item["path"], str)
+                and asar.valid_pin(item["hash"]) for item in prepared)
+            or sorted(item["name"] for item in prepared) != ["icons", "nativeDeps", "stamp"]
+            or not asar.valid_pin(record.get("outputHash")) or not asar.valid_pin(inputs.get("sourceHash"))):
+        raise source.DistributionRefusal("unrecognized Desktop build record for portable inspection")
+    identities = [{"name": item["name"], "hash": item["hash"]} for item in prepared]
+    normalized = source.canonical_json({**record, "inputs": {**inputs, "prepared": identities}})
+    files = {**files, BUILD_RECORD: Member(normalized, original["executable"]).record()}
+    result = {**report, "format": PORTABLE_FORMAT, "outputs": {**outputs, "inherited": files}}
+    if "inspection_asar" in result:
+        # The archive envelope contains the original host-specific record. The
+        # raw report retains its exact digest, and the member hashes stay here.
+        result["inspection_asar"] = {key: value for key, value in result["inspection_asar"].items() if key != "sha256"}
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("repo", "stamp", "dist", "admission"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--inspection-asar", type=Path)
+    parser.add_argument("--portable-record", action="store_true", help="Omit host paths from comparable build evidence")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--pin", help="Independently retained SHA-256 of the inspection report")
     args = parser.parse_args()
     try:
         result = inspect(args.repo, args.commit, args.stamp, args.dist, args.admission, args.inspection_asar)
+        if args.portable_record:
+            result = portable_record(result, checked_file(args.dist / BUILD_RECORD, MIB))
         raw = source.canonical_json(result)
         if args.pin is not None and source.digest(raw) != args.pin:
             raise source.DistributionRefusal("compiled Desktop inputs differ from the independent inspection pin")
