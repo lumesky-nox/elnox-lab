@@ -242,7 +242,7 @@ def _authority(windows, database, installation, generation, offer_output, pin_wa
     instance = uuid4().hex
     with (_profile_ownership(windows, home), open_persistence(scope) as store, ExitStack() as pins):
         def initialize(existing):
-            if recovery == "verify" and len(existing) != 2:
+            if recovery in {"verify", "turn-recover"} and len(existing) != 2:
                 raise RuntimeError("Windows canonical crash did not retain both sidecars before reopening")
             _assert_replacement_refused(existing)
             store.ready()
@@ -352,7 +352,7 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("mode", choices=("write", "restore", "authority"))
     parser.add_argument("session_id")
-    parser.add_argument("--recovery", choices=("seed", "verify", "reopen"))
+    parser.add_argument("--recovery", choices=("seed", "verify", "reopen", "turn-crash", "turn-recover"))
     parser.add_argument("--provider-broker", nargs=3)
     args = parser.parse_args()
     if (args.recovery or args.provider_broker) and args.mode != "authority":

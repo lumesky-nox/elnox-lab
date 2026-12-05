@@ -508,8 +508,8 @@ def _canonical_provider_reply(context):
     return (b"History missing",)
 
 
-def _canonical_provider_rounds(listener, proof):
-    for turn in ("Name?", "Stop?", "Drop?", "Again?"):
+def _canonical_provider_rounds(listener, proof, withdrawn):
+    for turn in ("Name?", "Stop?", "Drop?", "Again?", "Lose?", "Next?"):
         connection, _ = listener.accept()
         with connection:
             connection.settimeout(5)
@@ -521,6 +521,8 @@ def _canonical_provider_rounds(listener, proof):
                 context = json.loads(request.read(size))
             expected_context = [["user", turn]] if turn == "Name?" else [
                 ["user", "Name?"], ["assistant", "Fenko"], ["user", turn]]
+            if turn in {"Lose?", "Next?"}:
+                expected_context[2:2] = [["user", "Again?"], ["assistant", "Fenko again"]]
             if context != expected_context:
                 raise RuntimeError("canonical provider did not receive the exact retained context")
             if turn == "Drop?":
@@ -530,6 +532,18 @@ def _canonical_provider_rounds(listener, proof):
                 _send_provider_stream(connection, (b"Partial",))
                 if connection.recv(1):
                     raise RuntimeError("cancelled provider still accepted input")
+                continue
+            if turn == "Lose?":
+                _send_provider_stream(connection, (b"Uncommitted",))
+                try:
+                    if connection.recv(1):
+                        raise RuntimeError("provider accepted data after loss of its trusted owner")
+                except ConnectionResetError:
+                    pass  # Winsock may reset an abruptly closed native broker socket.
+                withdrawn.set()
+                continue
+            if turn == "Next?":
+                _send_provider_stream(connection, (b"Fenko", b" again", b""))
                 continue
             chunks = _canonical_provider_reply(context)
             _send_provider_stream(connection, (*chunks, b""))
@@ -1050,20 +1064,23 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
         listener.listen(1)
         listener.settimeout(35)
         endpoint = (launcher, str(listener.getsockname()[1]), proof)
-        probe = pool.submit(_canonical_provider_rounds, listener, proof)
+        withdrawn = Event()
+        probe = pool.submit(_canonical_provider_rounds, listener, proof, withdrawn)
         try:
-            _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, endpoint)
+            _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation,
+                                     endpoint, withdrawn)
             probe.result(timeout=5)
         finally:
             listener.close()
 
 
-def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, provider):
+def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, provider, withdrawn):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
     previous = stale = transcript = None
     histories = {}
-    for attempt, recovery in enumerate((None, "seed", "verify", "reopen", "reopen"), start=1):
+    stages = (None, "seed", "verify", "reopen", "reopen", "turn-crash", "turn-recover", "reopen")
+    for attempt, recovery in enumerate(stages, start=1):
         scratch = generation / f"python-epoch-{attempt}"
         scratch.mkdir(mode=0o700)
         nonce = uuid4().hex
@@ -1075,12 +1092,15 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
             if previous is not None:
                 if epoch.epoch != previous.epoch + 1 or epoch.instance == previous.instance:
                     raise RuntimeError("fresh trusted storage generation did not advance its durable epoch and instance")
-                if recovery == "verify":
+                if recovery in {"verify", "turn-recover"}:
                     if epoch.recovered != 1:
                         raise RuntimeError("fresh trusted storage did not recover the interrupted canonical admission")
                     _reject_stale_epoch(cmd, generation, windows, startup, previous)
+            stop = interrupt if recovery == "seed" else None
+            if recovery == "turn-crash":
+                stop = partial(_stop_provider_owner, interrupt, withdrawn)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
-                                             startupinfo=startup, stop_storage=interrupt if recovery == "seed" else None)
+                                             startupinfo=startup, stop_storage=stop)
             report = _listener_worker_report(scratch).splitlines()
             digest = _attestation(report, "trusted canonical transcript digest ")
             if transcript is not None and digest != transcript:
@@ -1101,10 +1121,21 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
     print("Native diagnostic grants refused foreign epochs, purposes, installations, generations and replay.")
     print("Trusted canonical Fenko turns streamed and settled through the native provider broker with retained context.")
     print("Canonical cancellation and provider disconnect preserved the prior transcript without committing partial replies.")
+    print("Native owner death withdrew an active provider, fenced its interrupted admission and preserved queued FIFO work.")
+
+
+def _stop_provider_owner(interrupt, withdrawn):
+    if withdrawn.is_set():
+        raise RuntimeError("provider exited before the trusted owner was terminated")
+    interrupt()
+    if not withdrawn.wait(timeout=4):
+        raise RuntimeError("the native broker retained its provider socket after owner death")
 
 
 def _verify_provider_history(report, attempt, histories):
-    for stage in {1: ("first",), 4: ("first", "both"), 5: ("both",)}.get(attempt, ()):
+    stages = {1: ("first",), 4: ("first", "both"), 5: ("both",), 6: ("both",),
+              7: ("both", "after-recovery"), 8: ("after-recovery",)}
+    for stage in stages.get(attempt, ()):
         digest = _attestation(report, f"trusted canonical provider history {stage} ")
         if histories.setdefault(stage, digest) != digest:
             raise RuntimeError("canonical provider transcript rows changed across authority generations")

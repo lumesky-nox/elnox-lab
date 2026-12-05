@@ -186,7 +186,7 @@ def _verify_trusted_sessions(runner, epoch, storage):
 
 def _verify_live_authority(repository, epoch, listed):
     bindings = [item for item in repository.recovered()["bindings"] if item["session_id"] != repository.text_session]
-    if len(bindings) != {1: 0, 2: 1, 3: 2, 4: 1, 5: 1}[epoch.epoch]:
+    if len(bindings) != {1: 0, 3: 2}.get(epoch.epoch, 1):
         raise RuntimeError("unexpected canonical authority recovery publication")
     states = set()
     for local in bindings:
@@ -211,7 +211,7 @@ def _verify_live_authority(repository, epoch, listed):
                 raise RuntimeError("Windows idle close did not select the compressed session tip")
             if repository.end_idle(sid) != closed:
                 raise RuntimeError("Windows idle close changed its receipt on exact retry")
-    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}, 4: {"idle"}, 5: {"idle"}}[epoch.epoch]:
+    if states != {1: set(), 2: {"running"}, 3: {"unknown", "idle"}}.get(epoch.epoch, {"idle"}):
         raise RuntimeError("canonical authority did not reflect the interrupted claim")
     if epoch.epoch >= 4:
         closed = [row for row in listed if row["lineage_root"] and row["end_reason"] == "desktop_close"]
@@ -233,6 +233,7 @@ def _turn_history(repository, expected):
 def _verify_canonical_turns(repository, epoch):
     first = (("user", "Name?"), ("assistant", "Fenko"))
     full = (*first, ("user", "Again?"), ("assistant", "Fenko again"))
+    recovered = (*full, ("user", "Next?"), ("assistant", "Fenko again"))
     if epoch.epoch == 1:
         return {"first": _exercise_turn(repository, "turn-one", "Name?", "Fenko", first)}
     if epoch.epoch in {2, 3}:
@@ -242,7 +243,18 @@ def _verify_canonical_turns(repository, epoch):
         return {"first": _turn_history(repository, first),
                 "both": _exercise_turn(repository, "turn-two", "Again?", "Fenko again", full)}
     if epoch.epoch == 5:
+        if repository.turn("turn-two", "Again?")["response"] != "Fenko again":
+            raise RuntimeError("fresh authority did not replay the previous epoch's successful settlement")
         return {"both": _turn_history(repository, full)}
+    if epoch.epoch == 6:
+        _leave_provider_claim_started(repository)
+        return {"both": _turn_history(repository, full)}
+    if epoch.epoch == 7:
+        both = _turn_history(repository, full)
+        _settle_lost_provider_claim(repository, epoch)
+        return {"both": both, "after-recovery": _exercise_turn(repository, "after-crash", "Next?", "Fenko again", recovered)}
+    if epoch.epoch == 8:
+        return {"after-recovery": _turn_history(repository, recovered)}
     return {}
 
 
@@ -294,6 +306,48 @@ def _exercise_interrupted_provider(repository, *, cancel):
     outcome, partial = ("interrupted", "Partial") if cancel else ("failed", "Incomplete")
     if (result["admission"]["outcome"], result["response"], chunks) != (outcome, "", [partial]):
         raise RuntimeError("cancelled or disconnected canonical provider committed an invalid result")
+
+
+def _leave_provider_claim_started(repository):
+    advance = repository.start_turn("lost-owner", "Lose?")["admission"]
+    aid, generation = advance["admission_id"], advance["execution_generation"]
+    for _ in range(8):
+        frame = repository.turn_events(aid, generation, 0)
+        if frame["result"] is not None:
+            break
+        if frame["chunks"] == ["Uncommitted"]:
+            for key, prompt in (("after-crash", "Next?"), ("cancel-after-crash", "Later?")):
+                if repository.start_turn(key, prompt)["admission"]["status"] != "queued":
+                    raise RuntimeError("provider claimed a follower while its predecessor was running")
+            return
+    raise RuntimeError("the trusted owner did not hold a live partially streamed claim for termination")
+
+
+def _settle_lost_provider_claim(repository, epoch):
+    from elnox_windows_session_wire import Refusal, SessionPipeRefused
+
+    sid = repository.text_session
+    rows = repository.pending(sid)["pending"]
+    if [row["status"] for row in rows] != ["unknown", "queued", "queued"]:
+        raise RuntimeError("lost provider claim did not recover ahead of its followers")
+    unknown, first, later = rows
+    if unknown["authority_epoch"] != epoch.epoch - 1:
+        raise RuntimeError("recovered provider claim lost its original epoch identity")
+    try:
+        repository.start_turn("after-crash", "Next?")
+    except SessionPipeRefused as exc:
+        if exc.code != Refusal.AUTHORITY:
+            raise
+    else:
+        raise RuntimeError("canonical provider executed behind an unresolved predecessor")
+    aid, generation = unknown["admission_id"], unknown["execution_generation"]
+    discarded = repository.discard(sid, aid, generation)
+    if discarded["outcome"] != "interrupted" or repository.discard(sid, aid, generation) != discarded:
+        raise RuntimeError("lost provider claim did not resolve idempotently")
+    if repository.cancel(sid, later["admission_id"])["outcome"] != "cancelled":
+        raise RuntimeError("queued provider follower did not cancel after recovery")
+    if repository.pending(sid)["pending"] != [first]:
+        raise RuntimeError("the wrong FIFO follower survived canonical provider recovery")
 
 
 def _verify_compressed_history(repository, sid):
