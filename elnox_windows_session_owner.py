@@ -438,6 +438,7 @@ class SessionOwner:
 
     async def _run_text_turn(self, request_id, text, *, streaming):
         from gateway.session_contract import SessionRef, Submission
+        from gateway.session_results import admission_result
 
         session_id, identity, open_stream = self._turn_provider
         authority = self._authority
@@ -445,8 +446,8 @@ class SessionOwner:
         target = self._bound[session_id]["target"]
         receipt = await authority.submit(self._actor, Submission(request_id, ref, {"text": text}, "queue"))
         if receipt.status == "terminal":
-            result = self.store.admissions.settled_result(admission_id=receipt.admission_id)
-            response = result.result["result"]["final_response"] if result.result else ""
+            result = admission_result(self.store, receipt.admission_id)
+            response = result["result"]["final_response"] if result else ""
             return {"admission": self._project(receipt), "response": response}
         if self._exchange is not None and not self._exchange.task.done():
             return {"admission": self._project(receipt), "response": ""}

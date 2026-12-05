@@ -344,8 +344,11 @@ def _settle_lost_provider_claim(repository, epoch):
     discarded = repository.discard(sid, aid, generation)
     if discarded["outcome"] != "interrupted" or repository.discard(sid, aid, generation) != discarded:
         raise RuntimeError("lost provider claim did not resolve idempotently")
-    if repository.cancel(sid, later["admission_id"])["outcome"] != "cancelled":
+    cancelled = repository.cancel(sid, later["admission_id"])
+    if cancelled["outcome"] != "cancelled":
         raise RuntimeError("queued provider follower did not cancel after recovery")
+    if repository.start_turn("cancel-after-crash", "Later?") != {"admission": cancelled, "response": ""}:
+        raise RuntimeError("cancelled provider follower did not replay its terminal receipt")
     if repository.pending(sid)["pending"] != [first]:
         raise RuntimeError("the wrong FIFO follower survived canonical provider recovery")
 

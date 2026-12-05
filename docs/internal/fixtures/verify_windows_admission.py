@@ -1449,9 +1449,13 @@ def _verify_sqlite_candidate(root, extension_digest):
     if sys.version_info[:3] != (3, 13, 17) or sqlite3.sqlite_version != "3.54.1":
         raise RuntimeError("SQLite must run in the pinned Windows CPython 3.13.17 diagnostic")
     source_id, options = _exercise_sqlite_candidate(root)
+    with closing(sqlite3.connect(Path("sqlite-legacy.db").resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as legacy:
+        if (legacy.execute("PRAGMA integrity_check").fetchone() != ("ok",)
+                or legacy.execute("SELECT content FROM transcript").fetchall() != [("legacy Fenko",)]):
+            raise RuntimeError("SQLite candidate failed to read the stock runtime's committed database")
     print(f"SQLite candidate loaded {dll} with {extension} SHA-256 {extension_digest}")
     print(f"SQLite candidate CPython 3.13.17 SQLite 3.54.1 source {source_id}; options {sorted(options)}")
-    print("SQLite candidate passed JSON, FTS5, WAL, checkpoint, rollback and backup reopen.")
+    print("SQLite candidate passed JSON, FTS5, WAL, checkpoint, rollback, backup reopen and legacy read.")
 
 
 def _exercise_sqlite_candidate(root):

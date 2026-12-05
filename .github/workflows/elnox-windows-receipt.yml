@@ -189,7 +189,22 @@ jobs:
             }
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            if ($candidateArgument) {
+              $seed = "import sqlite3; assert sqlite3.sqlite_version == '3.50.4'; db=sqlite3.connect('sqlite-legacy.db'); db.execute('CREATE TABLE transcript (content TEXT)'); db.execute('INSERT INTO transcript VALUES (?)', ('legacy Fenko',)); db.commit(); db.close()"
+              $legacy = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
+                -ArgumentList @('-I', '-S', '-B', '-c', "`"$seed`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+              if (!$legacy.WaitForExit(12000)) {
+                $legacy.Kill()
+                throw 'The legacy SQLite fixture exceeded its deadline.'
+              }
+              if ($legacy.ExitCode -ne 0) {
+                Get-Content -LiteralPath $stdout, $stderr
+                throw 'The stock runtime failed to seed SQLite compatibility data.'
+              }
+            }
             $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--canonical-wheelhouse', 'canonical-wheels', '--storage-source', 'storage-source'$candidateArgument]; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $entry = Join-Path $lane 'verify-receipt.py'
+            Set-Content -LiteralPath $entry -Value $check -Encoding utf8
             $recording = $false
             if ($env:ELNOX_CAPTURE_WFP -eq 'true') {
               New-Item -ItemType Directory -Path $captureDir | Out-Null
@@ -197,7 +212,7 @@ jobs:
             }
             try {
               $process = Start-Process -FilePath $fixturePython -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
-                -ArgumentList @('-I', '-B', '-c', "`"$check`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+                -ArgumentList @('-I', '-B', "`"$entry`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
               if (!$process.WaitForExit(360000)) {
                 $process.Kill($true)
                 throw 'The Windows receipt fixture exceeded its job timeout.'
