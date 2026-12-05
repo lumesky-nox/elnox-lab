@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [elnox-development, engineering/windows-canonical-worker, engineering/windows-canonical-takeover, engineering/windows-canonical-integration, engineering/windows-gateway-runtime]
+    branches: [elnox-development, engineering/windows-canonical-worker, engineering/windows-canonical-takeover, engineering/windows-canonical-integration, engineering/windows-gateway-runtime, integration/rebrand-candidate]
     paths:
       - .github/workflows/elnox-windows-receipt.yml
       - apps/desktop/electron/elnox-windows-window*.ts
@@ -107,7 +107,7 @@ jobs:
         shell: pwsh
         env:
           ELNOX_CAPTURE_WFP: ${{ inputs.capture_wfp || false }}
-          ELNOX_SQLITE_CANDIDATE: ${{ inputs.sqlite_candidate || false }}
+          ELNOX_SQLITE_CANDIDATE: ${{ inputs.sqlite_candidate || github.ref_name == 'integration/rebrand-candidate' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $lane = Join-Path $env:SystemDrive "elnox-receipt-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"

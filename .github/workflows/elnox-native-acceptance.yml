@@ -3,7 +3,7 @@ name: elnox native acceptance
 on:
   workflow_dispatch:
   push:
-    branches: [elnox-development, engineering/windows-canonical-worker, engineering/windows-canonical-takeover, engineering/windows-canonical-integration, engineering/windows-gateway-runtime]
+    branches: [elnox-development, engineering/windows-canonical-worker, engineering/windows-canonical-takeover, engineering/windows-canonical-integration, engineering/windows-gateway-runtime, integration/rebrand-candidate]
     paths:
       - .github/workflows/elnox-native-acceptance.yml
       - apps/desktop/electron/elnox-native-window.ts
@@ -80,7 +80,8 @@ jobs:
           xvfb-run -a "$ELNOX_PYTHON" -I -B docs/internal/fixtures/verify_desktop_chat.py \
             --node "$(command -v node)" --electron "$electron" --dependencies "$dependencies" \
             --renderer "$RUNNER_TEMP/elnox-renderer" --artifacts "$RUNNER_TEMP/elnox-native-proof"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - if: github.ref_name != 'integration/rebrand-candidate'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: sandboxed-fenko-chat
           path: ${{ runner.temp }}/elnox-native-proof/*.png
