@@ -1,0 +1,98 @@
+name: elnox Windows x64 engine qualification
+
+on:
+  push:
+    branches: [engineering/rebrand-distribution]
+    paths:
+      - '.github/workflows/elnox-windows-engine.yml'
+      - 'scripts/elnox_windows_engine.py'
+      - 'scripts/elnox_winengine/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-full-engine:
+    if: github.repository == 'lumesky-nox/elnox-lab' && github.ref == 'refs/heads/engineering/rebrand-distribution'
+    runs-on: windows-2025
+    timeout-minutes: 24
+    env:
+      ELNOX_SOURCE: 3e0db16ef73f236fb03ca2595e5f1f4dea0de0ca
+      ELNOX_APPLICATION_PIN: 8ead47b94a871c892d09238afee60d4b6819317f51b4a0618f8b7c04b98a69cc
+      ELNOX_RUNTIME_PIN: 2b49aeec8c7956f0ef36d26b559a4aaac934dc8d62002ce7401d046046c91c5d
+      ELNOX_RUNTIME_ZIP: 8c3eb9a325d73ba65abc17d5d34d50859bf5800672a34d44f9c4d578d84c8ef6
+      ELNOX_GIT_PIN: 9dd04a608ceb5f6ab32a73709e0ecb159d211da71b697c45ff81f6dd0c6b49c7
+      ELNOX_STOCK_REF: a6d60eda2aa6d0bf59189a79647ca8e35600a141
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13.17'
+          architecture: x64
+      - name: Verify and stage only pinned Windows inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $lane = Join-Path $env:SystemDrive "elnox-engine-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $lane | Out-Null
+          "ELNOX_ENGINE_LANE=$lane" >> $env:GITHUB_ENV
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+          git fetch --no-tags origin $env:ELNOX_SOURCE
+          $app = Join-Path $lane 'application.zip'
+          $runtime = Join-Path $lane 'windows-runtime.zip'
+          $appPin = python -I -S -B scripts/elnox_distribution.py prepare-engine --repo . --commit $env:ELNOX_SOURCE --output $app
+          if ($appPin -cne $env:ELNOX_APPLICATION_PIN) { throw 'Application manifest diverged from reviewed pin.' }
+          python -I -S -B scripts/elnox_windows_engine.py acquire --application $app --inputs "$lane\inputs"
+          $runtimePin = python -I -S -B scripts/elnox_windows_engine.py prepare --application $app --inputs "$lane\inputs" --package $runtime
+          if ($runtimePin -cne $env:ELNOX_RUNTIME_PIN -or (Get-FileHash $runtime).Hash -ine $env:ELNOX_RUNTIME_ZIP) {
+            throw "Runtime diverged from its external manifest or ZIP pin. Observed $runtimePin."
+          }
+          Write-Host "PROOF Windows runtime manifest $runtimePin; ZIP $env:ELNOX_RUNTIME_ZIP"
+          New-Item -ItemType Directory -Path "$lane\stage", "$lane\scratch", "$lane\probe", "$lane\stock", "$lane\stock-source" | Out-Null
+          $probe = 'acceptance.py', 'lane.py', 'plugins.py', 'fixture.json' | ForEach-Object { Join-Path 'scripts/elnox_winengine' $_ }
+          python -I -S -B scripts/elnox_windows_engine.py stage --application $app --package $runtime --pin $env:ELNOX_RUNTIME_PIN --directory "$lane\stage"
+          Copy-Item -LiteralPath $probe -Destination "$lane\probe"
+          $gitUrl = 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/PortableGit-2.56.1-64-bit.7z.exe'
+          Invoke-WebRequest -Uri $gitUrl -OutFile "$lane\portable-git.exe"
+          if ((Get-FileHash "$lane\portable-git.exe").Hash -ine $env:ELNOX_GIT_PIN) { throw 'Pinned Windows Git changed.' }
+          & (Get-Command 7z.exe).Source x -y "-o$lane\git" "$lane\portable-git.exe" | Out-Null
+          git -C "$lane\stock-source" init
+          git -C "$lane\stock-source" fetch --depth 1 https://github.com/NousResearch/hermes-agent.git $env:ELNOX_STOCK_REF
+          if ((git -C "$lane\stock-source" rev-parse FETCH_HEAD) -cne $env:ELNOX_STOCK_REF) { throw 'Unexpected stock Hermes revision.' }
+          git -C "$lane\stock-source" archive --format=tar --output="$lane\stock.tar" FETCH_HEAD
+          tar.exe -xf "$lane\stock.tar" -C "$lane\stock"
+      - name: Run the full core and plugin lifecycle as a standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $lane = $env:ELNOX_ENGINE_LANE
+          $name = 'elnox-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)M" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            Start-Service -Name seclogon
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $stdout = "$lane\native-stdout.log"
+            $stderr = "$lane\native-stderr.log"
+            $arguments = @('-I', '-S', '-B', '-X', 'utf8', "$lane\probe\lane.py", "$lane\stage", "$lane\scratch", "$lane\git\cmd\git.exe", "$lane\stock")
+            $process = Start-Process -FilePath "$lane\stage\python\python.exe" -WorkingDirectory "$lane\scratch" -Credential $credential -LoadUserProfile -PassThru -ArgumentList $arguments -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $finished = $process.WaitForExit(540000)
+            if (!$finished) { $process.Kill($true) }
+            Get-Content -LiteralPath $stdout, $stderr
+            if (!$finished -or $process.ExitCode -ne 0) { throw "Native Windows engine qualification failed. Exit $($process.ExitCode)." }
+          } finally {
+            Remove-LocalUser -SID $user.SID
+          }
+      - name: Remove the disposable qualification directories
+        if: always() && env.ELNOX_ENGINE_LANE != ''
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath $env:ELNOX_ENGINE_LANE -Recurse -Force
