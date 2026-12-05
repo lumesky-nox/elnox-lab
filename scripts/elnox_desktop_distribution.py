@@ -18,7 +18,7 @@ if __name__ == "__main__":
 
 from scripts.elnox_dist.runtime_archive import MIB, checked_file
 from scripts.elnox_dist.source import canonical_json
-from scripts.elnox_desktop_dist import application, candidate, electron, feed, inputs, modules
+from scripts.elnox_desktop_dist import application, candidate, electron, feed, inputs, layout, modules
 
 
 def _new(subcommands, name, handler, *, paths="", required="", optional_paths="", optional="", flags="") -> None:
@@ -78,6 +78,10 @@ def main() -> int:
     _new(commands, "verify", lambda a: _selected(a).manifest, paths="trust package", required="trust-pin pin")
     _new(commands, "inventory", lambda a: _selected(a).inventory, paths="trust package", required="trust-pin pin")
     _new(commands, "sbom", lambda a: candidate.sbom(_selected(a)), paths="trust package", required="trust-pin pin")
+    _new(commands, "stage-layout", lambda a: layout.prepare(a.package, a.pin, candidate.read_trust(a.trust, a.trust_pin),
+                                                            a.trust_pin, a.output),
+         paths="package trust output", required="pin trust-pin")
+    _new(commands, "verify-layout", lambda a: layout.verify(a.package, a.pin), paths="package", required="pin")
     _new(commands, "fixture-feed", lambda a: feed.fixture(a.package, a.pin, candidate.read_trust(a.trust, a.trust_pin),
                                                           a.trust_pin, a.ref, a.expires, a.output),
          paths="package trust output", required="pin trust-pin ref expires")

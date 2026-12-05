@@ -4,10 +4,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, UTC
 import errno
 import struct
+from zipfile import ZipFile
 
 import pytest
 
-from scripts.elnox_desktop_dist import application, asar, candidate, electron, feed, identity, inputs, modules
+from scripts.elnox_desktop_dist import application, asar, candidate, electron, feed, identity, inputs, layout, modules
 from scripts.elnox_dist import source
 from scripts.elnox_dist.runtime_archive import Member, atomic_output
 
@@ -56,6 +57,7 @@ def build_input():
              _NATIVE: _elf()}
     build = {"schema": 1, "product": "elnox", "target": "linux-x64", "source_commit": "0" * 40, "source_tree": "1" * 40,
              "electron": inputs.ELECTRON, "build_id": "2" * 64, "pnpm_lock_sha256": "3" * 64, "desktop_package_sha256": "4" * 64,
+             "platform_icon": "dist/icon.png",
              "native": {_NATIVE: {"component": "node-pty", "origin": "fixture", "sha256": source.digest(files[_NATIVE])}},
              "components": [{"name": "fixture icon", "version": "1", "origin": "fixture", "license": "MIT",
                              "notice": "notices/source/LICENSE", "files": ["dist/icon.png"]}]}
@@ -197,3 +199,39 @@ def test_interrupted_write_and_existing_output_are_atomic(tmp_path):
         with atomic_output(output):
             raise AssertionError("existing bytes must remain untouched")
     assert output.read_bytes() == b"existing"
+
+
+def test_portable_metadata_keeps_development_identity_and_carries_no_feed():
+    import plistlib
+
+    plist = plistlib.dumps({"CFBundleIdentifier": "com.github.Electron", "SUFeedURL": "https://upstream.invalid"})
+    mac = layout._platform_metadata("darwin-arm64", b"icon fixture", plist)
+    selected = plistlib.loads(mac["Contents/Info.plist"])
+    assert selected["CFBundleIdentifier"] == identity.IDENTITY["macos_bundle_id"]
+    assert selected["CFBundleExecutable"] == identity.NAME
+    assert "SUFeedURL" not in selected
+    linux = layout._platform_metadata("linux-x64", b"icon fixture", None)
+    assert b"Exec=elnox-desktop-rehearsal\n" in linux[identity.IDENTITY["linux_desktop_file"]]
+    windows = layout._platform_metadata("win32-x64", b"icon fixture", None)
+    assert b'"publisher":null' in windows["elnox-portable-identity.json"]
+
+
+def test_portable_layout_verifies_contents_and_refuses_changed_bytes(tmp_path):
+    package = tmp_path / "portable.zip"
+    path = identity.NAME + "/asset.txt"
+    value = b"static content"
+    manifest = {"schema": 1, "format": layout.FORMAT, "target": "linux-x64", "product": "elnox",
+                "activation": "unavailable", "signing": "unsigned", "identity": identity.IDENTITY,
+                "candidate_manifest_sha256": "1" * 64, "candidate_archive_sha256": "2" * 64,
+                "files": {path: {"sha256": source.digest(value), "size": len(value), "mode": 0o100644}}}
+    raw = source.canonical_json(manifest)
+    pin = source.digest(raw)
+    for contents in (value, value[::-1]):
+        with ZipFile(package, "w") as archive:
+            archive.writestr(layout._info(path, 0o100644), contents)
+            archive.writestr(layout._info(layout.MANIFEST, 0o100644), raw)
+        if contents == value:
+            assert layout.verify(package, pin)["activation"] == "unavailable"
+        else:
+            with pytest.raises(source.DistributionRefusal, match="bytes or permissions changed"):
+                layout.verify(package, pin)

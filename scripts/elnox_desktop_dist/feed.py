@@ -48,9 +48,10 @@ def fixture(package: Path, pin: str, trusted: dict, trust_pin: str, ref: str, ex
 def _changes(before: candidate.DesktopCandidate, after: candidate.DesktopCandidate) -> list[dict]:
     def subjects(value):
         app = value.inventory["desktop"] or {}
+        sqlite = value.python.manifest["native"].get("python/DLLs/sqlite3.dll") or value.python.manifest["interpreter"]
         return {"electron": value.inventory["electron"]["sha256"], "renderer": app.get("renderer"),
                 "main": app.get("main"), "preload": app.get("preload"), "python": value.manifest["runtime_manifest_sha256"],
-                "native-node": value.inventory["node"]["native"], "sqlite": value.python.manifest["sqlite"],
+                "native-node": value.inventory["node"]["native"], "sqlite": sqlite["sha256"], "application-resources": app.get("contents"),
                 "licenses": candidate.sbom(value)["components"], "identity": value.manifest["identity"],
                 "source": value.distribution.commit}
 

@@ -3,7 +3,7 @@
 import io
 from tarfile import open as open_tar
 
-from scripts.elnox_dist import native_binary, source
+from scripts.elnox_dist import source
 from scripts.elnox_dist.runtime_archive import MIB
 from . import electron, inputs
 
@@ -51,5 +51,5 @@ def select(target: str, npm_files: dict, build: bytes | None = None, build_pin: 
         if target not in targets or targets - compatible:
             raise source.DistributionRefusal(f"native Desktop dependency has wrong architecture at {name}")
         inventory[name] = {"target": target, "arches": sorted(targets), "sha256": source.digest(raw), "size": len(raw),
-                           "imports": native_binary.pe_imports(raw, suffixes=electron.PE_RUNTIME_SUFFIXES) if target == "win32-x64" else None}
+                           "imports": electron.binary_imports(raw, target)}
     return {"packages": packages, "native": inventory, "linux_pty_build_sha256": build_pin}, native

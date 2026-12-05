@@ -106,7 +106,7 @@ def manifest(members: dict, expected_native: dict | None = None, exact_notices: 
         raise DistributionRefusal("Desktop input requires app.asar, desktop-build.json and only declared unpacked files")
     build = json.loads(members[PROVENANCE].data)
     required = {"schema", "product", "target", "source_commit", "source_tree", "pnpm_lock_sha256", "desktop_package_sha256",
-                "electron", "build_id", "native", "components"}
+                "electron", "build_id", "native", "components", "platform_icon"}
     if (not isinstance(build, dict) or set(build) != required or type(build["schema"]) is not int or build["schema"] != 1
             or build["product"] != "elnox" or build["target"] not in inputs.PINNED_ELECTRON or build["electron"] != inputs.ELECTRON
             or not all(isinstance(build[key], str) and re.fullmatch(r"[0-9a-f]{40}", build[key]) for key in ("source_commit", "source_tree"))
@@ -114,7 +114,12 @@ def manifest(members: dict, expected_native: dict | None = None, exact_notices: 
         raise DistributionRefusal("Desktop build provenance is incomplete or unrecognized")
     unpacked = {name.removeprefix(UNPACKED): member for name, member in members.items() if name.startswith(UNPACKED)}
     files = asar.inspect(members[ASAR].data, unpacked)
-    renderer = _index(files)
+    entries = _index(files)
+    icon = build["platform_icon"]
+    extension = {"darwin": ".icns", "linux": ".png", "win32": ".ico"}[build["target"].split("-")[0]]
+    if not isinstance(icon, str) or icon not in files or not icon.endswith(extension) or not files[icon].data:
+        raise DistributionRefusal("the build lacks its declared platform icon asset")
+    renderer = {path for path in files if path.startswith("dist/") and not path.startswith((NATIVE_ROOT, "dist/native/", "dist/electron-"))}
     package = _package(files["package.json"].data)
     native = _native(files, unpacked, build, expected_native)
     notices = _notices(files, build)
@@ -122,7 +127,8 @@ def manifest(members: dict, expected_native: dict | None = None, exact_notices: 
         raise DistributionRefusal("source or native-module notice differs from independently approved bytes")
     return {"schema": 1, "format": FORMAT, "product": "elnox", "target": build["target"], "provenance": build,
             "version": package["version"], "main": files[MAIN].record(), "preload": files[PRELOAD].record(),
-            "renderer": {path: files[path].record() for path in [HTML, *renderer]}, "native": native, "notices": notices,
+            "renderer": {path: files[path].record() for path in sorted(renderer)}, "renderer_entries": entries,
+            "native": native, "notices": notices,
             "contents": {path: member.record() for path, member in files.items()},
             "files": {path: member.record() for path, member in members.items()}}
 

@@ -7,7 +7,7 @@ import re
 
 from scripts.elnox_dist import runtime, runtime_candidate, source
 from scripts.elnox_dist.runtime_archive import MIB, Member, atomic_output, checked_file, open_package, write_package
-from . import application, asar, electron, identity, inputs, modules
+from . import application, asar, electron, identity, inputs, linux_build, modules
 
 
 FORMAT = "elnox-desktop-candidate-v1"
@@ -104,6 +104,8 @@ def _app(data: dict, trust: dict, native: dict, prior: dict, package: source.Sou
                "notices/source/UPSTREAM.md": source.digest(package.files["docs/internal/UPSTREAM.md"])}
     for name, inventory in prior["packages"].items():
         notices.update({f"notices/npm/{name}/{key}": value for key, value in inventory["notices"].items()})
+    if trust["linux_pty_build_sha256"] is not None:
+        notices["notices/npm/node-addon-api/LICENSE.md"] = linux_build.API_NOTICE
     app = application.open_build(data["desktop-build.zip"], pin, native, notices)
     provenance = app["provenance"]
     if any(provenance[key] != trust[key] for key in ("source_commit", "source_tree", "target", "pnpm_lock_sha256", "desktop_package_sha256")):
@@ -124,6 +126,11 @@ def _evidence(raw: bytes | None, trust: dict, native: dict) -> dict | None:
             or report["observed"]["target"] != trust["target"] or report["observed"]["electron"] != inputs.ELECTRON
             or report["selected_modules"] != native["native"]):
         raise source.DistributionRefusal("Desktop native evidence does not attest to the approved input set")
+    bindings = report["observed"]["bindings"]
+    recorded = {"elnox-native-diagnostic/" + name for name in native["native"] if name.endswith(".node")}
+    if (not isinstance(bindings, dict) or bindings.keys() != recorded
+            or any(not isinstance(entry, dict) or entry.get("result") not in {"loaded", "refused"} for entry in bindings.values())):
+        raise source.DistributionRefusal("Desktop ABI observations do not cover the selected bindings")
     return report
 
 
@@ -166,12 +173,16 @@ def prepare(trust: dict, pin: str, source_path: Path, runtime_path: Path, input_
     return write_package(output, verified.manifest, members)
 
 
-def verify(path: Path, pin: str, trust: dict, trust_pin: str) -> DesktopCandidate:
-    selected, members = open_package(checked_file(path, ARCHIVE_LIMIT), pin)
+def verify_bytes(data: bytes, pin: str, trust: dict, trust_pin: str) -> tuple[DesktopCandidate, dict]:
+    selected, members = open_package(data, pin)
     observed = _manifest(members, trust, trust_pin)
     if source.canonical_json(selected) != source.canonical_json(observed.manifest):
         raise source.DistributionRefusal("Desktop candidate manifest differs from the verified staged artifacts")
-    return observed
+    return observed, members
+
+
+def verify(path: Path, pin: str, trust: dict, trust_pin: str) -> DesktopCandidate:
+    return verify_bytes(checked_file(path, ARCHIVE_LIMIT), pin, trust, trust_pin)[0]
 
 
 def sbom(verified: DesktopCandidate) -> dict:
@@ -190,6 +201,10 @@ def sbom(verified: DesktopCandidate) -> dict:
         if license_name:
             component["licenses"] = [{"license": {"name": license_name}}]
         components.append(component)
+    if inventory["node"]["linux_pty_build_sha256"]:
+        components.append({"type": "library", "name": "node-addon-api", "version": linux_build.API,
+                           "licenses": [{"license": {"id": "MIT"}}],
+                           "properties": [{"name": "elnox:notice-sha256:LICENSE.md", "value": linux_build.API_NOTICE}]})
     for item in app["notices"] if app else []:
         components.append({"type": "file", "name": item["name"], "version": item["version"],
                            "licenses": [{"license": {"name": item["license"]}}],

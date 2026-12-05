@@ -15,6 +15,7 @@ from . import electron, inputs
 API = "7.1.1"
 API_SRI = "sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ=="
 API_URL = f"https://registry.npmjs.org/node-addon-api/-/node-addon-api-{API}.tgz"
+API_NOTICE = "89024017b88a9f2b763f79b941a4f2db3b4428edfcacdc0b23866b2da633ad0c"
 _FLAGS = ("-std=c++17", "-Wall", "-O2", "-D_FORTIFY_SOURCE=2", "-DNAPI_CPP_EXCEPTIONS",
           "-DNODE_GYP_MODULE_NAME=pty", "-fPIC", "-shared")
 
@@ -51,7 +52,7 @@ def build(repo: Path, commit: str, target: str, pty_archive: Path, scratch: Path
         raise source.DistributionRefusal("node-pty rebuild requires the matching Linux host")
     selected = _headers(repo, commit, target)
     pty = checked_file(pty_archive, inputs.NPM_LIMIT)
-    _, _ = inputs.npm_payload("node-pty", pty, target)
+    inputs.npm_payload("node-pty", pty, target)
     scratch.mkdir(mode=0o700)
     inputs._download(scratch / "node.tar.xz", selected["url"], 128 * MIB, selected["sha256"], source.digest)
     inputs._download(scratch / "node-addon-api.tgz", API_URL, 2 * MIB, API_SRI, inputs._integrity)
@@ -69,7 +70,9 @@ def build(repo: Path, commit: str, target: str, pty_archive: Path, scratch: Path
         payload = checked_file(root / "pty.node", 8 * MIB)
         if electron.architectures(payload) != {target}:
             raise source.DistributionRefusal("rebuilt node-pty has the wrong native architecture")
-        licenses = {name: source.digest((root / "addon-headers" / name).read_bytes()) for name in ("LICENSE",)}
+        licenses = {"LICENSE.md": source.digest((root / "addon-headers" / "LICENSE.md").read_bytes())}
+        if licenses["LICENSE.md"] != API_NOTICE:
+            raise source.DistributionRefusal("node-addon-api notice differs from the pinned npm header input")
     with atomic_output(output) as stream:
         stream.write(payload)
     return {"target": target, "origin": inputs.npm_url("node-pty"), "source_sri": inputs.NPM["node-pty"][1],

@@ -17,6 +17,7 @@ from zipfile import ZipFile
 
 from scripts.elnox_dist import native_binary, source
 from scripts.elnox_dist.runtime_archive import MIB, check_names, safe_name
+from . import macho
 from .inputs import ELECTRON, PINNED_ELECTRON, electron_url
 
 
@@ -125,7 +126,7 @@ def _record(archive: ZipFile, entries: dict, target: str, archive_digest: str) -
                 raise source.DistributionRefusal(f"unexpected Electron binary architecture at {name}")
             raw = head + stream.read()
         binaries[name] = {"sha256": source.digest(raw), "size": len(raw), "target": target,
-                          "imports": native_binary.pe_imports(raw, suffixes=PE_RUNTIME_SUFFIXES) if target == "win32-x64" else None}
+                          "imports": binary_imports(raw, target)}
     if executable not in binaries or not entries[executable][0].external_attr >> 16 & 0o100:
         raise source.DistributionRefusal("Electron's declared executable is not a native executable")
     metadata = {"upstream_executable": executable}
@@ -167,25 +168,25 @@ def _materialize(archive: ZipFile, entries: dict, record: dict, root: Path) -> N
         (root / name).symlink_to(destination)
 
 
-def _system_imports(root: Path, native: dict, target: str) -> dict:
+def binary_imports(raw: bytes, target: str):
     if target == "win32-x64":
+        return native_binary.pe_imports(raw, suffixes=PE_RUNTIME_SUFFIXES)
+    if target.startswith("darwin-"):
+        return macho.imports(raw)
+    return None
+
+
+def _system_imports(root: Path, native: dict, target: str) -> dict:
+    if not target.startswith("linux-"):
         return {name: item["imports"] for name, item in native.items()}
-    command = ["/usr/bin/otool", "-L"] if target.startswith("darwin-") else ["/usr/bin/readelf", "-dW"]
     result = {}
     for name in native:
-        text = subprocess.run([*command, str(root / name)], text=True, check=True, capture_output=True, timeout=30).stdout
-        if target.startswith("darwin-"):
-            imports = [line.strip().split(" (", 1)[0] for line in text.splitlines()[1:] if line.startswith("\t")]
-            if any(not value.startswith(("/usr/lib/", "/System/Library/", "@rpath/", "@loader_path/", "@executable_path/"))
-                   for value in imports):
-                raise source.DistributionRefusal(f"unexpected macOS native dependency in {name}")
-            result[name] = imports
-        else:
-            imports = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", text)
-            search = re.findall(r"\((?:RUNPATH|RPATH)\).*?\[([^\]]+)\]", text)
-            if any("/" in value for value in imports) or any(value != "$ORIGIN" for part in search for value in part.split(":")):
-                raise source.DistributionRefusal(f"unexpected Linux native dependency or loader path in {name}")
-            result[name] = {"needed": imports, "search_paths": search}
+        text = subprocess.run(["/usr/bin/readelf", "-dW", str(root / name)], text=True, check=True, capture_output=True, timeout=30).stdout
+        imports = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", text)
+        search = re.findall(r"\((?:RUNPATH|RPATH)\).*?\[([^\]]+)\]", text)
+        if any("/" in value for value in imports) or any(value != "$ORIGIN" for part in search for value in part.split(":")):
+            raise source.DistributionRefusal(f"unexpected Linux native dependency or loader path in {name}")
+        result[name] = {"needed": imports, "search_paths": search}
     return result
 
 
@@ -241,8 +242,7 @@ def smoke(data: bytes, target: str, modules: dict | None = None) -> dict:
                 output.write(payload)
             if relative.endswith(".node"):
                 binding_paths.append(name)
-            inventory[name] = {"imports": native_binary.pe_imports(payload, suffixes=PE_RUNTIME_SUFFIXES)
-                               if target == "win32-x64" else None}
+            inventory[name] = {"imports": binary_imports(payload, target)}
         imports = _system_imports(root, inventory, target)
         observed = _probe(root, record["metadata"]["upstream_executable"], target, sorted(binding_paths))
     return {"schema": 1, "scope": "electron-node-mode", "activation": "unavailable", "result": "passed",
