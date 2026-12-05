@@ -50,7 +50,7 @@ def test_trusted_owner_preserves_canonical_projections_and_refuses_other_scopes(
     with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("UPDATE sessions SET profile_name = NULL WHERE id = ?", (retained,))
 
-    recovery = recover_storage(store, epoch.epoch)
+    recovery = recover_storage(store, epoch.epoch, routing_scope=str(database.parent / "sessions"))
     assert recovery["owners_backfilled"] == 1
     assert store.sessions.get(SessionId("foreign-id")).profile_name == "scout"
     binding = epoch.encode()
@@ -103,3 +103,31 @@ def test_oversize_request_fails_closed(enrolled_store):
     with pytest.raises(SessionPipeError, match="oversized"):
         SessionOwner(store, epoch, {}).serve(input_pipe, output)
     assert not output.getvalue()
+
+
+def test_recovery_clears_only_unknown_fenko_markers_in_the_owned_scope(enrolled_store):
+    store, epoch, database = enrolled_store
+    scope = str(database.parent / "sessions")
+    session_ids = {name: SessionId(name) for name in ("interrupted", "queued")}
+    for name, sid in session_ids.items():
+        store.sessions.create(NewSession(sid, "local", profile_name="fenko"))
+        store.admissions.admit(epoch=epoch.epoch, principal_id="fixture", session_id=sid,
+                               request_id=name, payload={"text": name})
+    assert store.admissions.claim(epoch=epoch.epoch, session_id=session_ids["interrupted"]).status == "started"
+    for name, sid in session_ids.items():
+        route = f"agent:main:local:{name}"
+        original = json.dumps({"session_id": sid, "session_key": route, "active_turn_token": "original",
+                               "active_turn_started_at": "2026-01-01T00:00:00+00:00", "custom": 7})
+        store.routing.upsert_routing_entry(route, original, routing_scope=scope)
+        store.routing.upsert_routing_entry(route, original, routing_scope="foreign")
+    next_epoch = store.runtime.begin_epoch(instance_id="recovery")
+    assert store.admissions.recover(epoch=next_epoch) == 1
+    assert recover_storage(store, next_epoch, routing_scope=scope)["interrupted_markers"] == 1
+    owned = store.routing.load_routing_entries(routing_scope=scope)
+    foreign = store.routing.load_routing_entries(routing_scope="foreign")
+    interrupted = "agent:main:local:interrupted"
+    queued = "agent:main:local:queued"
+    assert json.loads(owned[interrupted]) == dict(json.loads(foreign[interrupted]), active_turn_token=None,
+                                                 active_turn_started_at=None)
+    assert owned[queued] == foreign[queued]
+    assert json.loads(foreign[interrupted])["active_turn_token"] == "original"

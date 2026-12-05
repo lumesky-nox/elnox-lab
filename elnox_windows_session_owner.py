@@ -17,7 +17,37 @@ _SESSION_ID = re.compile(rb"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _TRANSCRIPT_ROWS = 256
 
 
-def recover_storage(store, epoch):
+def _release_interrupted_markers(store, routing_scope):
+    from gateway.session_authorities import stored_admission_owner
+
+    unknown = store.admissions.pending_targets(statuses=frozenset({"unknown"}))
+    if not unknown:
+        return 0
+    released = 0
+    for route, raw in store.routing.load_routing_entries(routing_scope=routing_scope).items():
+        try:
+            entry = json.loads(raw)
+        except (ValueError, TypeError, RecursionError):
+            continue
+        if not isinstance(entry, dict) or not entry.get("active_turn_token"):
+            continue
+        sid = entry.get("session_id")
+        if not isinstance(sid, str) or entry.get("session_key") != route:
+            continue
+        row = store.sessions.get(SessionId(sid))
+        if row is None or row.profile_name != "fenko" or stored_admission_owner(store, row.session_id) not in unknown:
+            continue
+        if store.routing.route_retired(route, raw):
+            continue
+        # The epoch has sole custody and publishes the repository only after recovery.
+        # Preserve the routing row and all metadata besides the interrupted marker pair.
+        entry.update(active_turn_token=None, active_turn_started_at=None)
+        store.routing.upsert_routing_entry(route, json.dumps(entry), routing_scope=routing_scope)
+        released += 1
+    return released
+
+
+def recover_storage(store, epoch, *, routing_scope):
     """Run the durable, adapter-independent recovery steps under the native store lease."""
     from gateway.config import Platform
     from gateway.session_route_recovery import _messaging_platform
@@ -30,8 +60,9 @@ def recover_storage(store, epoch):
     # unknown lanes for later review instead of guessing their ownership contract.
     lanes = frozenset(platform.value for platform in Platform if _messaging_platform(platform.value) is not None)
     handed_off = store.bindings.release_handed_off_receipts(epoch=epoch, lanes=lanes)
+    markers = _release_interrupted_markers(store, routing_scope)
     return {"owners_backfilled": owners, "compression_sources_backfilled": compression,
-            "handed_off_receipts": len(handed_off)}
+            "handed_off_receipts": len(handed_off), "interrupted_markers": markers}
 
 
 def _session_metadata(row):

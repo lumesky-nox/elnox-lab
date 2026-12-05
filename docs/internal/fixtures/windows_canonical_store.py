@@ -14,6 +14,9 @@ CONVERSATION = (("user", "Fenko Windows storage fixture"), ("assistant", "Retain
 _RECOVERY_PRINCIPAL = "elnox-epoch-recovery-fixture"
 _RECOVERY_STARTED = "started-before-owner-loss"
 _RECOVERY_FOLLOWER = "queued-before-owner-loss"
+_RECOVERY_ROUTE = "agent:main:local:elnox-epoch-recovery-fixture"
+_RECOVERY_MARKER = {"session_key": _RECOVERY_ROUTE, "active_turn_token": "interrupted-turn",
+                    "active_turn_started_at": "2026-01-01T00:00:00+00:00"}
 
 
 def _write(windows, database, session_id):
@@ -87,7 +90,7 @@ def _profile_ownership(windows, home):
             process_ownership.release(home)
 
 
-def _seed_recovery(store, session_id, epoch, recovered):
+def _seed_recovery(store, session_id, epoch, recovered, routing_scope):
     from persistence.conversation.sessions import NewSession
 
     if recovered != 0 or store.sessions.get(session_id) is not None:
@@ -104,6 +107,8 @@ def _seed_recovery(store, session_id, epoch, recovered):
                                           request_id=_RECOVERY_FOLLOWER, payload={"text": _RECOVERY_FOLLOWER})
     if not created or follower.status != "queued":
         raise RuntimeError("Windows recovery seed did not queue its canonical follower")
+    route = dict(_RECOVERY_MARKER, session_id=session_id)
+    store.routing.upsert_routing_entry(_RECOVERY_ROUTE, json.dumps(route), routing_scope=routing_scope)
 
 
 @contextmanager
@@ -119,7 +124,7 @@ def _require_recovery_refusal(reason):
         raise RuntimeError(f"Windows recovery write did not refuse with {reason}")
 
 
-def _verify_recovery(store, session_id, epoch, recovered):
+def _verify_recovery(store, session_id, epoch, recovered, routing_scope, verdict):
     session = store.sessions.get(session_id)
     admissions = store.admissions
     rows = admissions.list(session_id=session_id, pending_only=False)
@@ -143,12 +148,17 @@ def _verify_recovery(store, session_id, epoch, recovered):
     if (admissions.list(session_id=session_id, pending_only=False) != rows or store.sessions.get(session_id) != session
             or store.runtime.current_epoch() != epoch):
         raise RuntimeError("Windows recovery changed durable state after refusing a fenced write")
+    marker = json.loads(store.routing.load_routing_entries(routing_scope=routing_scope)[_RECOVERY_ROUTE])
+    if verdict["interrupted_markers"] != 1 or marker != dict(
+            _RECOVERY_MARKER, session_id=session_id, active_turn_token=None, active_turn_started_at=None):
+        raise RuntimeError("Windows recovery did not clear only the canonical interrupted routing marker")
 
 
 def _authority(windows, database, installation, generation, offer_output, recovery=None):
     from elnox_windows_epoch import EpochOffer
     from elnox_windows_session_owner import SessionOwner, recover_storage
     from persistence import SessionId
+    from persistence.conversation.sessions import NewSession
     from persistence_assembly import open_persistence, profile_scope, store_location
 
     home = database.parent
@@ -164,15 +174,18 @@ def _authority(windows, database, installation, generation, offer_output, recove
           windows.checked(shm, directory=False, share_write=True)):
         epoch = store.runtime.begin_epoch(instance_id=instance)
         recovered = store.admissions.recover(epoch=epoch)
-        verdict = recover_storage(store, epoch)
+        routing_scope = str(home / "sessions")
+        verdict = recover_storage(store, epoch, routing_scope=routing_scope)
         transcript = SessionId(f"elnox-runtime-transcript-{installation}")
         if store.sessions.get(transcript) is None:
             _write_transcript(store, transcript)
+            store.sessions.create(NewSession(SessionId(f"elnox-runtime-foreign-{installation}"), "local",
+                                             profile_name="scout"))
         recovery_session = SessionId(f"elnox-epoch-recovery-{installation}")
         if recovery == "seed":
-            _seed_recovery(store, recovery_session, epoch, recovered)
+            _seed_recovery(store, recovery_session, epoch, recovered, routing_scope)
         elif recovery == "verify":
-            _verify_recovery(store, recovery_session, epoch, recovered)
+            _verify_recovery(store, recovery_session, epoch, recovered, routing_scope, verdict)
         offer = EpochOffer(installation, generation, instance, epoch, recovered)
         owner = SessionOwner(store, offer, verdict)
         offer_output.write(offer.encode())

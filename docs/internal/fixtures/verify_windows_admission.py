@@ -1012,7 +1012,8 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
                 _reject_contending_epoch(prefix, source)
             previous = epoch
     print("Confined profile readiness advanced after storage-owner death and refused a previous-generation epoch offer.")
-    print("The confined runner created canonical sessions and recovered matching retained transcript projections across epochs.")
+    print("The confined runner created canonical sessions, refused a foreign profile row, and restored the exact transcript.")
+    print("The successor cleared the interrupted routing marker and preserved the canonical FIFO fence.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):

@@ -168,6 +168,8 @@ def _verify_trusted_sessions(runner, epoch, storage):
     _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
     _require_storage_refusal(storage, 5, 255, binding, Refusal.OPERATION)
     _require_storage_refusal(storage, 6, Operation.RESUME, binding, Refusal.INPUT, b"../state.db")
+    foreign_id = f"elnox-runtime-foreign-{epoch.installation}".encode("ascii")
+    _require_storage_refusal(storage, 7, Operation.RESUME, binding, Refusal.MISSING, foreign_id)
     return hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
 
 
