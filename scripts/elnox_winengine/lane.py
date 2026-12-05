@@ -66,7 +66,7 @@ def lane(stage: Path, scratch: Path, git_exe: Path, stock: Path) -> None:
     (fenko.parents[1] / "config.yaml").write_bytes(b"plugins: {}\n")
     (peer / "config.yaml").write_bytes(b"fixture: independent stock profile\n")
     (peer / ".env").write_bytes(b"ELNOX_TEST_SENTINEL=stock-peer\n")
-    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "COMSPEC", "SystemDrive") if key in os.environ}
+    env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "COMSPEC", "SystemDrive", "ProgramData") if key in os.environ}
     env.update(PATH=str(git_exe.parent), HOME=str(account), USERPROFILE=str(account), APPDATA=str(appdata),
                LOCALAPPDATA=str(local), TEMP=str(temp), TMP=str(temp), GIT_CONFIG_NOSYSTEM="1",
                GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="file", GIT_TERMINAL_PROMPT="0",

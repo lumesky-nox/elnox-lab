@@ -69,7 +69,7 @@ def configure(stage: Path, app: Path) -> list:
     return [os.add_dll_directory(str(root)) for root in (python / "DLLs", site, site / "pywin32_system32")]
 
 
-def module_paths() -> dict[str, str]:
+def module_paths() -> list[str]:
     psapi = ctypes.WinDLL("psapi", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
@@ -83,13 +83,15 @@ def module_paths() -> dict[str, str]:
         raise ctypes.WinError(ctypes.get_last_error())
     if size.value > ctypes.sizeof(buffer):
         raise RuntimeError("loaded DLL inventory exceeds buffer")
-    observed = {}
+    observed = []
     for handle in buffer[:size.value // ctypes.sizeof(wintypes.HMODULE)]:
         path = ctypes.create_unicode_buffer(32768)
-        if not kernel.GetModuleFileNameW(handle, path, len(path)):
+        length = kernel.GetModuleFileNameW(handle, path, len(path))
+        if not length:
             raise ctypes.WinError(ctypes.get_last_error())
-        dll = Path(path.value)
-        observed[dll.name.lower()] = str(dll)
+        if length >= len(path):
+            raise RuntimeError("loaded module path exceeded buffer")
+        observed.append(path.value)
     return observed
 
 
@@ -122,19 +124,21 @@ def sqlite_check(scratch: Path) -> dict:
             "capabilities": ["JSON", "FTS5", "WAL", "checkpoint", "backup", "migration", "durable reopen"]}
 
 
-def windows_libraries(libraries: dict, stage: Path, scratch: Path, images: dict) -> dict:
+def windows_libraries(libraries: list[str], stage: Path, host_record: Path, images: dict) -> dict:
     root = Path(os.environ["SystemRoot"]).resolve()
-    baseline = {Path(path).resolve(): digest
-                for path, digest in json.loads((scratch / "host-dlls.json").read_bytes()).items()}
+    system = (root / "System32", root / "WinSxS")
+    defender = Path(os.environ["ProgramData"]).resolve() / "Microsoft/Windows Defender/Platform"
+    baseline = {Path(path): digest for path, digest in json.loads(host_record.read_bytes()).items()}
     host = {}
-    for filename in libraries.values():
+    for filename in libraries:
         resolved = Path(filename).resolve()
         if resolved.is_relative_to(stage):
             name = resolved.relative_to(stage).as_posix()
             if name not in images or file_hash(resolved) != images[name]["sha256"]:
                 raise RuntimeError(f"mapped native file is missing from the exact staged inventory: {filename}")
-        elif not resolved.is_relative_to(root):
-            if baseline.get(resolved) != file_hash(resolved):
+        elif not any(resolved.is_relative_to(directory) for directory in system):
+            if (resolved.name.casefold() != "mpoav.dll" or resolved.parent.parent != defender
+                    or resolved not in baseline or baseline[resolved] != file_hash(resolved)):
                 raise RuntimeError(f"an unexpected native module was loaded: {filename}")
             host[filename] = baseline[resolved]
     return host
@@ -167,12 +171,13 @@ def smoke(stage: Path, scratch: Path) -> None:
 
     libraries = module_paths()
     sqlite_record = sqlite_check(scratch)
-    path = Path(libraries["sqlite3.dll"]).resolve()
-    if (path != (stage / manifest["sqlite"]["path"]).resolve()
-            or file_hash(path) != manifest["sqlite"]["dll"]["sha256"]
+    path = (stage / manifest["sqlite"]["path"]).resolve()
+    loaded_sqlite = [Path(filename).resolve() for filename in libraries if Path(filename).name.casefold() == "sqlite3.dll"]
+    if (loaded_sqlite != [path] or file_hash(path) != manifest["sqlite"]["dll"]["sha256"]
             or sqlite_record["version"] != manifest["sqlite"]["version"]):
         raise RuntimeError("the process mapped an unexpected SQLite library")
-    host_modules = windows_libraries(libraries, stage, scratch, images)
+    host_record = Path(__file__).with_name("host-dlls.json")
+    host_modules = windows_libraries(libraries, stage, host_record, images)
     sqlite_record.update(path=str(path), sha256=file_hash(path))
     print("PROOF Windows native " + json.dumps(
         {"python": sys.version, "abi": suffix, "ssl": ssl.OPENSSL_VERSION,
