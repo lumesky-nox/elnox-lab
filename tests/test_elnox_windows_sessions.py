@@ -15,7 +15,7 @@ from docs.internal.fixtures.windows_canonical_store import (
     seed_local_receipt,
 )
 from elnox_windows_epoch import EpochOffer
-from elnox_windows_provider import ProviderStream, _Frame, _HEADER
+from elnox_windows_provider import ProviderCancelled, ProviderStream, _Frame, _HEADER
 from elnox_windows_session_owner import SessionOwner, recover_storage
 from elnox_windows_session_wire import (
     HEADER, REQUEST, RESPONSE, RESPONSE_LIMIT, Operation, Refusal, SessionPipeError, TrustedSessions, receive, send,
@@ -410,4 +410,44 @@ async def test_trusted_owner_cancels_claim_while_provider_is_opening(enrolled_st
         ready.set()
     result = await asyncio.wait_for(owner._exchange.task, 3)
     assert (result["admission"]["outcome"], result["response"]) == ("interrupted", "")
+    assert not store.messages.read_resume_conversations(sid).model
+
+
+def test_client_pipe_eof_interrupts_the_active_canonical_claim(enrolled_store):
+    store, offer, database = enrolled_store
+    scope = str(database.parent / "sessions")
+    sid, _ = seed_local_receipt(store, offer.epoch, database.parent, compressed=False)
+    streaming, cancelled = Event(), Event()
+
+    class ClientPipe(BytesIO):
+        def read(self, size=-1):
+            data = super().read(size)
+            if not data:
+                assert streaming.wait(3)
+            return data
+
+    class Stream:
+        def start(self, payload):
+            assert json.loads(payload) == [["user", "Name?"]]
+
+        def chunks(self):
+            yield b"partial"
+            streaming.set()
+            assert cancelled.wait(3)
+            raise ProviderCancelled("fixture provider acknowledged cancellation")
+
+        def cancel(self):
+            cancelled.set()
+
+    @contextmanager
+    def open_stream(_nonce):
+        yield Stream()
+
+    owner = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
+    owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=scope)
+    owner.bind_text_provider(sid, "approved fixture", open_stream)
+    frames = ((1, Operation.RECOVERY, b"", None), (2, Operation.START_TURN, b"closed-pipe\0Name?", None))
+    owner.serve(ClientPipe(_request_bytes(frames, offer.encode()).getvalue()), BytesIO())
+    receipt, = store.admissions.list(session_id=sid, pending_only=False)
+    assert (receipt.status, receipt.outcome) == ("terminal", "interrupted")
     assert not store.messages.read_resume_conversations(sid).model
