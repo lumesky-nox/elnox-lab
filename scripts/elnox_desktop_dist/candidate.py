@@ -7,7 +7,7 @@ import re
 
 from scripts.elnox_dist import runtime, runtime_candidate, source
 from scripts.elnox_dist.runtime_archive import MIB, Member, atomic_output, checked_file, open_package, write_package
-from . import application, asar, electron, identity, inputs, linux_build, modules
+from . import application, asar, asset_review, electron, identity, inputs, linux_build, modules
 
 
 FORMAT = "elnox-desktop-candidate-v1"
@@ -31,7 +31,7 @@ def _record(raw: bytes, pin: str) -> dict:
     if source.digest(raw) != pin:
         raise source.DistributionRefusal("Desktop trust record differs from its independent pin")
     trust = json.loads(raw)
-    if (not isinstance(trust, dict) or set(trust) != _FIELDS or raw != source.canonical_json(trust)
+    if (not isinstance(trust, dict) or set(trust) - {"asset_review_sha256"} != _FIELDS or raw != source.canonical_json(trust)
             or trust["format"] != TRUST or type(trust["schema"]) is not int or trust["schema"] != 1 or trust["product"] != "elnox"
             or not isinstance(trust["target"], str) or trust["target"] not in inputs.PINNED_ELECTRON
             or trust["electron_sha256"] != inputs.PINNED_ELECTRON[trust["target"]]):
@@ -46,6 +46,9 @@ def _record(raw: bytes, pin: str) -> dict:
             or not all(trust[key] is None or asar.valid_pin(trust[key]) for key in optional)
             or trust["linux_pty_build_sha256"] is not None and not trust["target"].startswith("linux-")):
         raise source.DistributionRefusal("Desktop trust contains invalid digest fields")
+    if "asset_review_sha256" in trust and (not asar.valid_pin(trust["asset_review_sha256"])
+                                          or trust["desktop_build_manifest_sha256"] is None):
+        raise source.DistributionRefusal("Desktop asset review must pin a complete Desktop build")
     return trust
 
 
@@ -54,7 +57,8 @@ def read_trust(path: Path, pin: str) -> dict:
 
 
 def trust_from_git(repo: Path, commit: str, target: str, source_pin: str, runtime_pin: str,
-                   application_pin: str | None, evidence_pin: str | None, linux_pty_pin: str | None, output: Path) -> str:
+                   application_pin: str | None, evidence_pin: str | None, linux_pty_pin: str | None, output: Path, *,
+                   asset_review_pin: str | None = None) -> str:
     inputs.electron_url(target)
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise source.DistributionRefusal("specify the full trusted distribution Git commit")
@@ -65,6 +69,8 @@ def trust_from_git(repo: Path, commit: str, target: str, source_pin: str, runtim
               "runtime_manifest_sha256": runtime_pin, "electron_sha256": inputs.PINNED_ELECTRON[target],
               "desktop_build_manifest_sha256": application_pin, "native_evidence_sha256": evidence_pin,
               "linux_pty_build_sha256": linux_pty_pin, **locks}
+    if asset_review_pin is not None:
+        record["asset_review_sha256"] = asset_review_pin
     raw = source.canonical_json(record)
     pin = source.digest(raw)
     _record(raw, pin)
@@ -79,6 +85,8 @@ def _names(trust: dict) -> set:
         names.add("get-windows-binding.tgz")
     if trust["desktop_build_manifest_sha256"] is not None:
         names.add("desktop-build.zip")
+    if "asset_review_sha256" in trust:
+        names.add("asset-review.json")
     if trust["native_evidence_sha256"] is not None:
         names.add("native-evidence.json")
     if trust["linux_pty_build_sha256"] is not None:
@@ -106,7 +114,9 @@ def _app(data: dict, trust: dict, native: dict, prior: dict, package: source.Sou
         notices.update({f"notices/npm/{name}/{key}": value for key, value in inventory["notices"].items()})
     if trust["linux_pty_build_sha256"] is not None:
         notices["notices/npm/node-addon-api/LICENSE.md"] = linux_build.API_NOTICE
-    app = application.open_build(data["desktop-build.zip"], pin, native, notices)
+    review_pin = trust.get("asset_review_sha256")
+    review = asset_review.read(data["asset-review.json"], review_pin) if review_pin else None
+    app = application.open_build(data["desktop-build.zip"], pin, native, notices, reviewed_assets=review)
     provenance = app["provenance"]
     if any(provenance[key] != trust[key] for key in ("source_commit", "source_tree", "target", "pnpm_lock_sha256", "desktop_package_sha256")):
         raise source.DistributionRefusal("Desktop input has a different source tree, dependency lock or architecture")
@@ -159,13 +169,18 @@ def _manifest(members: dict, trust: dict, trust_pin: str) -> DesktopCandidate:
 
 
 def prepare(trust: dict, pin: str, source_path: Path, runtime_path: Path, input_directory: Path, output: Path,
-            build_path: Path | None, evidence_path: Path | None, linux_pty_path: Path | None, inputs_only: bool) -> str:
+            build_path: Path | None, evidence_path: Path | None, linux_pty_path: Path | None, inputs_only: bool, *,
+            asset_review_path: Path | None = None) -> str:
     if not inputs_only and build_path is None:
         raise source.DistributionRefusal("missing required independently pinned renderer, main and preload Desktop build")
+    if inputs_only and build_path is not None:
+        raise source.DistributionRefusal("an inputs-only Desktop rehearsal cannot include a complete build")
+    if build_path is not None and (asset_review_path is None or not asar.valid_pin(trust.get("asset_review_sha256"))):
+        raise source.DistributionRefusal("complete Desktop assembly requires an independently pinned asset review")
     data = inputs.read_inputs(input_directory, trust["target"])
     data.update({"source.zip": checked_file(source_path, source.MAX_PACKAGE), "runtime.zip": checked_file(runtime_path)})
     for name, path, limit in (("desktop-build.zip", build_path, _BUILD_LIMIT), ("native-evidence.json", evidence_path, MIB),
-                              ("linux-pty.node", linux_pty_path, 8 * MIB)):
+                              ("linux-pty.node", linux_pty_path, 8 * MIB), ("asset-review.json", asset_review_path, 4 * MIB)):
         if path is not None:
             data[name] = checked_file(path, limit)
     members = {name: Member(raw) for name, raw in data.items()}

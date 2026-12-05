@@ -1,5 +1,114 @@
 # elnox installer, updater and distribution handoff
 
+## First-release asset provenance and build integrity
+
+Distribution started at `d0831334e27bc1e62a82db960fc8587e9a7ff2ac`.
+The read-only `integration/rebrand-candidate` reference was
+`95291efaab7c4aa9e2392b8959e75e7d60a03d29` at review. The already compiled
+Linux x64 source remains `2fb8154cb828a75e9bfdfe3125fc570ac00ef04c`, tree
+`2d6609bf013723e1317eff5c9a89e77ef5457c2b`. The source comparison found no
+changes in Desktop renderer, Electron source, assets, package declaration or
+the workspace lock between those integration revisions. The inspection
+reused both existing inherited output trees and the restricted bundles.
+
+The pinned ledger records 94 physical renderer assets, one CSS-embedded
+font, 74 tracked packaging artwork inputs and exact source, Electron and
+third-party notices. KaTeX's 60 font payloads and JetBrains Mono's three
+fonts carry OFL 1.1. KaTeX code carries MIT. Codicon's font carries CC BY
+4.0 with a separate MIT code notice. Lucide retains ISC and MIT attribution.
+All 23 renderer images, eight aggregate stylesheets and 74 packaging
+artwork inputs have explicit release blockers. The reviewed ledger is
+`blocked` and the independent pin
+`042b0c4feda0abf9026f6b60ca199087c4a1c2ccc061e6a8be7f9ec28433e083`
+identifies that evidence only. [Asset review and source-owner corrections](FIRST_RELEASE_DESKTOP_ASSETS.md)
+
+### Portable inspection evidence
+
+Upstream `buildInputs` resolves prepared input paths for the local builder,
+and `productCurrent` uses those locations to rehash prepared files for
+freshness checks. The compiled main consumes baked stamp content, and the
+distribution manifests use artifact hashes and source identity. The raw
+inspection also binds `hermes-build.json` and its enclosing ASAR. Preserve
+the original build record for local rebuilds and preserve the raw inspection
+for byte-level archive verification.
+
+`elnox_first_release_inspection.py --portable-record` emits
+`elnox-desktop-portable-inspection-v1`. It verifies the observed raw builder
+record and then removes the `path` field from the `icons`, `nativeDeps` and
+`stamp` entries in `inputs.prepared`. It preserves those input hashes, the
+output and source hashes, source commit/tree, environment, toolchain and
+baked stamp clock. The optional normalized ASAR view keeps member count
+and unpacked hashes. The raw archive SHA-256 belongs to the original view.
+Use the same inspection options on both sides of a comparison.
+
+| Existing Linux x64 input | Inspection SHA-256 |
+| --- | --- |
+| Original inspection with verified ASAR and original pin | `e9c6ecc8a5600a046384e9fe60e1f1069076641f0a397a7f141f7d71f9ea7392` |
+| Normalized record, first and second inherited outputs, same receipt | `3d7a37a11365fe12f3a853dcae8db6c8bda362d79c8c067ceb13908cfb2f616a` |
+| Normalized record with a different compiled restricted receipt | `d5db1199bc0c5a3dbad271db18fe6a5a99714692968f915592dd76439b53a568` |
+| Normalized view with the original ASAR verified | `73f177da571c543dfb61be33281eda20cde070bb01f6851691f7133b57a2d1c6` |
+
+The two comparable reports were byte-identical. The raw inspection ASAR
+still verifies at `3d4601298a325fe52b867c84c12b7b8d7bd0fd2597e94214ab8bcca327daee3b`.
+Absolute prepared paths stay in the raw record; toolchain, environment,
+stamp clock and embedded installation identities can change the normalized
+result. This comparison covers the existing Linux x64 build pair with the
+same prepared inputs and compiler setup.
+
+### Application owner and distribution acceptance
+
+1. **Desktop source owner.** Review the HUD title, browser refusal copy,
+   gateway diagnostic and fallback branding in the asset review. Supply
+   exact authorized artwork and per-target icons or existing approved
+   replacements, plus the generated stylesheets' complete notice map.
+   Keep the inherited UI, the `elnox desktop` label and the approved
+   roster. The selected source's renderer entry, inherited and restricted
+   main/preload hashes, and Linux x64 node-pty digest are listed below.
+2. **Alt 1.** Supply the versioned native startup and restricted preload
+   contract that opens the inherited interface under installed admission.
+   Bind the source and runtime manifest digests, ASAR/main/preload and native
+   bytes to the installation identity and receipt generation. Demonstrate
+   the admitted launch and canonical gateway through that contract on each
+   approved target. The current receipt-bound diagnostic launcher and its
+   Fenko-only renderer selection remain diagnostic inputs.
+3. **Application owner.** Provide an approved target build with
+   `app.asar`, declared `app.asar.unpacked/` files and `desktop-build.json`.
+   The ASAR contains a rehearsal-only root `package.json`,
+   `dist/index.html` and local renderer entry, `dist/electron-main.mjs`,
+   `dist/electron-elnox-chat-preload.cjs`, the platform icon and exact
+   notices under `notices/`. Declare source notices and native modules
+   including the selected node-pty binding; put native binaries in the
+   unpacked tree. `desktop-build.json` uses `schema`, `product`, `target`,
+   `source_commit`, `source_tree`, `pnpm_lock_sha256`,
+   `desktop_package_sha256`, `electron`, `build_id`, `native`,
+   `components` and `platform_icon`. The `native` map gives component,
+   origin and SHA-256. Component rows give name, version, origin,
+   license, notice path and covered member paths.
+4. **Distribution.** Use `seal-app` for the existing v1 structural input
+   and independently pin its manifest. Bind an evidence-complete asset
+   ledger through `trust-from-git --app-pin … --asset-review-pin …` and
+   supply `prepare --app … --asset-review …`. Qualification compares exact
+   asset and decoded CSS-inline inventories, member hashes, component
+   versions, selected icon and notice bytes against that separate pin.
+   Existing v1 package formats and historical partial verification stay
+   compatible. Verification evidence leaves owner approval, signing and
+   activation gated.
+5. **Release owner.** Approve the application revision, asset rights and
+   icons, platform/package and publisher identities, version, distribution
+   channel, update feed and signing/notarization. The next distribution
+   milestone is offline Linux x64 assembly, layout verification and
+   installation acceptance after the corresponding build, authorization
+   and runtime contract are delivered. Full application assembly remains
+   blocked on those handoff inputs.
+
+Focused verification passed 121 tests with seven skips and zero failures,
+including 17 independent asset-review checks and the existing layout,
+Desktop, source, runtime, updater and release-gate tests. The exact existing
+Linux x64 partial package still verifies as `missing-required-artifact`
+against its original manifest and trust pins. The production Electron
+refusal, stock Hermes publication safeguards and installer/updater behavior
+remain covered by the focused suites.
+
 ## First-release source build and packaging readiness
 
 Distribution started at `09b5b83ee9bf16a2a5ad838a21d0ab875906eed2`.
@@ -85,13 +194,8 @@ in effect. All 62 focused tests passed with zero failures or skips.
 
 The 24-component CycloneDX report covers the partial candidate. It verified
 source attribution, Python and npm notices, and the Electron and Chromium
-notices. The actual compiled renderer emitted 59 KaTeX font files, three
-JetBrains Mono fonts and one Codicon font. The locked KaTeX 0.19.0 package
-ships an MIT notice. Codicons 0.0.45 carries CC BY 4.0 and a separate MIT code
-notice. The tracked JetBrains Mono files and all bundled images require an
-approved origin and redistribution inventory for the actual application.
-Embedded fonts and icons in the inspection archive confer no distribution
-approval.
+notices. The later byte-level review resolves the font notices and records
+the outstanding redistribution blockers. [Compiled asset review](FIRST_RELEASE_DESKTOP_ASSETS.md)
 
 ### Startup, ownership and release gates
 
@@ -147,8 +251,8 @@ Use trusted `python -I -S -B scripts/elnox_desktop_distribution.py`.
 | `acquire` | `--target` and a new `--inputs` directory. Retrieves exact Electron and npm artifacts using the official pinned SHA-256 and npm SRI values. Windows selects a separately pinned get-windows binding archive. |
 | `verify-electron` and `native-check` | `--target --electron ZIP` for portable inspection or `--target --inputs DIR` for native smoke. Linux can also bind an exact `--linux-pty` and `--linux-pty-pin`. The native test runs Electron's Node mode and loads only selected native bindings in disposable scratch. |
 | `seal-app` | Unaliased `--app` directory with Main's `app.asar`, `app.asar.unpacked/` and `desktop-build.json`, plus a new `--output`. Prints a manifest pin for review. |
-| `trust-from-git` | Full `--commit`, `--repo`, `--target`, existing `--source-pin` and `--runtime-pin`, and new `--output`. `--app-pin`, `--evidence-pin` and `--linux-pty-pin` bind independently reviewed input hashes. Keep the printed trust record pin separately. |
-| `prepare`, `verify`, `inventory`, `sbom` | `prepare` accepts `--trust --trust-pin --source-package --runtime-package --inputs --output`, optional `--evidence --linux-pty` and the independently pinned `--app` for the full candidate. `--inputs-only` explicitly produces the partial diagnostic artifact. Subsequent commands use `--package --pin --trust --trust-pin`. |
+| `trust-from-git` | Full `--commit`, `--repo`, `--target`, existing `--source-pin` and `--runtime-pin`, and new `--output`. `--app-pin`, `--asset-review-pin`, `--evidence-pin` and `--linux-pty-pin` bind independently reviewed input hashes. Keep the printed trust record pin separately. |
+| `prepare`, `verify`, `inventory`, `sbom` | `prepare` accepts `--trust --trust-pin --source-package --runtime-package --inputs --output`, optional `--evidence --linux-pty` and the independently pinned `--app` and `--asset-review` for a new full candidate. `--inputs-only` explicitly produces the partial diagnostic artifact. Subsequent commands use `--package --pin --trust --trust-pin`. |
 | `stage-layout` and `verify-layout` | `stage-layout --package --pin --trust --trust-pin --output ZIP` requires a complete application input. `verify-layout --package ZIP --pin SHA256` checks the separate layout manifest, member bytes, permissions and supported framework links. |
 | `fixture-feed` and `plan-feed` | The local fixture binds exactly one archive and separate manifest/trust pins to a ref, expiry and rehearsal channel. `plan-feed` accepts this `--feed --feed-pin`, the offline `--repo`, `--package --trust --trust-pin` and a separate `--installed-package --installed-pin --installed-trust --installed-trust-pin`. The installed inputs are supplied baseline artifacts. |
 

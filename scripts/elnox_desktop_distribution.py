@@ -46,13 +46,14 @@ def _native(args) -> dict:
 
 def _trust(args) -> str:
     return candidate.trust_from_git(args.repo, args.commit, args.target, args.source_pin, args.runtime_pin,
-                                    args.app_pin, args.evidence_pin, args.linux_pty_pin, args.output)
+                                    args.app_pin, args.evidence_pin, args.linux_pty_pin, args.output,
+                                    asset_review_pin=args.asset_review_pin)
 
 
 def _prepare(args) -> str:
     trust = candidate.read_trust(args.trust, args.trust_pin)
     return candidate.prepare(trust, args.trust_pin, args.source_package, args.runtime_package, args.inputs, args.output,
-                             args.app, args.evidence, args.linux_pty, args.inputs_only)
+                             args.app, args.evidence, args.linux_pty, args.inputs_only, asset_review_path=args.asset_review)
 
 
 def _plan(args) -> dict:
@@ -72,9 +73,9 @@ def main() -> int:
     _new(commands, "native-check", _native, paths="inputs", required="target", optional_paths="linux-pty", optional="linux-pty-pin")
     _new(commands, "seal-app", lambda a: application.seal(a.app, a.output), paths="app output")
     _new(commands, "trust-from-git", _trust, paths="repo output", required="commit target source-pin runtime-pin",
-         optional="app-pin evidence-pin linux-pty-pin")
+         optional="app-pin evidence-pin linux-pty-pin asset-review-pin")
     _new(commands, "prepare", _prepare, paths="trust inputs source-package runtime-package output", required="trust-pin",
-         optional_paths="app evidence linux-pty", flags="inputs-only")
+         optional_paths="app evidence linux-pty asset-review", flags="inputs-only")
     _new(commands, "verify", lambda a: _selected(a).manifest, paths="trust package", required="trust-pin pin")
     _new(commands, "inventory", lambda a: _selected(a).inventory, paths="trust package", required="trust-pin pin")
     _new(commands, "sbom", lambda a: candidate.sbom(_selected(a)), paths="trust package", required="trust-pin pin")
