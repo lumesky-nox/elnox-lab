@@ -129,6 +129,26 @@ def _fts_healthy(connection):
     return True
 
 
+@contextmanager
+def _fts_writes(connection):
+    from persistence.sqlite._state.repair import _FTS_TABLES
+
+    writable = {f"{table}{suffix}" for table in _FTS_TABLES
+                for suffix in ("", "_config", "_data", "_docsize", "_idx")}
+    mutations = {sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE}
+
+    def authorize(action, table, _argument, database, _source):
+        if action in mutations and (database != "main" or table not in writable):
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    connection.set_authorizer(authorize)
+    try:
+        yield
+    finally:
+        connection.set_authorizer(None)
+
+
 def _repair_fts(windows, pin_wal, database, epoch, original):
     from persistence.sqlite._state.repair import _strategy_rebuild_fts
 
@@ -139,10 +159,13 @@ def _repair_fts(windows, pin_wal, database, epoch, original):
         try:
             _verify_epoch(connection, epoch)
             _repair_schema(connection, database.parent)
-            if not _fts_healthy(connection):
-                _strategy_rebuild_fts(connection, database.parent)
-                if not _fts_healthy(connection):
-                    raise ValueError("Windows FTS repair failed content verification")
+            with _fts_writes(connection):
+                needs_repair = not _fts_healthy(connection)
+                if needs_repair:
+                    _strategy_rebuild_fts(connection, database.parent)
+                    if not _fts_healthy(connection):
+                        raise ValueError("Windows FTS repair failed content verification")
+            if needs_repair:
                 _repair_schema(connection, database.parent)
                 connection.commit()
             else:

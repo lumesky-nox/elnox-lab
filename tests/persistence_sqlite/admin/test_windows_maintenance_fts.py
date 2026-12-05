@@ -9,7 +9,7 @@ from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
 from persistence.core.identity import SessionId
 from persistence.sqlite._state.repair import _strategy_rebuild_fts
-from persistence.sqlite.admin._windows_maintenance import _fts_healthy, _repair_schema
+from persistence.sqlite.admin._windows_maintenance import _fts_healthy, _fts_writes, _repair_schema
 from persistence_assembly import open_persistence, profile_scope
 
 
@@ -24,9 +24,12 @@ def test_rebuild_fts_from_canonical_content_and_refuse_unknown_schema(tmp_path):
     with closing(sqlite3.connect(home / "state.db")) as connection, connection:
         connection.execute("INSERT INTO messages_fts(messages_fts) VALUES ('delete-all')")
         _repair_schema(connection, home)
-        assert not _fts_healthy(connection)
-        _strategy_rebuild_fts(connection, home)
-        assert _fts_healthy(connection)
+        with _fts_writes(connection):
+            assert not _fts_healthy(connection)
+            _strategy_rebuild_fts(connection, home)
+            assert _fts_healthy(connection)
+            with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
+                connection.execute("UPDATE messages SET content='unexpected replacement'")
         assert connection.execute("SELECT content FROM messages").fetchall() == [("Fenko canonical history",)]
         assert connection.execute("SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'Fenko'").fetchone() == (1,)
 
