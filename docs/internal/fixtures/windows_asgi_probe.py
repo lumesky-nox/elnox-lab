@@ -457,6 +457,15 @@ def _verify_live_fifo(repository, sid, state):
         raise RuntimeError("canonical authority duplicated settlement or advanced an unexecuted follower")
 
 
+async def _wait_for_fixture_completion(probe, overlap_hold):
+    await probe.complete.wait()
+    if overlap_hold is not None:
+        # The supervisor removes its marker after the repeated stock restart.
+        # The two original one-use HTTP grants have already been verified.
+        while overlap_hold.exists():
+            await asyncio.sleep(0.05)
+
+
 async def _serve(listener, acknowledge, generation, installation, record, epoch, storage):
     started = perf_counter()
     probe = ReadinessProbe(listener.getsockname()[1], generation, installation, epoch, storage)
@@ -480,9 +489,10 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch,
     try:
         acknowledge(probe.mark_ready())
         record("canonical authenticated profile route ready over the original Windows socket")
-        # Epoch four also hosts two ordered starts of the independent stock peer.
-        timeout = 90 if epoch is not None and epoch.epoch == 4 else 18 if probe.socket else 8
-        await asyncio.wait_for(probe.complete.wait(), timeout=timeout)
+        marker = Path.cwd() / "coexistence-hold"
+        overlap_hold = marker if epoch is not None and epoch.epoch == 4 and marker.is_file() else None
+        timeout = 90 if overlap_hold is not None else 18 if probe.socket else 8
+        await asyncio.wait_for(_wait_for_fixture_completion(probe, overlap_hold), timeout=timeout)
         if probe.socket is not None:
             history = (("user", "Name?"), ("assistant", "Fenko"))
             if epoch.epoch == 4:

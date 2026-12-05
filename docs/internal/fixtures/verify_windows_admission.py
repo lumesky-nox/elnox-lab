@@ -1223,7 +1223,7 @@ def _read_asgi_profile(port, ticket, nonce, installation, epoch=None):
     if (status != 200 or body.get("active") != "fenko" or body.get("current") != "fenko"
             or headers.get("x-elnox-generation") != nonce or headers.get("x-elnox-installation") != installation
             or headers.get("x-elnox-scope") != scope):
-        raise RuntimeError("canonical profile readiness reported the wrong admission")
+        raise RuntimeError(f"canonical profile readiness reported the wrong admission (HTTP {status})")
     if epoch is not None and (headers.get("x-elnox-authority-epoch") != str(epoch.epoch)
                               or body.get("instance_id") != epoch.instance):
         raise RuntimeError("canonical profile read did not use the trusted durable epoch and instance")
@@ -1352,6 +1352,9 @@ def _terminate_asgi_supervisor(process, windows, pid, port, grant, nonce, instal
 def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale, *, abrupt=False, epoch=None,
                            startupinfo=None, stop_storage=None, websocket_client=None, observer=None, after_viewer=None):
     started = time.monotonic()
+    overlap_hold = scratch / "coexistence-hold" if command[1] == "--python-epoch-overlap" else None
+    if overlap_hold is not None:
+        overlap_hold.touch(exist_ok=False)
     with (windows.checked(scratch, directory=True, share_write=True),
           subprocess.Popen(command, cwd=command[0].parent, env=_environment(), text=True,
                            stdin=subprocess.PIPE if epoch is not None else subprocess.DEVNULL,
@@ -1375,7 +1378,7 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
                     websocket_client(port, grants, epoch)
                 except Exception as exc:
                     raise RuntimeError("native diagnostic WebSocket exchange failed") from exc
-                if after_viewer is not None:
+                if after_viewer is not None and overlap_hold is None:
                     after_viewer()
             if stop_storage is not None:
                 with _live_worker(windows, pid) as (kernel, handle):
@@ -1392,6 +1395,13 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
                 print("Terminating the trusted storage owner withdrew the real runner and its listener.")
                 return grants[-1], epoch.instance
             result = _check_asgi_requests(port, grants, nonce, installation, stale, epoch)
+            if overlap_hold is not None:
+                try:
+                    after_viewer()
+                    if _probe_http(port)[0] != 401:
+                        raise RuntimeError("the live elnox listener lost authorization during stock restart")
+                finally:
+                    overlap_hold.unlink()
             if process.wait(timeout=6):
                 raise RuntimeError("canonical readiness server did not drain")
             _require_listener_withdrawal(port)
