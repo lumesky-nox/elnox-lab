@@ -509,7 +509,7 @@ def _canonical_provider_reply(context):
 
 
 def _canonical_provider_rounds(listener, proof):
-    for expected in ((b"Fen", b"ko"), (b"Fenko", b" again")):
+    for turn in ("Name?", "Stop?", "Drop?", "Again?"):
         connection, _ = listener.accept()
         with connection:
             connection.settimeout(5)
@@ -518,10 +518,21 @@ def _canonical_provider_rounds(listener, proof):
                 size = int.from_bytes(request.read(2), "big")
                 if not 1 <= size <= 128:
                     raise RuntimeError("canonical provider request exceeded its envelope")
-                chunks = _canonical_provider_reply(json.loads(request.read(size)))
-            _send_provider_stream(connection, (*chunks, b""))
-            if chunks != expected:
+                context = json.loads(request.read(size))
+            expected_context = [["user", turn]] if turn == "Name?" else [
+                ["user", "Name?"], ["assistant", "Fenko"], ["user", turn]]
+            if context != expected_context:
                 raise RuntimeError("canonical provider did not receive the exact retained context")
+            if turn == "Drop?":
+                _send_provider_stream(connection, (b"Incomplete",))
+                continue
+            if turn == "Stop?":
+                _send_provider_stream(connection, (b"Partial",))
+                if connection.recv(1):
+                    raise RuntimeError("cancelled provider still accepted input")
+                continue
+            chunks = _canonical_provider_reply(context)
+            _send_provider_stream(connection, (*chunks, b""))
 
 
 def _exercise_stream(listener, proof, scenario):
@@ -1089,6 +1100,7 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
     print("Windows refused replacement of the crash-left WAL pair before SQLite reopened and during its live lease.")
     print("Native diagnostic grants refused foreign epochs, purposes, installations, generations and replay.")
     print("Trusted canonical Fenko turns streamed and settled through the native provider broker with retained context.")
+    print("Canonical cancellation and provider disconnect preserved the prior transcript without committing partial replies.")
 
 
 def _verify_provider_history(report, attempt, histories):

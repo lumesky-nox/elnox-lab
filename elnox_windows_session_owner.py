@@ -3,10 +3,11 @@
 import asyncio
 import codecs
 from collections.abc import Mapping
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 import json
 import re
+from threading import Lock
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -28,6 +29,30 @@ _TRANSCRIPT_ROWS = 256
 _RECOVERY_BINDINGS = 64
 _PENDING_RECEIPTS = 64
 _LIST_ROWS = 64
+
+
+@dataclass
+class _ProviderExchange:
+    claim: dict
+    changed: asyncio.Event = field(default_factory=asyncio.Event)
+    chunks: list[str] = field(default_factory=list)
+    lock: Lock = field(default_factory=Lock)
+    stream: object | None = None
+    cancel_requested: bool = False
+    finished: bool = False
+    task: asyncio.Task | None = None
+
+    def cancel(self):
+        with self.lock:
+            if self.finished:
+                return False
+            if not self.cancel_requested and self.stream is not None:
+                try:
+                    self.stream.cancel()
+                except (ProviderRefusal, OSError):
+                    return False
+            self.cancel_requested = True
+            return True
 
 
 def _owned_local_lineage(store, binding):
@@ -136,6 +161,7 @@ class SessionOwner:
         self._authority = self._actor = None
         self._bound = {}
         self._turn_provider = None
+        self._exchange = None
 
     def bind_text_provider(self, session_id, identity, open_stream):
         """Install one trusted launch's text-only provider route before readiness."""
@@ -231,14 +257,14 @@ class SessionOwner:
         result["ref"]["profile_id"] = self.epoch.profile
         return result
 
-    def _inspect(self, tag, raw):
+    async def _inspect(self, tag, raw):
         refusal, ref = self._bound_ref(raw)
         if refusal:
             return refusal, None
         authority = self._authority
         try:
             if tag == Operation.RESOLVE:
-                return 0, self._project(asyncio.run(authority.resolve(self._actor, ref)))
+                return 0, self._project(await authority.resolve(self._actor, ref))
             authority.authorize(self._actor, ref, "session:read")
             pending = authority._pending_rows(ref)
             if len(pending) > _PENDING_RECEIPTS:
@@ -260,7 +286,7 @@ class SessionOwner:
             await asyncio.gather(*tasks)
         return self._project(receipt)
 
-    def _mutate_admission(self, tag, raw):
+    async def _mutate_admission(self, tag, raw):
         fields = raw.split(b"\0")
         discard = tag == Operation.DISCARD
         if len(fields) != (3 if discard else 2) or not _ADMISSION_ID.fullmatch(fields[1]):
@@ -284,7 +310,7 @@ class SessionOwner:
             if row.owner_epoch == self.epoch.epoch or not is_viewer_input(admission_row(row)):
                 return Refusal.AUTHORITY, None
         try:
-            return 0, asyncio.run(self._settle_admission(ref, aid, generation))
+            return 0, await self._settle_admission(ref, aid, generation)
         except AuthorityRefusal as exc:
             return (Refusal.STALE_CLAIM if exc.reason == "stale_generation" else Refusal.AUTHORITY), None
 
@@ -341,28 +367,58 @@ class SessionOwner:
         scope = json.dumps((ref.session_id, row.admission_id, row.generation, identity), separators=(",", ":"))
         return sha256(self._binding + scope.encode("utf-8")).hexdigest()[:32]
 
-    def _stream_text(self, ref, claim, body, identity, open_stream):
-        nonce = self._provider_grant(ref, claim, identity)
+    def _text_delta(self, ref, exchange, text):
+        if self._authority.executing.get(ref.session_id) != exchange.claim["generation"]:
+            return
+        self._authority.publish_execution(ref.session_id, exchange.claim["generation"], "message.delta", {"text": text})
+        exchange.chunks.append(text)
+        exchange.changed.set()
+
+    def _stream_text(self, exchange, nonce, body, open_stream, emit):
         decoder = codecs.getincrementaldecoder("utf-8")()
         chunks = []
-        with open_stream(nonce) as stream:
-            stream.start(body)
-            for data in stream.chunks():
-                if text := decoder.decode(data):
-                    self._authority.publish_execution(ref.session_id, claim["generation"], "message.delta", {"text": text})
-                    chunks.append(text)
-            decoder.decode(b"", final=True)
+        try:
+            with exchange.lock:
+                if exchange.cancel_requested:
+                    raise ProviderCancelled("turn stopped before provider dispatch")
+            with open_stream(nonce) as stream:
+                with exchange.lock:
+                    if exchange.cancel_requested:
+                        raise ProviderCancelled("turn stopped before provider dispatch")
+                    stream.start(body)
+                    exchange.stream = stream
+                for data in stream.chunks():
+                    if text := decoder.decode(data):
+                        emit(text)
+                        chunks.append(text)
+                decoder.decode(b"", final=True)
+        finally:
+            with exchange.lock:
+                exchange.finished = True
+                exchange.stream = None
+        if exchange.cancel_requested:
+            raise ProviderRefusal("terminal response raced requested cancellation")
         if not chunks:
             raise ProviderFailed("provider completed without text")
         return "".join(chunks)
 
-    async def _execute_text(self, ref, claim, target, body, identity, open_stream):
+    async def _execute_text(self, ref, exchange, target, identity, open_stream):
+        from gateway.session_authority import admission_row
         from gateway.session_results import finish_result
         from gateway.session_settlement_recovery import _mark_unknown, publish_terminal
 
+        claim = exchange.claim
+        loop = asyncio.get_running_loop()
         response, completion = "", None
         try:
-            response = self._stream_text(ref, claim, body, identity, open_stream)
+            try:
+                body = self._model_payload(target, claim["payload"]["text"])
+            except (AuthorityRefusal, ResumeTooLarge, UnicodeError) as exc:
+                raise ProviderFailed("claimed text exceeds the admitted context contract") from exc
+            nonce = self._provider_grant(ref, claim, identity)
+            def emit(text):
+                loop.call_soon_threadsafe(self._text_delta, ref, exchange, text)
+            response = await asyncio.to_thread(self._stream_text, exchange, nonce, body, open_stream, emit)
             completion = CompletedTextTurn(target, claim["transcript_mark"], response)
             outcome = "completed"
         except ProviderCancelled:
@@ -371,8 +427,8 @@ class SessionOwner:
             outcome = "failed"
         except (ProviderRefusal, OSError):
             _mark_unknown(self._authority, claim)
-            return {"admission": self._project(self._authority._receipt(self._authority._pending_rows(ref)[0])),
-                    "response": ""}
+            current = self.store.admissions.get(admission_id=claim["admission_id"])
+            return {"admission": self._project(self._authority._receipt(admission_row(current))), "response": ""}
         finally:
             self._authority.executing.pop(ref.session_id, None)
         settled, response = finish_result(self.store, epoch=self.epoch.epoch, row=claim, response=response,
@@ -380,39 +436,66 @@ class SessionOwner:
         publish_terminal(self._authority, ref, claim, settled, response, None)
         return {"admission": self._project(self._authority._receipt(settled)), "response": response}
 
-    async def _run_text_turn(self, request_id, text):
+    async def _run_text_turn(self, request_id, text, *, streaming):
         from gateway.session_contract import SessionRef, Submission
 
         session_id, identity, open_stream = self._turn_provider
         authority = self._authority
         ref = SessionRef(authority.profile_id, session_id)
         target = self._bound[session_id]["target"]
-        existing = self.store.admissions.find(principal_id=self._actor.subject, session_id=session_id,
-                                               request_id=request_id)
-        body = None if existing and existing.status == "terminal" else self._model_payload(target, text)
         receipt = await authority.submit(self._actor, Submission(request_id, ref, {"text": text}, "queue"))
         if receipt.status == "terminal":
             result = self.store.admissions.settled_result(admission_id=receipt.admission_id)
             response = result.result["result"]["final_response"] if result.result else ""
             return {"admission": self._project(receipt), "response": response}
+        if self._exchange is not None and not self._exchange.task.done():
+            return {"admission": self._project(receipt), "response": ""}
         pending = self.store.admissions.list(session_id=session_id)
         if not pending or pending[0].admission_id != receipt.admission_id or pending[0].status != "queued":
             raise AuthorityRefusal("unknown_execution")
         claim, _ = await authority._claim_next(ref, authority.sessions[session_id])
         if not isinstance(claim, dict) or claim["admission_id"] != receipt.admission_id:
             raise AuthorityRefusal("admission_conflict")
-        return await self._execute_text(ref, claim, target, body, identity, open_stream)
+        exchange = _ProviderExchange(claim)
+        self._exchange = exchange
+        exchange.task = asyncio.create_task(self._execute_text(ref, exchange, target, identity, open_stream))
+        exchange.task.add_done_callback(lambda _: exchange.changed.set())
+        if streaming:
+            return {"admission": self._project(authority._receipt(claim)), "response": ""}
+        return await exchange.task
 
-    def _turn(self, raw):
+    async def _turn(self, raw, *, streaming):
         request_id, _, prompt = raw.partition(b"\0")
         if not _SESSION_ID.fullmatch(request_id) or not prompt or b"\0" in prompt:
             return Refusal.INPUT, None
         try:
-            return 0, asyncio.run(self._run_text_turn(request_id.decode("ascii"), prompt.decode("utf-8")))
+            return 0, await self._run_text_turn(request_id.decode("ascii"), prompt.decode("utf-8"), streaming=streaming)
         except (UnicodeError, ResumeTooLarge):
             return Refusal.INPUT, None
         except AuthorityRefusal:
             return Refusal.AUTHORITY, None
+
+    async def _turn_control(self, tag, raw):
+        fields = raw.split(b"\0")
+        poll = tag == Operation.TURN_EVENTS
+        if len(fields) != (3 if poll else 2) or not _ADMISSION_ID.fullmatch(fields[0]) or not _CLAIM_GENERATION.fullmatch(fields[1]):
+            return Refusal.INPUT, None
+        exchange = self._exchange
+        if exchange is None or (exchange.claim["admission_id"], exchange.claim["generation"]) != (
+                fields[0].decode("ascii"), int(fields[1])):
+            return Refusal.STALE_CLAIM, None
+        if not poll:
+            return (0, {"status": "requested"}) if exchange.cancel() else (Refusal.STALE_CLAIM, None)
+        if not re.fullmatch(rb"[0-9]{1,2}", fields[2]):
+            return Refusal.INPUT, None
+        if len(exchange.chunks) <= int(fields[2]) and not exchange.task.done():
+            exchange.changed.clear()
+            try:
+                await asyncio.wait_for(exchange.changed.wait(), timeout=0.25)
+            except TimeoutError:
+                pass
+        result = exchange.task.result() if exchange.task.done() else None
+        return 0, {"chunks": exchange.chunks, "result": result}
 
     def _resume(self, raw):
         if not _SESSION_ID.fullmatch(raw):
@@ -451,7 +534,7 @@ class SessionOwner:
             reply["target"] = target
         return 0, reply
 
-    def _dispatch(self, tag, body):
+    async def _dispatch(self, tag, body):
         if tag == Operation.RECOVERY and not body and not self._initialized:
             self._initialized = True
             result = {"epoch": self.epoch.epoch, "profile": self.epoch.profile, "recovery": self.recovery}
@@ -467,8 +550,11 @@ class SessionOwner:
             return 0, _session_metadata(self.store.sessions.get(sid))
         if tag == Operation.RESUME:
             return self._resume(body)
-        if tag == Operation.TURN and self._turn_provider is not None:
-            return self._turn(body)
+        if self._turn_provider is not None:
+            if tag in {Operation.TURN, Operation.START_TURN}:
+                return await self._turn(body, streaming=tag == Operation.START_TURN)
+            if tag in {Operation.TURN_EVENTS, Operation.INTERRUPT_TURN}:
+                return await self._turn_control(tag, body)
         if tag == Operation.RECOVERED and not body and self._authority is not None:
             return 0, {"bindings": list(self._bound.values())}
         if self._authority is not None:
@@ -477,12 +563,12 @@ class SessionOwner:
             if tag == Operation.END_IDLE:
                 return self._end_idle(body)
             if tag in {Operation.RESOLVE, Operation.PENDING}:
-                return self._inspect(tag, body)
+                return await self._inspect(tag, body)
             if tag in {Operation.DISCARD, Operation.CANCEL}:
-                return self._mutate_admission(tag, body)
+                return await self._mutate_admission(tag, body)
         return Refusal.OPERATION, None
 
-    def _step(self, sequence, tag, binding, body):
+    async def _step(self, sequence, tag, binding, body):
         if binding != self._binding:
             return Refusal.BINDING, None
         if sequence != self._sequence + 1:
@@ -490,15 +576,24 @@ class SessionOwner:
         self._sequence = sequence
         if self.store.runtime.current_epoch() != self.epoch.epoch:
             return Refusal.SUPERSEDED, None
-        return self._dispatch(tag, body)
+        return await self._dispatch(tag, body)
 
     def serve(self, reader, writer):
-        for _ in range(COMMAND_LIMIT):
-            frame = receive(reader, REQUEST, REQUEST_LIMIT)
-            if frame is None:
-                return
-            code, result = self._step(*frame)
-            raw = b"" if result is None else json.dumps(result, separators=(",", ":"), allow_nan=False).encode("utf-8")
-            if len(raw) > RESPONSE_LIMIT:
-                code, raw = Refusal.LIMIT, b""
-            send(writer, RESPONSE, frame[0], code, self._binding, raw)
+        asyncio.run(self._serve(reader, writer))
+
+    async def _serve(self, reader, writer):
+        try:
+            for _ in range(COMMAND_LIMIT):
+                frame = await asyncio.to_thread(receive, reader, REQUEST, REQUEST_LIMIT)
+                if frame is None:
+                    return
+                code, result = await self._step(*frame)
+                raw = b"" if result is None else json.dumps(result, separators=(",", ":"), allow_nan=False).encode("utf-8")
+                if len(raw) > RESPONSE_LIMIT:
+                    code, raw = Refusal.LIMIT, b""
+                send(writer, RESPONSE, frame[0], code, self._binding, raw)
+        finally:
+            if self._exchange is not None:
+                if not self._exchange.task.done():
+                    self._exchange.cancel()
+                await self._exchange.task

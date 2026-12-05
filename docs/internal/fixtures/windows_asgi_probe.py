@@ -235,6 +235,9 @@ def _verify_canonical_turns(repository, epoch):
     full = (*first, ("user", "Again?"), ("assistant", "Fenko again"))
     if epoch.epoch == 1:
         return {"first": _exercise_turn(repository, "turn-one", "Name?", "Fenko", first)}
+    if epoch.epoch in {2, 3}:
+        _exercise_interrupted_provider(repository, cancel=epoch.epoch == 2)
+        return {"first": _turn_history(repository, first)}
     if epoch.epoch == 4:
         return {"first": _turn_history(repository, first),
                 "both": _exercise_turn(repository, "turn-two", "Again?", "Fenko again", full)}
@@ -244,14 +247,53 @@ def _verify_canonical_turns(repository, epoch):
 
 
 def _exercise_turn(repository, request_id, prompt, answer, history):
-    result = repository.turn(request_id, prompt)
+    start = repository.start_turn(request_id, prompt)["admission"]
+    result, chunks = _read_turn_events(repository, start)
     receipt = result["admission"]
     if (result["response"], receipt["status"], receipt["outcome"], receipt["ref"]["session_id"]) != (
             answer, "terminal", "completed", repository.text_session):
         raise RuntimeError("canonical text executor did not settle the broker's result")
     if repository.turn(request_id, prompt) != result:
         raise RuntimeError("provider turn retry did not replay its terminal admission")
+    if len(chunks) < 2 or "".join(chunks) != answer:
+        raise RuntimeError("canonical provider stream changed its ordered output")
     return _turn_history(repository, history)
+
+
+def _read_turn_events(repository, start, *, on_chunk=None):
+    aid, generation = start["admission_id"], start["execution_generation"]
+    chunks = []
+    for _ in range(14):
+        frame = repository.turn_events(aid, generation, len(chunks))
+        if frame["chunks"][:len(chunks)] != chunks:
+            raise RuntimeError("canonical provider changed a published chunk")
+        if on_chunk and not chunks and frame["chunks"]:
+            on_chunk(aid, generation)
+        chunks = frame["chunks"]
+        if frame["result"] is not None:
+            return frame["result"], chunks
+    raise RuntimeError("canonical provider did not reach its bounded terminal state")
+
+
+def _exercise_interrupted_provider(repository, *, cancel):
+    from elnox_windows_session_wire import Refusal, SessionPipeRefused
+
+    def cancel_active(aid, generation):
+        try:
+            repository.interrupt_turn(aid, generation + 1)
+        except SessionPipeRefused as exc:
+            if exc.code != Refusal.STALE_CLAIM:
+                raise
+        else:
+            raise RuntimeError("provider accepted an interrupt for a different claim generation")
+        if repository.interrupt_turn(aid, generation)["status"] != "requested":
+            raise RuntimeError("canonical provider did not accept the active interrupt")
+
+    start = repository.start_turn("cancel" if cancel else "disconnect", "Stop?" if cancel else "Drop?")["admission"]
+    result, chunks = _read_turn_events(repository, start, on_chunk=cancel_active if cancel else None)
+    outcome, partial = ("interrupted", "Partial") if cancel else ("failed", "Incomplete")
+    if (result["admission"]["outcome"], result["response"], chunks) != (outcome, "", [partial]):
+        raise RuntimeError("cancelled or disconnected canonical provider committed an invalid result")
 
 
 def _verify_compressed_history(repository, sid):

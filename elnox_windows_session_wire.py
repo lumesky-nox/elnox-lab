@@ -27,6 +27,9 @@ class Operation(IntEnum):
     LIST = 9
     END_IDLE = 10
     TURN = 11
+    START_TURN = 12
+    TURN_EVENTS = 13
+    INTERRUPT_TURN = 14
 
 
 class Refusal(IntEnum):
@@ -152,3 +155,12 @@ class TrustedSessions:
 
     def turn(self, request_id, text):
         return self._request(Operation.TURN, request_id.encode("ascii") + b"\0" + text.encode("utf-8"))
+
+    def start_turn(self, request_id, text):
+        return self._request(Operation.START_TURN, request_id.encode("ascii") + b"\0" + text.encode("utf-8"))
+
+    def turn_events(self, admission_id, generation, after):
+        return self._request(Operation.TURN_EVENTS, f"{admission_id}\0{generation}\0{after}".encode("ascii"))
+
+    def interrupt_turn(self, admission_id, generation):
+        return self._request(Operation.INTERRUPT_TURN, f"{admission_id}\0{generation}".encode("ascii"))
