@@ -53,6 +53,7 @@ jobs:
           mkdir -m 700 "$lane"
           printf 'ELNOX_MAC_LANE=%s\n' "$lane" >> "$GITHUB_ENV"
           mkdir -m 700 "$lane/stage" "$lane/scratch" "$lane/probe" "$lane/stock" "$lane/evidence"
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
           git fetch --no-tags origin "$ELNOX_SOURCE"
           app="$lane/evidence/elnox-engine-application.zip"
           app_pin="$(python -I -S -B scripts/elnox_distribution.py prepare-engine --repo . --commit "$ELNOX_SOURCE" --output "$app")"

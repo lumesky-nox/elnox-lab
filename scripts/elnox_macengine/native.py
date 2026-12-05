@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sqlite3
 import ssl
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -75,8 +76,23 @@ def verify_files(stage, inventory, *, wheels=False):
         if not wheels and relative.startswith("site/"):
             continue
         current = stage / relative
-        if current.resolve(strict=True) != current or digest(current) != image["sha256"]:
+        info = current.lstat()
+        if (current.resolve(strict=True) != current or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or digest(current) != image["sha256"]):
             raise RuntimeError(f"substituted staged native image: {relative}")
+    roots = ("python", "tools", "site") if wheels else ("python", "tools")
+    magic = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"\xbe\xba\xfe\xca",
+             b"\xbf\xba\xfe\xca", b"\x7fELF"}
+    for root in roots:
+        for path in (stage / root).rglob("*"):
+            if path.is_symlink():
+                raise RuntimeError(f"unexpected staged symbolic link: {path}")
+            if not path.is_file() or path.relative_to(stage).as_posix() in inventory:
+                continue
+            with path.open("rb") as stream:
+                header = stream.read(4)
+            if header in magic or path.suffix in {".so", ".dylib"}:
+                raise RuntimeError(f"unexpected staged native image: {path.relative_to(stage)}")
 
 
 def install_core(stage, scratch, manifest):
@@ -86,7 +102,7 @@ def install_core(stage, scratch, manifest):
             "--no-default-groups", "--no-emit-project", "--output-file", requirements, cwd=scratch)
     blocked = manifest["blockedWheels"]
     result = command(uv, "--no-config", "--no-cache", "pip", "sync", "--offline", "--no-index", "--only-binary", ":all:",
-                     "--require-hashes", "--find-links", stage / "inputs", "--python", python, "--target", stage / "site",
+                     "--require-hashes", "--link-mode", "copy", "--find-links", stage / "inputs", "--python", python, "--target", stage / "site",
                      requirements, cwd=scratch, require=not blocked)
     if blocked:
         if not result.returncode or not all(name in result.stderr and version in result.stderr for name, version in blocked.items()):
@@ -177,6 +193,7 @@ def _signing(stage, inventory):
 def smoke(stage, scratch, manifest):
     host = verified_host(stage, manifest["target"])
     command("/usr/bin/codesign", "--verify", "--strict", "/usr/bin/git")
+    host["gitLauncherSha256"] = digest(Path("/usr/bin/git"))
     verify_files(stage, manifest["native"])
     count = install_core(stage, scratch, manifest)
     for name in ("_ctypes", "_sqlite3", "_ssl", "_tkinter", "_dbm", "bz2", "curses", "lzma", "pty", "readline", "zlib"):
