@@ -249,7 +249,7 @@ def _publish_backup(windows, stage, destination, expected):
         if windows.checked_identity(handle, stage) != expected:
             raise ValueError("Windows backup stage changed before publication")
         name = str(destination).encode("utf-16-le")
-        size = _BackupRenameInfo.name.offset + len(name)
+        size = _BackupRenameInfo.name.offset + len(name) + c.sizeof(w.WCHAR)
         buffer = c.create_string_buffer(max(size, c.sizeof(_BackupRenameInfo)))
         request = _BackupRenameInfo.from_buffer(buffer)
         request.length = len(name)
@@ -259,10 +259,13 @@ def _publish_backup(windows, stage, destination, expected):
         rename.restype = w.BOOL
         if not rename(handle, 3, buffer, size):  # FileRenameInfo
             raise c.WinError(c.get_last_error())
-        if windows.checked_identity(handle, destination) != expected:
-            raise ValueError("Windows published backup identity differs from its checked stage")
     finally:
         windows.close(handle)
+    # A Windows handle opened before rename can still report its opening path.
+    # Under the pinned directory and store lease, verify a fresh destination handle.
+    with windows.checked(destination, directory=False) as (_, identity):
+        if identity != expected:
+            raise ValueError("Windows published backup identity differs from its checked stage")
 
 
 def _copy_backup(windows, database, stage, expected_epoch):
