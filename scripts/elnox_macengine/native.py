@@ -117,19 +117,30 @@ def install_core(stage, scratch, manifest):
     return len(present)
 
 
-def _symbol_image(symbol):
+def _builtin_image(module):
     class DlInfo(ctypes.Structure):
         _fields_ = [("filename", ctypes.c_char_p), ("base", ctypes.c_void_p),
                     ("symbol", ctypes.c_char_p), ("address", ctypes.c_void_p)]
 
-    address = getattr(ctypes.pythonapi, symbol, None)
-    if address is None:
-        return None
+    class Inittab(ctypes.Structure):
+        _fields_ = [("name", ctypes.c_char_p), ("init", ctypes.c_void_p)]
+
+    # Global SQLite symbols can belong to an OS framework in the same process.
+    # Use the initializer CPython actually registered for this built-in module.
+    table = ctypes.POINTER(Inittab).in_dll(ctypes.pythonapi, "PyImport_Inittab")
     function = ctypes.CDLL("/usr/lib/libSystem.B.dylib").dladdr
     function.argtypes = [ctypes.c_void_p, ctypes.POINTER(DlInfo)]
     function.restype = ctypes.c_int
-    info = DlInfo()
-    return str(Path(os.fsdecode(info.filename)).resolve()) if function(address, ctypes.byref(info)) and info.filename else None
+    for index in range(512):
+        entry = table[index]
+        if entry.name is None:
+            break
+        if entry.name == module:
+            info = DlInfo()
+            if function(entry.init, ctypes.byref(info)) and info.filename:
+                return str(Path(os.fsdecode(info.filename)).resolve())
+            break
+    raise RuntimeError(f"no native initializer image for {module!r}")
 
 
 def sqlite_evidence(stage, scratch, expected, mapped):
@@ -137,12 +148,11 @@ def sqlite_evidence(stage, scratch, expected, mapped):
 
     if _sqlite3.__spec__.origin != "built-in" or sqlite3.sqlite_version != expected["version"]:
         raise RuntimeError("unexpected native SQLite extension or library version")
-    linked = _symbol_image("sqlite3_libversion") or _symbol_image("PyInit__sqlite3")
+    linked = _builtin_image(b"_sqlite3")
     permitted = {str(stage / name) for name in expected["candidateImages"]}
-    if (linked is not None and linked not in permitted) or any(
-        re.search(r"(?:^|/)(lib)?sqlite3[^/]*\.(dylib|so)$", name) for name in (*mapped["bundled"], *mapped["system"])
-    ):
-        raise RuntimeError("SQLite resolved outside the reviewed built-in interpreter images")
+    relative = Path(linked).relative_to(stage).as_posix() if Path(linked).is_relative_to(stage) else None
+    if linked not in permitted or relative not in mapped["bundled"]:
+        raise RuntimeError(f"SQLite initialized outside the reviewed built-in interpreter images: {linked}")
     database, backup = scratch / "migration.db", scratch / "backup.db"
     with closing(sqlite3.connect(database)) as connection, closing(sqlite3.connect(backup)) as copy:
         if connection.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
@@ -171,9 +181,7 @@ def sqlite_evidence(stage, scratch, expected, mapped):
     if identity != expected["sourceId"] or "ENABLE_FTS5" not in options:
         raise RuntimeError("SQLite source identity or compile options changed")
     return {"version": sqlite3.sqlite_version, "sourceId": identity, "compileOptions": options,
-            "extension": "built-in", "symbolImage": linked,
-            "linkedCandidates": {path: mapped["bundled"][Path(path).relative_to(stage).as_posix()]
-                                 for path in sorted(permitted) if Path(path).relative_to(stage).as_posix() in mapped["bundled"]},
+            "extension": "built-in", "initializerImage": linked, "initializerSha256": mapped["bundled"][relative],
             "walResetFix": sqlite3.sqlite_version_info >= (3, 51, 3),
             "capabilities": ["JSON", "FTS5", "WAL", "checkpoint", "backup", "rollback", "migration", "durable reopen"]}
 
@@ -195,6 +203,10 @@ def smoke(stage, scratch, manifest):
     command("/usr/bin/codesign", "--verify", "--strict", "/usr/bin/git")
     host["gitLauncherSha256"] = digest(Path("/usr/bin/git"))
     verify_files(stage, manifest["native"])
+    initial = audit_images(stage, manifest["native"])
+    sqlite = sqlite_evidence(stage, scratch, manifest["loader"]["sqlite"], initial)
+    if not sqlite["walResetFix"]:
+        raise RuntimeError("SQLite lacks the WAL-reset fix required for canonical admission")
     count = install_core(stage, scratch, manifest)
     for name in ("_ctypes", "_sqlite3", "_ssl", "_tkinter", "_dbm", "bz2", "curses", "lzma", "pty", "readline", "zlib"):
         importlib.import_module(name)
@@ -213,8 +225,5 @@ def smoke(stage, scratch, manifest):
         if key.decrypt(key.encrypt(b"elnox")) != b"elnox":
             raise RuntimeError("native cryptography smoke failed")
     images = audit_images(stage, manifest["native"])
-    sqlite = sqlite_evidence(stage, scratch, manifest["loader"]["sqlite"], images)
-    if not sqlite["walResetFix"]:
-        raise RuntimeError("SQLite lacks the WAL-reset fix required for canonical admission")
     return {**host, "wheelsInstalled": count, "blockedWheels": manifest["blockedWheels"], "ssl": ssl.OPENSSL_VERSION,
             "sqlite": sqlite, "mappedImages": images, "signing": _signing(stage, manifest["native"])}
