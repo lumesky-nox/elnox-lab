@@ -1,0 +1,109 @@
+name: elnox SQLite candidate ABI rehearsal
+
+on:
+  push:
+    branches: [engineering/rebrand-distribution]
+    paths:
+      - '.github/workflows/elnox-sqlite-abi.yml'
+      - 'scripts/elnox_sqlite*.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite-abi:
+    if: github.repository == 'lumesky-nox/elnox-lab'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13.17'
+          architecture: x64
+      - name: Bind pinned runtime and SQLite inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lane = Join-Path $env:SystemDrive "elnox-sqlite-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $tools = New-Item -ItemType Directory -Path (Join-Path $lane 'tools/scripts') -Force
+          $env:ELNOX_SQLITE_LANE = $lane
+          "ELNOX_SQLITE_LANE=$lane" >> $env:GITHUB_ENV
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+          if ($LASTEXITCODE -ne 0) { throw 'Could not record the local source authority.' }
+          python -I -S -B scripts/elnox_runtime_distribution.py acquire --repo . --commit $env:GITHUB_SHA --target win32-x64 --inputs (Join-Path $lane 'runtime-inputs')
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned runtime acquisition failed.' }
+          python -I -S -B scripts/elnox_sqlite_candidate.py acquire --output (Join-Path $lane 'upstream-sqlite.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned SQLite acquisition failed.' }
+          $sourcePin = python -I -S -B scripts/elnox_distribution.py prepare --repo . --commit $env:GITHUB_SHA --output (Join-Path $lane 'source.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'Source preparation failed.' }
+          $runtimePin = python -I -S -B scripts/elnox_runtime_distribution.py prepare --repo . --commit $env:GITHUB_SHA --target win32-x64 `
+            --inputs (Join-Path $lane 'runtime-inputs') --source-package (Join-Path $lane 'source.zip') --source-pin $sourcePin --output (Join-Path $lane 'runtime.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime preparation failed.' }
+          Set-Content -LiteralPath (Join-Path $lane 'runtime.pin') -Value $runtimePin -Encoding ascii
+          $sqlitePin = python -I -S -B scripts/elnox_sqlite_candidate.py prepare --input (Join-Path $lane 'upstream-sqlite.zip') --output (Join-Path $lane 'sqlite.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'SQLite candidate preparation failed.' }
+          Set-Content -LiteralPath (Join-Path $lane 'sqlite.pin') -Value $sqlitePin -Encoding ascii
+          Copy-Item scripts/elnox_dist, scripts/elnox_sqlite_candidate.py, scripts/elnox_sqlite_pe.py, scripts/install_elnox_windows.py -Recurse -Destination $tools.FullName
+          Copy-Item elnox_bootstrap.py, elnox_provision.py, elnox_agents.py, product_ownership.py -Destination $tools.Parent.FullName
+      - name: Verify exact DLL linkage and disposable SQLite capabilities as a standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lane = $env:ELNOX_SQLITE_LANE
+          @'
+          import ctypes
+          import os
+          from pathlib import Path
+          import runpy
+          import sys
+
+          if ctypes.windll.shell32.IsUserAnAdmin():
+              raise RuntimeError("the SQLite ABI rehearsal requires a standard user")
+          root = Path.cwd()
+          home = root / "account"
+          for directory in (home, home / "Temp", home / "Local", home / "Roaming"):
+              directory.mkdir()
+          os.environ.update(USERPROFILE=str(home), APPDATA=str(home / "Roaming"),
+                            LOCALAPPDATA=str(home / "Local"), TEMP=str(home / "Temp"),
+                            TMP=str(home / "Temp"), TMPDIR=str(home / "Temp"))
+          entry = root / "tools/scripts/elnox_sqlite_candidate.py"
+          sys.argv = [str(entry), "native-check", "--package", str(root / "sqlite.zip"),
+                      "--pin", (root / "sqlite.pin").read_text(encoding="ascii").strip(),
+                      "--runtime", str(root / "runtime.zip"),
+                      "--runtime-pin", (root / "runtime.pin").read_text(encoding="ascii").strip()]
+          runpy.run_path(str(entry), run_name="__main__")
+          '@ | Set-Content -LiteralPath (Join-Path $lane 'run.py') -Encoding ascii
+          $name = 'elnox-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+          $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $password
+          try {
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)M" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not scope the runtime diagnostic directory.' }
+            Start-Service -Name seclogon
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+            $stderr = Join-Path $env:RUNNER_TEMP 'elnox-sqlite-stderr'
+            $report = Join-Path $lane 'sqlite-evidence.json'
+            $process = Start-Process -FilePath (Get-Command python.exe).Source -WorkingDirectory $lane -Credential $credential -LoadUserProfile -PassThru `
+              -ArgumentList @('-I', '-S', '-B', 'run.py') -RedirectStandardOutput $report -RedirectStandardError $stderr
+            if (!$process.WaitForExit(180000)) {
+              $process.Kill($true)
+              throw 'SQLite ABI rehearsal timed out.'
+            }
+            Get-Content -LiteralPath $stderr
+            if ($process.ExitCode -ne 0) { throw "SQLite ABI rehearsal exited $($process.ExitCode)." }
+            Get-Content -LiteralPath $report
+            Copy-Item -LiteralPath $report -Destination (Join-Path $env:RUNNER_TEMP 'elnox-sqlite-evidence.json')
+          } finally {
+            Remove-LocalUser -SID $user.SID
+          }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: elnox-sqlite-abi-evidence
+          path: ${{ runner.temp }}/elnox-sqlite-evidence.json
+          if-no-files-found: error
+          retention-days: 3
