@@ -1,5 +1,133 @@
 # elnox installer, updater and distribution handoff
 
+## First-release source build and packaging readiness
+
+Distribution started at `09b5b83ee9bf16a2a5ad838a21d0ab875906eed2`.
+The build used a disposable detached checkout of `integration/rebrand-candidate`
+at `2fb8154cb828a75e9bfdfe3125fc570ac00ef04c`, tree
+`2d6609bf013723e1317eff5c9a89e77ef5457c2b`. The selected build scope is the
+original Hermes-derived interface with elnox branding. The compile used the
+tracked Desktop source, tracked icons, Node 26.12.1, pnpm 12.15.0, the frozen
+workspace lock and Vite 8.3.4. The lock SHA-256 is
+`67c0a15c2eaa014d13ceb3f670ace32bd50604e410d0af4d40969463941bab00` and the
+Desktop package declaration SHA-256 is
+`9152e0ded53951180a9cfa8ed575c0f730f1f14ea0c97ac6b65d5804165a87c1`.
+pnpm checked its supply-chain policy and reused the 1,119 locked packages
+with install scripts disabled. The source-development tool compiled normally.
+Native staging reported a degraded optional X11 HUD monitor because the
+Linux build host lacks `libx11-dev` and `libxi-dev` headers.
+[Selected integration ledger](https://github.com/lumesky-nox/elnox-lab/blob/2fb8154cb828a75e9bfdfe3125fc570ac00ef04c/docs/internal/INTEGRATION_READINESS.md)
+
+### Genuine compiled components
+
+The real renderer compiled through the repository's Vite pipeline. Its
+manifest links the entry to both `src/main.tsx` and the owned
+`src/app/chat/elnox-chat-root.tsx`. Inherited navigation, settings, profile
+operations and other original chunks are present in the compiled inventory.
+This establishes compilation. Window, settings and profile navigation
+acceptance requires the startup contract below.
+
+| Linux x64 output | SHA-256 |
+| --- | --- |
+| Inherited `dist/index.html` | `c8a11e8296e6e1b65c203b740f6662deeec8e660e664d2bd7a1cb550e6780152` |
+| Renderer entry `assets/index-CoD9UXxV.js` | `2d85b1a23f4fe9a84fceba80f2be56f7413a6e28646add30838858a5d67f2421` |
+| Inherited `electron-main.mjs` | `57fa0554edbc8f5b053ca28fd9d1aac0843cba2e150ae0a3f1bd9a1ce7fec39c` |
+| Inherited `electron-preload.js` | `c433da42d0362976e2b5909d5426805bd9101986d963b6cd249df039c84e80a4` |
+| Receipt-bound `electron-main.mjs` | `5bfea57df4178b6244f6e8c46041394688e7be528fafb600d037b99b90cdb1e1` |
+| Restricted `electron-elnox-chat-preload.cjs` | `a877288160d954d45132408a58140f0a2fe62a286372131086bab751cd27e6ba` |
+| Unpacked `node-pty` binding | `98723a6abdfedae1520187404cb59f807b0b087d3d055370d77e7f7c9458b90f` |
+| Tracked Linux icon, `apps/desktop/assets/icon.png` | `2e69dd9a8a1d3f9e3f627efc37102aed416f703e22f599e31c5d86b212a4d6de` |
+
+The admitted compiler used a disposable source-install receipt and its exact
+interpreter. It emitted the restricted main, preload and launcher. Checking
+those compiled files did not start an installed gateway or alter any live
+receipt. The two builds using that same receipt were byte-identical. Using
+a second disposable receipt changed the restricted main and launcher because
+they embed the prefix, installation ID and receipt digest. The restricted
+preload stayed byte-identical.
+
+The inherited build repeated in another output directory using an identical
+stamp and native inputs. Both output digests were
+`4b9957ef62642b45bc4f3c6598f5366e6687dd461d20b839f468e64d69d805eb`.
+All 1,133 payload files and their modes matched. The separate builder record
+`hermes-build.json` differed only in the absolute path of the identical input
+stamp. No cross-platform or portable release reproducibility is implied.
+
+### Independent inspection and the partial candidate
+
+`python -I -S -B scripts/elnox_first_release_inspection.py` takes `--repo`,
+`--commit`, `--stamp`, `--dist`, `--admission` and optional `--inspection-asar`.
+It reports `elnox-desktop-source-inspection-v1`. Retain the canonical JSON
+SHA-256 independently and rerun with `--pin` to detect changed bytes. The
+inspection ASAR created with locked `@electron/asar` 4.1.1 has separate
+`inherited/` and `restricted/` trees, 1,137 verified members, and one unpacked
+binding. Its SHA-256 is
+`3d4601298a325fe52b867c84c12b7b8d7bd0fd2597e94214ab8bcca327daee3b`.
+The verified inspection report SHA-256 is
+`e9c6ecc8a5600a046384e9fe60e1f1069076641f0a397a7f141f7d71f9ea7392`.
+The inspection archive has no launchable application package at its root.
+
+`trust-from-git`, partial `prepare`, independent `verify`, `inventory` and
+`sbom` passed for exact Linux x64 inputs. Full `prepare` and `stage-layout`
+refused without the approved Desktop build. `seal-app` refused the
+inspection tree as it lacked an application `app.asar` and
+`desktop-build.json`. This source has no application layout to submit to
+`verify-layout`. The existing installation and production build gates stay
+in effect. All 62 focused tests passed with zero failures or skips.
+
+| Partial candidate evidence | SHA-256 |
+| --- | --- |
+| Source manifest | `3a3be47fd7c83b5107acb932933af1799b3d6f246c8380638ec7932455f77b0b` |
+| CPython 3.14.9 runtime manifest | `459d0973b0afe52487f75194e36b1cb5191ea0a4cfc3a6dc417396377e14450c` |
+| Independent trust record | `1e75e666dc5f75e102fc0af5e4923e2b2a878c3bb521af3bc1cc0993e01a6e8d` |
+| Partial Desktop manifest | `bfe5380664fd663125580c88e24a2babf15e9b8dbe8631d3c8475d114743c959` |
+| Partial Desktop ZIP | `ba5cfff5884ace98d1269670bdd640b2beaff93dfb0a0ba214cfb8f0f028e65c` |
+
+The 24-component CycloneDX report covers the partial candidate. It verified
+source attribution, Python and npm notices, and the Electron and Chromium
+notices. The actual compiled renderer emitted 59 KaTeX font files, three
+JetBrains Mono fonts and one Codicon font. The locked KaTeX 0.19.0 package
+ships an MIT notice. Codicons 0.0.45 carries CC BY 4.0 and a separate MIT code
+notice. The tracked JetBrains Mono files and all bundled images require an
+approved origin and redistribution inventory for the actual application.
+Embedded fonts and icons in the inspection archive confer no distribution
+approval.
+
+### Startup, ownership and release gates
+
+The local Linux x64 smoke used pinned Electron 44.10.2 in Node mode. Node
+24.22.2, module ABI 149, N-API 10 and the selected node-pty binding loaded.
+The host rejected an isolated window preflight because `/proc/self/uid_map`
+is read-only. No local window or installed chat smoke was accepted. The
+existing combined-source Linux Desktop job passed its visible restricted
+chat fixture and retained follow-up. Both macOS receipt jobs passed. The
+Windows receipt job failed its standard-user acceptance step. Windows
+x64, Linux ARM64 and both macOS targets still require their own application
+artifact. [Integrated native jobs](https://github.com/lumesky-nox/elnox-lab/actions/runs/47499187717) · [Windows receipt job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47499187673)
+
+- Desktop source ownership needs to connect the inherited navigation to an
+  approved elnox startup and restricted preload. `src/entry.ts` selects the
+  Fenko-only renderer when the restricted `window.elnoxChat` bridge is
+  present. `electron/elnox-entry.ts` is a receipt-bound diagnostic launcher,
+  and the ordinary `electron/main.ts` still defaults to Hermes identity and
+  startup behavior. Copying the restricted preload into the inherited build
+  would change the exposed UI and leave the activation contract unresolved.
+- Branding review should correct the rendered `Hermes HUD` title from
+  `src/main.tsx` and the user-visible `Hermes Desktop` wording in
+  `browser-manage-refusal.ts`. The compiled HTML title is already `elnox`,
+  and the owned window uses `elnox desktop`. Technical IPC and provider IDs
+  stay under their existing compatibility contracts.
+- Alt 1 owns the versioned receipt and runtime handshake for an eventual
+  portable application. The handoff must independently bind source, runtime,
+  ASAR/main/preload, native module digests, installation identity and receipt
+  generation before installed smoke. Current Windows approval also depends
+  on the native acceptance and trusted SQLite lifecycle review.
+- Release ownership covers public version, authorized icons and notices,
+  Windows package/publisher identity, macOS bundle identity and notarization,
+  Linux application identity, artifact hosting, channel, signing and a
+  dedicated update feed. Installer, upgrade and uninstall checks belong to
+  the approved artifact. No publisher or signing identity was selected.
+
 ## Desktop packaging and portable layout rehearsal
 
 This milestone started at `0d32690dc602685fdc5b6ed0b945e8c7ce38a038`.
