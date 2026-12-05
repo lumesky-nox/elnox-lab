@@ -64,6 +64,22 @@ class DiagnosticSocket:
             return
         await ws.accept(subprotocol=CANONICAL_GATEWAY_PROTOCOL)
         viewer = {"subscription": None}
+        send_lock = asyncio.Lock()
+        relay = None
+        try:
+            async for reply in self._requests(ws, viewer):
+                async with send_lock:
+                    await ws.send_text(reply["encoded"])
+                if reply["started"] and (relay is None or relay.done()):
+                    relay = asyncio.create_task(self._relay(ws, send_lock, viewer["cursor"]))
+                if reply["detached"] and relay is not None:
+                    relay.cancel()
+        finally:
+            if relay is not None:
+                relay.cancel()
+                await asyncio.gather(relay, return_exceptions=True)
+
+    async def _requests(self, ws, viewer):
         for _ in range(24):
             try:
                 frame = await asyncio.wait_for(ws.receive(), timeout=8)
@@ -81,8 +97,30 @@ class DiagnosticSocket:
             if len(encoded) > RESPONSE_LIMIT:
                 await ws.close(code=1009)
                 return
-            await ws.send_text(encoded)
+            result = reply.get("result", {})
+            yield {"encoded": encoded, "started": result.get("status") == "started", "detached": result.get("detached")}
         await ws.close(code=1008)
+
+    def _replay(self, epoch, sequence):
+        with self.pipe:
+            return self.repository.session_replay(epoch, sequence)
+
+    async def _relay(self, ws, send_lock, cursor):
+        epoch, sequence = cursor
+        for _ in range(10):
+            replay = await asyncio.to_thread(self._replay, epoch, sequence)
+            if replay["snapshot_required"]:
+                return
+            for event in replay["events"]:
+                encoded = json.dumps({"jsonrpc": "2.0", "method": "event", "params": event}, ensure_ascii=True)
+                if len(encoded) > RESPONSE_LIMIT or event["seq"] <= sequence:
+                    return
+                async with send_lock:
+                    await ws.send_text(encoded)
+                sequence = event["seq"]
+                if event["type"] == "message.complete":
+                    return
+            await asyncio.sleep(0.15)
 
     def request(self, raw, viewer):
         try:
@@ -133,15 +171,16 @@ class DiagnosticSocket:
         sid = self._require_session(params, {"display_projection"})
         if "display_projection" in params and type(params["display_projection"]) is not bool:
             raise _RequestRefused("invalid_params")
-        history, handle = self.repository.resume(sid), self.repository.resolve(sid)
-        replay = self.repository.session_replay(None, 0)
+        history = self.repository.session_snapshot(sid)
+        handle = history["handle"]
         viewer["subscription"] = viewer["subscription"] or uuid4().hex
+        viewer["cursor"] = (history["replay_epoch"], history["last_sequence"])
         return {"session_id": sid, "stored_session_id": sid, "subscription_id": viewer["subscription"],
                 "messages": history["model"], "display_messages": history["display"],
                 "authority_epoch": handle["authority_epoch"], "revision": handle["revision"],
                 "execution_generation": handle["execution_generation"],
-                "running": handle["execution_state"] == "running", "pending": self.repository.pending(sid)["pending"],
-                "replay_epoch": replay["replay_epoch"], "last_sequence": replay["last_sequence"],
+                "running": handle["execution_state"] == "running", "pending": history["pending"],
+                "replay_epoch": history["replay_epoch"], "last_sequence": history["last_sequence"],
                 "prompts": [], "open_requests": [], "info": {"desktop_protocol": CANONICAL_GATEWAY_PROTOCOL}}
 
     def _detach(self, params, viewer):

@@ -550,6 +550,32 @@ class SessionOwner:
         result = self._authority.sessions[session_id].event_stream.since(epoch.decode("ascii") or None, int(sequence))
         return 0, {**result, "open_requests": []}
 
+    def _snapshot_provider_session(self, raw):
+        from gateway.session_contract import SessionRef
+
+        session_id = self._turn_provider[0]
+        if raw != session_id.encode("ascii"):
+            return Refusal.MISSING, None
+        ref = SessionRef(self._authority.profile_id, session_id)
+        try:
+            self._authority.authorize(self._actor, ref, "session:read")
+        except AuthorityRefusal:
+            return Refusal.AUTHORITY, None
+        stream = self._authority.sessions[session_id].event_stream
+        # Canonical settlement and event publication belong to this same owner's event
+        # loop. Serve history and the replay watermark in a single synchronous operation.
+        with stream.lock:
+            code, history = self._resume(raw)
+            if code:
+                return code, None
+            pending = self._authority._pending_rows(ref)
+            if len(pending) > _PENDING_RECEIPTS:
+                return Refusal.LIMIT, None
+            replay_epoch, sequence = stream.watermark()
+            return 0, {**history, "handle": self._project(self._authority._handle(ref)), "replay_epoch": replay_epoch,
+                       "last_sequence": sequence, "pending": [self._project(self._authority._receipt(row)) for row in pending
+                                                              if row["principal_id"] == self._actor.subject]}
+
     async def _dispatch(self, tag, body):
         if tag == Operation.RECOVERY and not body and not self._initialized:
             self._initialized = True
@@ -573,6 +599,8 @@ class SessionOwner:
                 return await self._turn_control(tag, body)
             if tag == Operation.SESSION_REPLAY:
                 return self._replay_provider_session(body)
+            if tag == Operation.SESSION_SNAPSHOT:
+                return self._snapshot_provider_session(body)
         if tag == Operation.RECOVERED and not body and self._authority is not None:
             return 0, {"bindings": list(self._bound.values())}
         if self._authority is not None:

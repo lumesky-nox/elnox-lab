@@ -14,6 +14,7 @@ _PROBE = re.compile(
     r" capabilities=0 port=(?P<port>\d+) image=(?P<image>[^\r\n]+)$",
     re.MULTILINE,
 )
+_ERROR_CODE = re.compile(r"\berror(?:\s+code)?[\s:=]+(0x[0-9a-f]{1,8}|\d{1,10})\b", re.IGNORECASE)
 
 
 def matching_drops(events, probe):
@@ -57,6 +58,38 @@ def _report_drops(reports, probe):
     return False
 
 
+def _netsh_failure(result):
+    text = (result.stdout + b"\n" + result.stderr).decode("utf-8", errors="replace").replace("\0", "")
+    if code := _ERROR_CODE.search(text):
+        return f" error={code[1]}"
+    text = text.casefold()
+    for phrase, label in (("access is denied", "access-denied"), ("parameter is incorrect", "invalid-parameter"),
+                          ("command was not found", "command-unavailable"), ("not supported", "unsupported")):
+        if phrase in text:
+            return f" reason={label}"
+    return ""
+
+
+def _netevents_report(netsh, directory, probe):
+    report = directory / "events.xml"
+    for label, filters in (
+        ("socket", ("protocol=6", "remoteaddr=127.0.0.1", f"remoteport={probe['port']}", "timewindow=120")),
+        ("recent", ("timewindow=120",)),
+    ):
+        report.unlink(missing_ok=True)  # Previous output is under this unique diagnostic directory.
+        try:
+            result = subprocess.run([netsh, "wfp", "show", "netevents", f"file={report}", *filters],
+                                    capture_output=True, timeout=12, check=False)
+        except subprocess.TimeoutExpired:
+            print(f"WFP net-event query {label} exceeded its deadline.")
+            continue
+        if result.returncode == 0 and report.is_file():
+            print(f"WFP net-event query {label} produced a report.")
+            return report
+        print(f"WFP net-event query {label} unavailable: netsh exit={result.returncode}{_netsh_failure(result)}.")
+    return None
+
+
 def observe(log, captures):
     probes = list(_PROBE.finditer(log.read_text(encoding="utf-8", errors="replace")))
     if len(probes) != 1:
@@ -67,16 +100,8 @@ def observe(log, captures):
         return
     netsh = Path(os.environ["SystemRoot"]) / "System32/netsh.exe"
     with TemporaryDirectory(prefix="elnox-wfp-") as directory:
-        report = Path(directory) / "events.xml"
-        result = subprocess.run(
-            [netsh, "wfp", "show", "netevents", f"file={report}", "protocol=6", "remoteaddr=127.0.0.1",
-             f"remoteport={probe['port']}", "timewindow=120"],
-            capture_output=True, timeout=15, check=False,
-        )
-        if result.returncode or not report.is_file():
-            print(f"WFP observation unavailable: netsh exit={result.returncode}.")
-            return
-        if not _report_drops([report], probe):
+        report = _netevents_report(netsh, Path(directory), probe)
+        if report is None or not _report_drops([report], probe):
             print("No attributable WFP drop was available. The socket result is unchanged.")
 
 

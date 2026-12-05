@@ -17,20 +17,14 @@ class Repository:
     def __init__(self):
         self.started = []
 
-    def resume(self, sid):
+    def session_snapshot(self, sid):
         assert sid == self.text_session
-        return {"model": [], "display": []}
-
-    def resolve(self, sid):
-        assert sid == self.text_session
-        return {"authority_epoch": 1, "revision": 0, "execution_generation": 0, "execution_state": "idle"}
-
-    def pending(self, sid):
-        assert sid == self.text_session
-        return {"pending": []}
+        return {"model": [], "display": [], "pending": [], "replay_epoch": "case", "last_sequence": 1,
+                "handle": {"authority_epoch": 1, "revision": 0, "execution_generation": 0, "execution_state": "idle"}}
 
     def session_replay(self, epoch, sequence):
-        return {"replay_epoch": "case", "last_sequence": 1, "snapshot_required": epoch != "case" or sequence > 1}
+        return {"replay_epoch": "case", "last_sequence": 1, "events": [],
+                "snapshot_required": epoch != "case" or sequence > 1}
 
     def start_turn(self, request_id, text):
         self.started.append((request_id, text))

@@ -84,7 +84,7 @@ class _SidecarOpens:
             if self.refusal is None:
                 try:
                     if rollback_journal:
-                        raise ValueError("Windows canonical store refused a rollback journal open")
+                        raise ValueError(f"Windows canonical store refused a rollback journal open: {requested.name}")
                     return self._verified_open(path, access, sharing, security, flags, template)
                 except BaseException as exc:  # health: allow BLE001 -- re-raised after returning from the C callback
                     # ctypes cannot propagate an exception through SQLite's C frame.
@@ -283,8 +283,12 @@ def _copy_backup(windows, database, stage, expected_epoch):
 
         with pin_canonical_wal(windows, database, initialize, close=connections.close, snapshot=stage):
             copy_wal_snapshot(source, destination)
-            if destination.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-                raise ValueError("Windows backup staging failed SQLite integrity checks")
+            # The SQLite backup API copies the WAL format header into the staged database.
+            # The completed snapshot already has every committed page in its main file.
+            connections.close()
+            with closing(sqlite3.connect(stage.as_uri() + "?mode=ro&immutable=1", uri=True)) as snapshot:
+                if snapshot.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                    raise ValueError("Windows backup staging failed SQLite integrity checks")
 
 
 def backup_canonical_store(windows, context, unique_record, admit, *, generation, epoch):

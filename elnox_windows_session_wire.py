@@ -31,6 +31,7 @@ class Operation(IntEnum):
     TURN_EVENTS = 13
     INTERRUPT_TURN = 14
     SESSION_REPLAY = 15
+    SESSION_SNAPSHOT = 16
 
 
 class Refusal(IntEnum):
@@ -168,3 +169,6 @@ class TrustedSessions:
 
     def session_replay(self, epoch, sequence):
         return self._request(Operation.SESSION_REPLAY, f"{epoch or ''}\0{sequence}".encode("ascii"))
+
+    def session_snapshot(self, session_id):
+        return self._request(Operation.SESSION_SNAPSHOT, session_id.encode("ascii"))

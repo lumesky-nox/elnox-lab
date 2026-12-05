@@ -22,6 +22,7 @@ _CANONICAL_SOURCES = frozenset({
     "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
     "agent/__init__.py", "agent/jiter_preload.py", "agent/provider_registry.py",
     "gateway/drain_control.py", "gateway/memory_status.py", "gateway/run_idle_exit.py", "gateway/session_authorities.py",
+    "gateway/session_contract.py",
     "hermes_cli/__init__.py", "hermes_cli/_startup_fast.py", "hermes_cli/browser_credential.py",
     "hermes_cli/release_channels.py", "hermes_cli/steward.py", "hermes_cli/update_channel.py",
     "hermes_cli/version_info.py", "hermes_cli/web_session_sockets.py",
@@ -418,6 +419,9 @@ def verify_runtime(launcher, generation, windows, code, receipt_path, foreign, c
         raise RuntimeError(f"Confined Python runtime fixture exited {result.returncode}\n{result.stderr}")
     served.result()
     with _pinned_runtime(windows, runtime, manifest, digest, receipt, generation):
+        roles = ("pythonw.exe", "_sqlite3.pyd", "sqlite3.dll", _CANONICAL_ARCHIVE)
+        pinned_hashes = " ".join(f"{name}={enrolled['files'][name]['digest']}" for name in roles)
+        print(f"Verified confined Windows runtime input hashes manifest={digest} {pinned_hashes}", flush=True)
         listener_fixture(launcher, runtime, generation, windows, foreign, identity)
         if epoch_fixture is not None:
             epoch_fixture(launcher, runtime, generation, windows, foreign, identity)

@@ -769,7 +769,7 @@ def _canonical_provider_reply(context):
     return (b"History missing",)
 
 
-def _canonical_provider_rounds(listener, proof, withdrawn):
+def _canonical_provider_rounds(listener, proof, withdrawn, viewer_lost):
     for turn in ("Name?", "Stop?", "Drop?", "Again?", "Lose?", "Next?"):
         connection, _ = listener.accept()
         with connection:
@@ -807,6 +807,11 @@ def _canonical_provider_rounds(listener, proof, withdrawn):
                 _send_provider_stream(connection, (b"Fenko", b" again", b""))
                 continue
             chunks = _canonical_provider_reply(context)
+            if turn == "Name?":
+                _send_provider_stream(connection, chunks[:1])
+                if not viewer_lost.wait(timeout=6):
+                    raise RuntimeError("initial WebSocket viewer did not receive its live provider delta and disconnect")
+                chunks = chunks[1:]
             _send_provider_stream(connection, (*chunks, b""))
 
 
@@ -1065,7 +1070,7 @@ def _check_asgi_requests(port, grants, nonce, installation, stale, epoch=None):
     return unused, instance
 
 
-def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
+def _verify_diagnostic_websocket(runtime, lock, viewer_lost, port, grants, epoch):
     from itertools import count
 
     probe = runpy.run_path(str(Path(__file__).resolve().with_name("windows_runtime_probe.py")))
@@ -1075,7 +1080,7 @@ def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
         raise RuntimeError("native diagnostic client wheel differs from uv.lock")
     sys.path.insert(0, str(wheel))
     try:
-        from websockets.exceptions import InvalidStatus
+        from websockets.exceptions import ConnectionClosedError, InvalidStatus
         from websockets.sync.client import connect
     finally:
         sys.path.remove(str(wheel))
@@ -1099,7 +1104,10 @@ def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
     def rpc(client, method, params, *, error=None):
         rid = next(request_ids)
         client.send(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}))
-        reply = json.loads(client.recv(timeout=3))
+        for _ in range(12):
+            reply = json.loads(client.recv(timeout=3))
+            if reply.get("method") != "event":
+                break
         if reply.get("id") != rid or reply.get("jsonrpc") != "2.0":
             raise RuntimeError("diagnostic WebSocket returned the wrong RPC envelope")
         if error is not None:
@@ -1111,6 +1119,11 @@ def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
         return reply["result"]
 
     ticket, reconnect = grants[2:]
+    request_id, question, answer = {
+        1: ("turn-one", "Name?", "Fenko"),
+        2: ("cancel", "Stop?", None),
+        4: ("turn-two", "Again?", "Fenko again"),
+    }[epoch.epoch]
     refused(grants[0])
     refused(ticket, origin="https://unrelated.invalid")
     refused(ticket, additional_headers={"Host": "unrelated.invalid"})
@@ -1125,14 +1138,27 @@ def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
         session = {"session_id": rows[0]["session_id"]}
         before = rpc(viewer, "session.resume", {**session, "display_projection": True})
         rpc(viewer, "shell.exec", {}, error="unknown_method")
-        if epoch.epoch == 1:
-            request_id, question, answer = "turn-one", "Name?", "Fenko"
-        else:
-            request_id, question, answer = "turn-two", "Again?", "Fenko again"
         turn = rpc(viewer, "prompt.submit", {**session, "input_id": request_id, "text": question})
         if turn["status"] != "started" or turn["authority_epoch"] != epoch.epoch:
             raise RuntimeError("Windows WebSocket did not start one canonical admission")
+        if epoch.epoch in {1, 2}:
+            first_delta = "Fen" if epoch.epoch == 1 else "Partial"
+            for _ in range(8):
+                notification = json.loads(viewer.recv(timeout=3))
+                event = notification.get("params", {})
+                if (notification.get("method") == "event" and event.get("type") == "message.delta"
+                        and event.get("payload", {}).get("text") == first_delta):
+                    break
+            else:
+                raise RuntimeError("confirmed viewer did not receive a live, canonical provider delta")
+        if epoch.epoch == 2:
+            execution = turn["execution_generation"]
+            rpc(viewer, "session.interrupt", {**session, "execution_generation": execution + 1}, error="stale_generation")
+            if rpc(viewer, "session.interrupt", {**session, "execution_generation": execution})["status"] != "interrupted":
+                raise RuntimeError("diagnostic WebSocket did not request cancellation for the live generation")
         viewer.socket.shutdown(socket.SHUT_RDWR)
+        if epoch.epoch == 1:
+            viewer_lost.set()
 
     refused(ticket)
     cursor = {**session, "replay_epoch": before["replay_epoch"], "last_sequence": before["last_sequence"]}
@@ -1148,18 +1174,31 @@ def _verify_diagnostic_websocket(runtime, lock, port, grants, epoch):
         sequences = [event["seq"] for event in events]
         deltas = [event["payload"]["text"] for event in events if event["type"] == "message.delta"]
         terminals = [event for event in events if event["type"] == "message.complete"]
-        if (replay["snapshot_required"] or sequences != sorted(set(sequences)) or len(terminals) != 1
-                or len(deltas) < 2 or "".join(deltas) != answer):
+        delivered = deltas == ["Partial"] if answer is None else len(deltas) >= 2 and "".join(deltas) == answer
+        if replay["snapshot_required"] or sequences != sorted(set(sequences)) or len(terminals) != 1 or not delivered:
             raise RuntimeError("WebSocket replay lost ordering, a provider delta or the single terminal event")
         after = rpc(successor, "session.resume", {**session, "display_projection": True})
         for projection in ("messages", "display_messages"):
             messages = after[projection]
-            if messages[:-2] != before[projection] or [(row["role"], row["content"]) for row in messages[-2:]] != [
-                    ("user", question), ("assistant", answer)]:
+            if answer is None:
+                preserved = messages == before[projection]
+            else:
+                preserved = messages[:-2] == before[projection] and [
+                    (row["role"], row["content"]) for row in messages[-2:]] == [("user", question), ("assistant", answer)]
+            if not preserved:
                 raise RuntimeError("native WebSocket reconnect changed the canonical transcript")
         replayed = rpc(successor, "prompt.submit", {**session, "input_id": request_id, "text": question})
-        if replayed["admission_id"] != turn["admission_id"] or replayed["outcome"] != "completed":
+        expected_outcome = "interrupted" if answer is None else "completed"
+        if replayed["admission_id"] != turn["admission_id"] or replayed["outcome"] != expected_outcome:
             raise RuntimeError("native WebSocket receipt replay did not return the committed turn")
+        successor.send("x" * 4097)
+        try:
+            successor.recv(timeout=3)
+        except ConnectionClosedError as exc:
+            if exc.rcvd is None or exc.rcvd.code != 1009:
+                raise
+        else:
+            raise RuntimeError("native WebSocket accepted an oversized frame")
     print(f"Native canonical WebSocket epoch {epoch.epoch} verified ticket redemption, viewer loss, ordered event replay, "
           "and the exact retained provider turn.", flush=True)
 
@@ -1426,17 +1465,18 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
         listener.listen(1)
         listener.settimeout(35)
         endpoint = (launcher, str(listener.getsockname()[1]), proof)
-        withdrawn = Event()
-        probe = pool.submit(_canonical_provider_rounds, listener, proof, withdrawn)
+        withdrawn, viewer_lost = Event(), Event()
+        probe = pool.submit(_canonical_provider_rounds, listener, proof, withdrawn, viewer_lost)
         try:
             _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation,
-                                     endpoint, withdrawn)
+                                     endpoint, withdrawn, viewer_lost)
             probe.result(timeout=5)
         finally:
             listener.close()
 
 
-def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, provider, withdrawn):
+def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, windows, foreign, installation, provider,
+                             withdrawn, viewer_lost):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
     previous = stale = transcript = None
@@ -1461,8 +1501,8 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
             stop = interrupt if recovery == "seed" else None
             if recovery == "turn-crash":
                 stop = partial(_stop_provider_owner, interrupt, withdrawn)
-            websocket_client = (partial(_verify_diagnostic_websocket, runtime, prefix / "code/uv.lock")
-                                if attempt in {1, 4} else None)
+            websocket_client = (partial(_verify_diagnostic_websocket, runtime, prefix / "code/uv.lock", viewer_lost)
+                                if attempt in {1, 2, 4} else None)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
                                              startupinfo=startup, stop_storage=stop, websocket_client=websocket_client)
             report = _listener_worker_report(scratch).splitlines()

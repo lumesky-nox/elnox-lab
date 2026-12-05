@@ -28,7 +28,7 @@ from windows_iocp_probe import run
 
 _PROFILE_ROUTE = "/api/profiles/active"
 _HEADER_LIMIT = 4096
-_SOCKET_EPOCHS = frozenset({1, 4})
+_SOCKET_EPOCHS = frozenset({1, 2, 4})
 
 
 class ReadinessProbe:
@@ -248,7 +248,8 @@ def _verify_canonical_turns(repository, epoch):
     if epoch.epoch == 1:
         return {}  # The native WebSocket client runs this turn after listener admission.
     if epoch.epoch in {2, 3}:
-        _exercise_interrupted_provider(repository, cancel=epoch.epoch == 2)
+        if epoch.epoch == 3:
+            _exercise_interrupted_provider(repository, cancel=False)
         return {"first": _turn_history(repository, first)}
     if epoch.epoch == 4:
         return {"first": _turn_history(repository, first)}
