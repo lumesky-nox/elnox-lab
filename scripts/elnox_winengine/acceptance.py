@@ -181,12 +181,16 @@ def smoke(stage: Path, scratch: Path) -> None:
         handle.close()
 
 
-def verify_provenance(stage: Path, app: Path) -> None:
+def verify_provenance(stage: Path, app: Path, profile: Path) -> None:
     roots = (stage / "python", stage / "site", app)
+    fixture = profile / "plugins/parity-proof/__init__.py"
+    fixture_digest = "5b8a51ea632371b9efe1c69df3a3c96216d44fea3ebcc9abd4ceac7d5c2ce189"
     for name, module in list(sys.modules.items()):
         filename = getattr(module, "__file__", None)
         if name not in {"__main__"} and filename and not filename.startswith("<"):
             path = Path(filename).resolve()
+            if name == "hermes_plugins.parity_proof" and path == fixture and file_hash(path) == fixture_digest:
+                continue
             if not any(path.is_relative_to(root) for root in roots):
                 raise RuntimeError(f"import outside verified application and runtime: {name} {path}")
 
@@ -217,7 +221,7 @@ def run_plugin_probe(stage: Path, app: Path, profile: Path, action: str, scratch
     try:
         runpy.run_path(str(probe), run_name="__main__")
     finally:
-        verify_provenance(stage, app)
+        verify_provenance(stage, app, profile)
         for handle in handles:
             handle.close()
 
