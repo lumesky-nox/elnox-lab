@@ -2,16 +2,17 @@
 
 import ctypes
 from ctypes import wintypes
+from email.parser import BytesParser
 from hashlib import sha256
 import importlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import socket
 import subprocess
 import sys
-import sysconfig
 
 
 def checked(*args, cwd=None, env=None) -> str:
@@ -24,6 +25,10 @@ def checked(*args, cwd=None, env=None) -> str:
 
 def file_hash(path: Path) -> str:
     return sha256(path.read_bytes()).hexdigest()
+
+
+def package_id(name: str, version: str) -> tuple[str, str]:
+    return re.sub(r"[-_.]+", "-", name).lower(), version
 
 
 def prepare(stage: Path, scratch: Path) -> None:
@@ -39,11 +44,12 @@ def prepare(stage: Path, scratch: Path) -> None:
             "--require-hashes", "--find-links", stage / "inputs", "--python", python,
             "--target", stage / "site", requirements, cwd=scratch)
     manifest = json.loads((stage / "manifest.json").read_bytes())
-    present = {info.name.removesuffix(".dist-info").replace("-", "==").lower()
-               for info in (stage / "site").glob("*.dist-info")}
-    expected = {f"{item['name'].replace('-', '_')}=={item['version']}".lower()
+    metadata = [BytesParser().parsebytes(path.read_bytes())
+                for path in (stage / "site").glob("*.dist-info/METADATA")]
+    present = {package_id(item["Name"], item["Version"]) for item in metadata}
+    expected = {package_id(item["name"], item["version"])
                 for item in manifest["wheels"].values()}
-    if present != expected:
+    if present != expected or len(present) != len(metadata):
         raise RuntimeError(f"Windows dependency closure differs. Missing {expected - present}. Extra {present - expected}.")
     print(f"PROOF Windows offline locked graph: {len(present)} wheels", flush=True)
 
@@ -118,7 +124,8 @@ def sqlite_check(scratch: Path) -> dict:
 def smoke(stage: Path, scratch: Path) -> None:
     handles = configure(stage, stage / "application")
     manifest = json.loads((stage / "manifest.json").read_bytes())
-    if sys.version.split()[0] != "3.14.9" or sysconfig.get_config_var("EXT_SUFFIX") != ".cp314-win_amd64.pyd":
+    suffix = importlib.machinery.EXTENSION_SUFFIXES[0]
+    if sys.version.split()[0] != "3.14.9" or suffix != ".cp314-win_amd64.pyd":
         raise RuntimeError("unexpected Windows interpreter or extension ABI")
     images = manifest["native"]
     for relative, expected in images.items():
@@ -148,7 +155,7 @@ def smoke(stage: Path, scratch: Path) -> None:
             raise RuntimeError(f"an unexpected native module was loaded: {filename}")
     sqlite_record.update(path=str(path), sha256=file_hash(path))
     print("PROOF Windows native " + json.dumps(
-        {"python": sys.version, "abi": sysconfig.get_config_var("EXT_SUFFIX"), "ssl": ssl.OPENSSL_VERSION,
+        {"python": sys.version, "abi": suffix, "ssl": ssl.OPENSSL_VERSION,
          "sqlite": sqlite_record, "loadedModules": libraries}, sort_keys=True), flush=True)
     for handle in handles:
         handle.close()
