@@ -46,6 +46,7 @@ class TestNoteContents:
     def test_identifies_the_app_even_when_it_cannot_drive_it(self):
         note = hud_surface_note({"read_window_below"})
 
+        assert "small floating window" in note and "inside the chat" in note
         assert "read_window_below" in note
         assert "computer_use" not in note
 

@@ -4422,7 +4422,7 @@ export const esOverrides = {
   freeTier: {
     providerRowTitle: 'Nous · plan gratuito',
     providerRowPitch: 'Inicia sesión con una cuenta de Nous para desbloquear más modelos y herramientas.',
-    readyTitle: 'Hermes está listo.',
+    readyTitle: 'Todo listo.',
     readyCaption: 'Gratis · conectores incluidos',
     begin: 'Empezar',
     signInInstead: 'Iniciar sesión con una cuenta de Nous',
@@ -4928,7 +4928,7 @@ export const esOverrides = {
     thread: {
       loadingSession: 'Cargando sesión',
       showEarlier: 'Mostrar mensajes anteriores',
-      loadingResponse: 'Hermes está cargando una respuesta',
+      loadingResponse: 'Cargando una respuesta',
       loadingLocalModel: (model: string) => `Cargando ${model} en memoria`,
       processingPrompt: 'Procesando el prompt',
       resumeWhenBackgroundDone: count =>
@@ -5125,7 +5125,7 @@ export const esOverrides = {
       errorRateLimitResetBody: (provider: string, time: string) =>
         `Alcanzaste el límite de solicitudes de ${provider}. Se restablece a las ${time}.`,
       errorGenericProvider: 'El servicio de IA',
-      errorToastTitle: 'Hermes no pudo terminar la respuesta',
+      errorToastTitle: 'No se pudo terminar la respuesta',
       errorRetry: 'Reintentar',
       errorSwitchToModel: (model, note) => (note ? `Cambiar a ${model} (${note})` : `Cambiar a ${model}`),
       errorSwitchModelFailed: 'No se pudo cambiar de modelo',
@@ -5228,7 +5228,7 @@ export const esOverrides = {
       envRequired: 'Rellena primero las credenciales obligatorias',
       sendFailed: 'No se pudo enviar la respuesta de configuración MCP',
       reloadFailed: 'Servidor guardado, pero falló la recarga de herramientas MCP — se cargarán en la próxima sesión',
-      gatewayDisconnected: 'Hermes está sin conexión ahora mismo. Reconéctate y vuelve a enviarlo.'
+      gatewayDisconnected: 'La conexión con la pasarela se ha perdido. Reconéctate y vuelve a enviarlo.'
     },
     tool: {
       copyCode: 'Copiar código',
@@ -5414,7 +5414,7 @@ export const esOverrides = {
     }
   },
   prompts: {
-    gatewayDisconnected: 'Hermes está sin conexión ahora mismo. Reconéctate y vuelve a enviarlo.',
+    gatewayDisconnected: 'La conexión con la pasarela se ha perdido. Reconéctate y vuelve a enviarlo.',
     reconnect: 'Reconectar',
     sudoSendFailed: 'No se pudo enviar la contraseña sudo',
     sudoRequestClosed: 'El comando dejó de esperar la contraseña. Ejecútalo de nuevo.',

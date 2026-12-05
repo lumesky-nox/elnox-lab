@@ -61,6 +61,7 @@ describe('describeTurnFailure', () => {
     })
 
     expect(text).not.toContain('/retry')
+    expect(text).toContain('elnox desktop')
     expect(text).toContain('hermes model')
   })
 
@@ -173,7 +174,7 @@ describe('describeRpcError', () => {
 })
 
 describe('isVersionSkewError', () => {
-  it('recognises both skew shapes and points at /update', () => {
+  it('recognises both skew shapes and asks for matching elnox builds', () => {
     const extra = new JsonRpcGatewayError(
       'invalid params for prompt.submit: turn_author: Extra inputs are not permitted',
       { code: 4000 }
@@ -183,7 +184,8 @@ describe('isVersionSkewError', () => {
 
     expect(isVersionSkewError(extra)).toBe(true)
     expect(isVersionSkewError(unknown)).toBe(true)
-    expect(describeRpcError(extra)).toContain('/update')
+    expect(describeRpcError(extra)).toContain('same verified elnox package')
+    expect(describeRpcError(extra)).not.toContain('/update')
     expect(describeRpcError(extra)).not.toContain('turn_author')
     expect(isVersionSkewError(new JsonRpcGatewayError('session_id required', { code: 4000 }))).toBe(false)
   })

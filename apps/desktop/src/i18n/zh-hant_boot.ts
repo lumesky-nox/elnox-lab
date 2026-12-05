@@ -286,7 +286,7 @@ export const zhHantBoot = {
   onboarding: {
     headerTitle: '開始設定 elnox',
     headerDesc: '連線模型提供方即可開始聊天。大多數選項只需一次點擊。',
-    preparingInstall: 'Hermes 正在完成安裝。首次執行通常不到一分鐘。',
+    preparingInstall: '正在完成安裝。首次執行通常不到一分鐘。',
     starting: '正在啟動 Hermes…',
     lookingUpProviders: '正在查詢提供方...',
     collapse: '收合',
@@ -354,7 +354,7 @@ export const zhHantBoot = {
     startChatting: '開始',
     docs: provider => `${provider} 文件`,
     setupSlowTitle: '設定花費的時間比平常久。',
-    setupSlowBody: 'Hermes 仍在背景中啟動。',
+    setupSlowBody: '仍在背景中啟動。',
     continueWithoutSetup: '略過設定並繼續'
   }
 } satisfies Pick<

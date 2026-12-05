@@ -46,7 +46,7 @@ export const userMessagesEn = {
       /** `{0}` = the JSON-RPC method name the backend does not serve. Not a version claim. */
       methodUnavailable: (method: string) => `This elnox backend does not provide ${method}, so that was not done.`,
       versionSkew:
-        'The terminal UI and the elnox backend are out of sync (different versions). Run /update, or exit and run `hermes update`, then start the TUI again.',
+        'The terminal UI and elnox backend use different versions. Restart with matching builds from the same verified elnox package.',
       sessionNotFound:
         'This chat is no longer attached to the backend (it was idle or the backend restarted). Your history is saved: type /resume to reopen it.',
       /** The owner refused a control on a chat whose launch API key changed or was removed. */
@@ -103,7 +103,7 @@ export const userMessagesEn = {
         localRuntimeUnavailable: {
           title: 'The local model server is not running',
           hint: 'Try /retry once it is up, or switch with /model.',
-          hintNoRetry: 'Start the local model server (Hermes desktop app, or `hermes model` → Local models), or switch with /model.'
+          hintNoRetry: 'Start the local model server from elnox desktop or `hermes model` → Local models, or switch with /model.'
         },
         modelNotFound: {
           title: 'The model provider does not know this model',

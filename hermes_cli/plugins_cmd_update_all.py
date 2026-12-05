@@ -42,6 +42,7 @@ def plan_update_all(results: list[Any], installs: dict | None = None) -> UpdateP
     *installs* (the install records the check ran against) lets a catalog install held with ``--ref``
     be skipped: only naming it (``hermes plugins update <name>``) moves it."""
     from hermes_cli.plugins_auto_update import HELD_WITH_REF, held_with_ref
+    from hermes_cli.plugins_cmd_catalog import incompatible_engine_guidance
     from hermes_cli.plugins_updates import held_for_newer_hermes
     plan = UpdatePlan()
     installs = installs or {}
@@ -49,7 +50,8 @@ def plan_update_all(results: list[Any], installs: dict | None = None) -> UpdateP
         if row.needs_fixing:
             plan.skipped.append((row, f"needs fixing: {row.needs_fixing}"))
         elif row.update_available is True and (held := held_for_newer_hermes(row)):
-            plan.skipped.append((row, f"update available after updating Hermes ({held})"))
+            guidance = incompatible_engine_guidance("update available after updating Hermes")
+            plan.skipped.append((row, f"{guidance} ({held})"))
         elif row.update_available is True and held_with_ref(installs.get(row.name)):
             plan.skipped.append((row, HELD_WITH_REF.format(name=row.name)))
         elif row.update_available is True and row.klass in _UPDATE_KIND:

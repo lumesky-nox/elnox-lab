@@ -1,7 +1,7 @@
 import type { ApprovalCopy } from './types_approval'
 
 export const frApproval: Partial<ApprovalCopy> = {
-  gatewayDisconnected: "La Gateway Hermes n'est pas connectée",
+  gatewayDisconnected: "La passerelle n’est pas connectée",
   sendFailed: "Impossible d'envoyer la réponse d'approbation",
   reconnect: 'Se reconnecter',
   timedOutSystemLine:

@@ -365,7 +365,7 @@ export const zhHantChat = {
   },
 
   prompts: {
-    gatewayDisconnected: 'Hermes 閘道未連線',
+    gatewayDisconnected: '閘道未連線',
     sudoSendFailed: '無法傳送 sudo 密碼',
     sudoRequestClosed: '指令已不再等待密碼。請再執行一次。',
     secretSendFailed: '無法傳送密鑰',

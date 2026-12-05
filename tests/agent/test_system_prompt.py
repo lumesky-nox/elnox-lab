@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agent.system_prompt import build_system_prompt, build_system_prompt_parts
+from agent.system_prompt import build_system_prompt, build_system_prompt_parts, platform_hint
 
 
 def _make_agent(**overrides):
@@ -58,6 +58,31 @@ def _captured_context_cwd(agent):
     ):
         build_system_prompt_parts(agent)
     return captured["cwd"]
+
+
+@pytest.mark.parametrize(("surface", "copy"), [
+    ("cli", "in a plain terminal (CLI)"),
+    ("tui", "in the terminal UI (TUI)"),
+    ("desktop", "chatting in the desktop app"),
+])
+def test_core_surface_copy_preserves_delivery_contract(surface, copy):
+    hint = platform_hint(_make_agent(platform=surface))
+    assert copy in hint and "Hermes" not in hint
+    assert "MEDIA:" in hint
+    if surface == "desktop":
+        assert 'data-hermes-send="prompt"' in hint
+        assert '::preview{file="path.html"}' in hint
+
+
+def test_fresh_home_prompts_keep_fenko_and_trusted_steering_delimiters(tmp_path, monkeypatch):
+    from agent.prompt_builder import STEER_MARKER_CLOSE, STEER_MARKER_OPEN
+
+    monkeypatch.chdir(tmp_path)
+    agent = _make_agent(platform="cli", valid_tool_names={"terminal"}, skip_context_files=True)
+    prompt = build_system_prompt(agent)
+    assert "Fenko" in prompt
+    assert "their message arrives as a standalone user message" in prompt
+    assert f"{STEER_MARKER_OPEN}\n<their message>\n{STEER_MARKER_CLOSE}" in prompt
 
 
 @pytest.mark.parametrize("task_id, expected", [(None, False), ("t_worker", True)])

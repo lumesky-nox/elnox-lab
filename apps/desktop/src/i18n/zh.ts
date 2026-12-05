@@ -3867,7 +3867,7 @@ export const zhOverrides = {
   freeTier: {
     providerRowTitle: 'Nous · 免费层',
     providerRowPitch: '登录 Nous 账户以解锁更多模型和工具。',
-    readyTitle: 'Hermes 已就绪。',
+    readyTitle: '已就绪。',
     readyCaption: '免费 · 含连接器',
     begin: '开始',
     signInInstead: '改为登录 Nous 账户',
@@ -4356,7 +4356,7 @@ export const zhOverrides = {
     thread: {
       loadingSession: '正在加载会话',
       showEarlier: '显示更早的消息',
-      loadingResponse: 'Hermes 正在加载回复',
+      loadingResponse: '正在加载回复',
       loadingLocalModel: model => `正在将 ${model} 载入内存`,
       processingPrompt: '正在处理提示词',
       resumeWhenBackgroundDone: count =>
@@ -4537,7 +4537,7 @@ export const zhOverrides = {
       envRequired: '请先填写所需凭据',
       sendFailed: '无法发送 MCP 设置响应',
       reloadFailed: '服务器已保存，但重新加载 MCP 工具失败 — 将在下个会话加载',
-      gatewayDisconnected: 'Hermes 网关未连接'
+      gatewayDisconnected: '网关未连接'
     },
     tool: {
       copyCode: '复制代码',
@@ -4631,7 +4631,7 @@ export const zhOverrides = {
   },
 
   prompts: {
-    gatewayDisconnected: 'Hermes 网关未连接',
+    gatewayDisconnected: '网关未连接',
     sudoSendFailed: '无法发送 sudo 密码',
     sudoRequestClosed: '命令已不再等待密码。请再运行一次。',
     secretSendFailed: '无法发送密钥',

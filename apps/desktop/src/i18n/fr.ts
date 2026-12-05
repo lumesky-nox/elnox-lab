@@ -4441,7 +4441,7 @@ export const frOverrides = {
   freeTier: {
     providerRowTitle: 'Nous · offre gratuite',
     providerRowPitch: 'Connectez-vous avec un compte Nous pour débloquer davantage de modèles et outils.',
-    readyTitle: 'Hermes est prêt.',
+    readyTitle: 'Prêt.',
     readyCaption: 'Gratuit · connecteurs inclus',
     begin: 'Commencer',
     signInInstead: 'Se connecter plutôt avec un compte Nous',
@@ -4953,7 +4953,7 @@ export const frOverrides = {
     thread: {
       loadingSession: 'Chargement de la session',
       showEarlier: 'Afficher les messages précédents',
-      loadingResponse: 'Hermes charge une réponse',
+      loadingResponse: 'Chargement de la réponse',
       loadingLocalModel: model => `Chargement de ${model} en mémoire`,
       processingPrompt: "Traitement de l'invite",
       resumeWhenBackgroundDone: count =>
@@ -5149,7 +5149,7 @@ export const frOverrides = {
       errorRateLimitResetBody: (provider, time) =>
         `Vous avez atteint la limite de requêtes de ${provider}. Elle se réinitialise à ${time}.`,
       errorGenericProvider: "Le service d'IA",
-      errorToastTitle: "Hermes n'a pas pu terminer la réponse",
+      errorToastTitle: "La réponse n’a pas pu être terminée",
       errorRetry: 'Réessayer',
       errorSwitchToModel: (model, note) => (note ? `Passer à ${model} (${note})` : `Passer à ${model}`),
       errorSwitchModelFailed: 'Impossible de changer de modèle',
@@ -5253,7 +5253,7 @@ export const frOverrides = {
       sendFailed: "Impossible d'envoyer la réponse de configuration MCP",
       reloadFailed:
         'Serveur enregistré, mais le rechargement des outils MCP a échoué — ils seront chargés à la prochaine session',
-      gatewayDisconnected: "La Gateway Hermes n'est pas connectée"
+      gatewayDisconnected: "La passerelle n’est pas connectée"
     },
     tool: {
       copyCode: 'Copier le code',
@@ -5438,7 +5438,7 @@ export const frOverrides = {
     }
   },
   prompts: {
-    gatewayDisconnected: "La Gateway Hermes n'est pas connectée",
+    gatewayDisconnected: "La passerelle n’est pas connectée",
     reconnect: 'Se reconnecter',
     sudoSendFailed: "Impossible d'envoyer le mot de passe sudo",
     sudoRequestClosed: "La commande n'attend plus le mot de passe. Relancez-la.",

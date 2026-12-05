@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { BUILTIN_THEMES, webPresetFromShared } from "./presets";
 
+it("describes both default sizes without changing their stored preset IDs", () => {
+  expect(BUILTIN_THEMES.default.label).toBe("Classic Teal");
+  expect(BUILTIN_THEMES["default-large"].label).toBe("Classic Teal (Large)");
+  expect(BUILTIN_THEMES["default-large"].palette).toBe(BUILTIN_THEMES.default.palette);
+});
+
 // Every preset the dashboard shares with the desktop must render the shared
 // table's palette, not a private copy — that is the whole point of the table.
 // The second assertion keeps the projection honest: whatever slot the mapping
