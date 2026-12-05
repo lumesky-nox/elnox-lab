@@ -58,6 +58,72 @@ eventual Desktop package must retain Electron's LICENSE and Chromium
 third-party notices and audit the staged node-pty and other native modules
 against their selected versions. [Desktop staging evidence](DISTRIBUTION.md#desktop-notice-staging-at-the-baseline)
 
+### Native evidence and limits
+
+The final verified code checkpoint was `cbff75a9555b96912ad716b8677ba17033b58f3c`.
+The native workflow completed the source, runtime, loader, candidate and
+local-feed checks on all five declared targets. Windows ran the loader check
+as a standard user and confirmed the diagnostic SQLite DLL location.
+Both Linux lanes checked ELF loader paths and glibc requirements. Both
+macOS lanes checked architecture-specific Mach-O images and dylib paths.
+
+| Hosted target | Outcome |
+| --- | --- |
+| Windows x64 | Passed. [Job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249/job/145579562514) |
+| Linux x64 | Passed, including byte-identical repeat assembly. [Job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249/job/145579562822) |
+| Linux ARM64 | Passed on a native ARM64 runner. [Job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249/job/145579562754) |
+| macOS Intel | Passed. [Job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249/job/145579562732) |
+| macOS Apple Silicon | Passed. [Job](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249/job/145579562838) |
+
+The first runtime run passed both Linux lanes. The macOS jobs stopped on an
+empty array under Bash 3.2 with nounset enabled. Windows correctly rejected
+elevated staging. The final run uses portable argument handling and runs the
+Windows check under its own standard user. Each successful job uploaded
+JSON evidence with three-day retention. The Cloud workspace received HTTP
+403 when downloading those artifacts. [First runtime run](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489159166) · [Final runtime evidence](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760249)
+
+The final local matrix passed 183 tests with zero failures and one
+Windows-only legacy staged-Git skip. The source acceptance workflow also
+passed its four native lanes on the runtime code checkpoint. Tests covered
+lock substitutions, altered source and runtime inputs, tampered notices and
+native images, cross-architecture selection, stale or revoked feed metadata,
+concurrent verification and atomic publication. The disk-capacity case
+injects `ENOSPC` and verifies cleanup. A partial archive fixture remains
+unaccepted and intact. The source acceptance lanes retain synthetic Hermes
+survivor checks. [Source acceptance](https://github.com/lumesky-nox/elnox-lab/actions/runs/47489760259)
+
+Locally, Linux x64 loaded CPython 3.14.9, SQLite 3.53.1 built into the
+interpreter, and OpenSSL 3.5.9. The interpreter requires glibc 2.17.
+All native lanes verified the Python pin and the installed wheel import
+locations. The pinned wheel set is anyio 4.15.1, certifi 2026.10.19,
+click 8.5.0, colorama 0.4.6, h11 0.16.0, httpcore 1.0.9, httpx 0.28.1,
+idna 3.20, markdown-it-py 4.2.0, mdurl 0.1.2, pygments 2.21.0,
+python-dotenv 1.2.4, rich 14.3.4, ruamel-yaml 0.18.16, starlette 1.9.0,
+typing-extensions 4.16.0, tzdata 2025.3 and uvicorn 0.54.0.
+
+Two local Linux x64 builds from the tested code commit emitted identical
+runtime archives with SHA-256
+`d77606cf3b830c57719839461bb7595d240ed6d7de94e3bce64394b9f09baf81`
+and runtime manifest pin
+`eb73ce349bdb04517ec61ab9624b52aca2f400b89ce9873a581d376afa7eaabb`.
+The independently verified candidate ZIP had SHA-256
+`196260473f1d134667e8a1265934990540b2ad2816c04ab76c669e62151b9494`.
+The candidate combines the verified source ZIP, runtime ZIP, diagnostic
+identity, component inventory and pinned native observation. Its runtime
+and SQLite carry diagnostic scope.
+
+Desktop dependency bytes were inspected separately from these archives.
+The locally staged Electron 44.10.2 Linux distribution has
+`dist/LICENSE` SHA-256
+`5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d`
+and `dist/LICENSES.chromium.html` SHA-256
+`3375e2a9bd7bc631738fde10be6548a76efe8cf5e4b8826b8140ba8b0c4d6353`.
+Local node-pty 1.1.0 and get-windows 9.3.0 carry license records and
+platform-specific prebuilt `.node` files. These observations describe
+cached inputs. Final Desktop archives need platform-by-platform notice
+and copied-member inspection, including selected adapted code, assets and
+fonts.
+
 ### Integration boundaries
 
 The proposed enrollment request binds a fresh installed product and
