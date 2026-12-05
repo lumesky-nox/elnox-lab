@@ -1,5 +1,32 @@
 # elnox installer, updater and distribution handoff
 
+## Plugin distribution and first-install verification
+
+Distribution started at `b170b008e454fd1a949ec3acd95b21938eb6efca`; the
+read-only source snapshot used `053d0fbb68449f422c12b9cc450d3824add672cb`.
+The installed source preview still exposes a limited launcher and refuses
+`elnox plugins`. The pinned diagnostic runtime still verifies as an
+interpreter and wheel payload. The partial Desktop candidate remains
+`missing-required-artifact`.
+
+The verified sealed-source snapshot retains the plugin loader, bundled
+manifests, catalog and removed list. In disposable elnox profile homes,
+the inherited manager loaded a bundled plugin, installed an exact catalog
+subdirectory pin, required explicit enabling, registered its tool and
+applied a reviewed repin. Disable and removal kept the profile database.
+Both installation orders and repeat setup preserved independent stock
+Hermes file bytes. The isolated Desktop and Webapp installers staged
+mixed and official Desktop-only fixtures. [Architecture and exact evidence](ELNOX_PLUGIN_DISTRIBUTION.md)
+
+`stage-engine-stamp` supplies the reviewed Hermes engine `0.23.6` through
+the inherited stamp and `requires_hermes` reader. It binds the elnox source
+commit, reviewed upstream import and external update stewardship without
+changing the current package formats. Stage this input when the approved
+full application and startup contract are available. Alt 1 owns the
+installed CLI/backend admission and first-run policy route. The Desktop
+source owner owns end-to-end plugin UI and bridge acceptance and the
+official fixture's upstream root notice preservation. [Integration requirements](ELNOX_PLUGIN_DISTRIBUTION.md#remaining-acceptance-and-ownership)
+
 ## Distribution integration compatibility and release gates
 
 This rehearsal used distribution tip

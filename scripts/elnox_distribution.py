@@ -22,6 +22,10 @@ def main() -> int:
     prepare.add_argument("--repo", type=Path, required=True)
     prepare.add_argument("--commit", required=True)
     prepare.add_argument("--output", type=Path, required=True)
+    engine = commands.add_parser("stage-engine-stamp", help="Stage reviewed plugin engine compatibility metadata")
+    engine.add_argument("--repo", type=Path, required=True)
+    engine.add_argument("--commit", required=True)
+    engine.add_argument("--output", type=Path, required=True)
     for command in ("verify", "install"):
         sub = commands.add_parser(command)
         sub.add_argument("--package", type=Path, required=True)
@@ -48,6 +52,11 @@ def main() -> int:
     try:
         if args.command == "prepare":
             print(source.prepare(args.repo, args.commit, args.output))
+            return 0
+        if args.command == "stage-engine-stamp":
+            from scripts.elnox_dist import engine_stamp
+
+            print(engine_stamp.write(args.repo, args.commit, args.output))
             return 0
         if args.command == "validate-identity":
             from scripts.elnox_dist import identity

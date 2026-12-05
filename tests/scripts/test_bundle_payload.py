@@ -17,13 +17,21 @@ from scripts.build.launchers import posix_launcher
 from scripts.bundles.desktop import release_version
 
 
-def test_sealed_snapshot_keeps_the_whatsapp_bridge(tmp_path):
-    """Desktop and Store payloads exclude scripts/ but still run the WhatsApp bridge."""
+def test_sealed_snapshot_keeps_runtime_inputs(tmp_path):
+    """Keep the bridge and the plugin entry points, manifests, and offline catalog."""
+    from hermes_cli.plugin_catalog import load_catalog
+
     root = Path(__file__).resolve().parents[2]
     destination = tmp_path / "agent"
     snapshot(root, "HEAD", destination, exclude=INERT_SNAPSHOT_DIRS)
     assert (destination / "scripts/whatsapp-bridge/bridge.js").is_file()
     assert not (destination / "scripts/bundles/payload.py").exists()
+    bundled = destination / "plugins/security-guidance"
+    assert all((bundled / name).is_file() for name in ("plugin.yaml", "__init__.py", "patterns.py"))
+    assert (destination / "hermes_cli/desktop_plugin_install.py").is_file()
+    catalog = destination / "plugin-catalog"
+    assert (catalog / "removed.yaml").is_file()
+    assert load_catalog(catalog)
 
 
 def test_sealed_snapshot_excludes_contributors_tree(tmp_path):
