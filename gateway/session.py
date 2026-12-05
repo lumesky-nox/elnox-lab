@@ -838,7 +838,7 @@ class SessionStore(
 ):
     """Session routing index + transcripts: SQLite through the storage interface, legacy JSONL fallback."""
 
-    def __init__(self, sessions_dir: Path, config: GatewayConfig, has_active_processes_fn=None):
+    def __init__(self, sessions_dir: Path, config: GatewayConfig, has_active_processes_fn=None, *, persistence=None):
         self.sessions_dir = sessions_dir
         self.config = config
         self._entries: dict[str, SessionEntry] = {}
@@ -887,7 +887,7 @@ class SessionStore(
         # write. See #88532. Priming the handle for the current scope here keeps the startup diagnostics
         # exactly where they were: the live-DB isolation guard still raises during construction, and the
         # JSONL-fallback warning is still printed once at startup rather than on first use.
-        self._db_pinned = _DB_UNPINNED
+        self._db_pinned = _DB_UNPINNED if persistence is None else persistence
         self._db_handles: dict[Path, Any] = {}
         self._db_handles_lock = threading.Lock()
         self._profile_home_cache: dict[str, Optional[Path]] = {}  # profile -> HERMES_HOME (hits)
@@ -904,6 +904,9 @@ class SessionStore(
         )
         # The routing index needs exactly one home for its lifetime: the gateway's own, captured
         # before any profile scope exists (see ``_routing_persistence``).
+        if persistence is not None:
+            self._routing_home = persistence.scope.profile_dir
+            return  # This handle is already owned and opened by the launch boundary.
         try:
             from hermes_constants import get_hermes_home
 

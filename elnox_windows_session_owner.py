@@ -1,8 +1,11 @@
 """Trusted Windows session operations over the enrolled canonical repositories."""
 
+import asyncio
 from collections.abc import Mapping
+from dataclasses import asdict
 import json
 import re
+from types import SimpleNamespace
 from uuid import uuid4
 
 from elnox_windows_session_wire import (
@@ -10,11 +13,18 @@ from elnox_windows_session_wire import (
 )
 from persistence.conversation.messages import ResumeTooLarge
 from persistence.conversation.sessions import NewSession
+from persistence.core.errors import AuthorityRefusal
 from persistence.core.identity import SessionId
 
 
 _SESSION_ID = re.compile(rb"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _TRANSCRIPT_ROWS = 256
+_RECOVERY_BINDINGS = 64
+
+
+def _owned_local_lineage(store, binding):
+    return all((row := store.sessions.get(member)) is not None and row.profile_name == "fenko"
+               for member in binding.lineage)
 
 
 def _recover_local_receipts(store, epoch):
@@ -29,8 +39,7 @@ def _recover_local_receipts(store, epoch):
             check_local_receipt(store, sid, receipt, standalone_local_source, build_session_key)
             restore_policy(receipt.policy)
             target = store.bindings.restorable(receipt)
-            if any((row := store.sessions.get(member)) is None or row.profile_name != "fenko"
-                   for member in target.lineage):
+            if not _owned_local_lineage(store, target):
                 raise ValueError("Windows local receipt crosses profiles")
             if target != receipt:
                 check_local_receipt(store, sid, target, standalone_local_source, build_session_key)
@@ -116,6 +125,97 @@ class SessionOwner:
         self._binding = epoch.encode()
         self._sequence = 0
         self._initialized = False
+        self._authority = self._actor = None
+        self._bound = {}
+
+    def publish_recovered(self, subject, *, routing_scope):
+        """Publish the admitted subject's recovered bindings under the current trusted lease."""
+        from gateway.config import GatewayConfig
+        from gateway.session import SessionStore
+        from gateway.session_authority import SessionAuthority
+        from gateway.session_contract import SessionActor
+        from gateway.session_local_recovery import prepare_local_session
+
+        if not subject or self.store.runtime.current_epoch() != self.epoch.epoch:
+            raise ValueError("Windows authority publication requires the admitted subject and epoch")
+        if self._authority is not None:
+            if self._actor.subject != subject:
+                raise ValueError("Windows live authority already has an enrolled subject")
+            return
+        profile = self.store.scope.profile_dir
+        sessions_dir = profile / "sessions"
+        if routing_scope != str(sessions_dir):
+            raise ValueError("Windows authority routing scope differs from the enrolled profile")
+        config = GatewayConfig(sessions_dir=sessions_dir, multiplex_profiles=False, write_sessions_json=False)
+        routes = SessionStore(sessions_dir, config, persistence=self.store)
+        # The trusted launch admits only SQLite-backed routes. A legacy JSON mirror may
+        # contain a foreign route or an unverified path and is outside this boundary.
+        routes._loaded = routes._routing_db_loaded = True
+        runner = SimpleNamespace(session_store=routes, config=config, adapters={}, _draining=False)
+        authority = SessionAuthority(runner, profile_id=str(profile), instance_id=self.epoch.instance,
+                                     epoch=self.epoch.epoch, persistence=self.store)
+        entries = self.store.routing.load_routing_entries(routing_scope=routing_scope)
+        published = {}
+        for sid in self.store.bindings.boot_session_ids():
+            if not _SESSION_ID.fullmatch(sid.encode("utf-8")):
+                continue
+            try:
+                binding = self.store.bindings.receipt(sid)
+                if (binding.principal_id != subject or len(binding.lineage) > _TRANSCRIPT_ROWS
+                        or any(not _SESSION_ID.fullmatch(member.encode("utf-8")) for member in binding.lineage)
+                        or not _owned_local_lineage(self.store, binding)):
+                    continue
+                item = prepare_local_session(authority, sid, catch_up=False)
+                _, _, route, _, _ = item
+                self._publish_binding(authority, sid, binding, item, entries.get(route))
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue  # Incompatible bindings remain durable and unavailable in this generation.
+            published[sid] = {"session_id": sid, "route": route, "target": binding.current_target,
+                              "lineage": list(binding.lineage)}
+            if len(published) > _RECOVERY_BINDINGS:
+                raise ValueError("Windows live recovery exceeded the admitted binding budget")
+        if self.store.runtime.current_epoch() != self.epoch.epoch:
+            raise ValueError("Windows live recovery lost its authority epoch")
+        self._authority = authority
+        self._actor = SessionActor(subject, authority.profile_id, frozenset({"session:read"}), self.epoch.generation)
+        self._bound = published
+
+    @staticmethod
+    def _publish_binding(authority, sid, binding, item, raw):
+        from gateway.session_local_recovery import publish_local_session
+
+        routes = authority.runner.session_store
+        route = binding.route
+        if authority.persistence.routing.route_retired(route, json.dumps({"session_id": binding.current_target})):
+            raise ValueError("Windows local binding no longer owns its route")
+        with routes._lock:
+            if raw is not None:
+                current = routes._routing_entry_from_json(route, raw)
+                if current is None or current.session_key != route or current.session_id != binding.current_target:
+                    raise ValueError("Windows local binding conflicts with the durable route")
+                routes._entries[route] = current
+            try:
+                publish_local_session(authority, sid, item, route_proof=(None, False))
+            except AuthorityRefusal:
+                routes._entries.pop(route, None)
+                raise
+
+    def _resolve(self, raw):
+        from gateway.session_contract import SessionRef
+
+        if not _SESSION_ID.fullmatch(raw):
+            return Refusal.INPUT, None
+        sid = raw.decode("ascii")
+        if sid not in self._bound:
+            return Refusal.MISSING, None
+        ref = SessionRef(self._authority.profile_id, sid)
+        try:
+            handle = asyncio.run(self._authority.resolve(self._actor, ref))
+        except AuthorityRefusal:
+            return Refusal.AUTHORITY, None
+        projected = asdict(handle)
+        projected["ref"]["profile_id"] = self.epoch.profile
+        return 0, projected
 
     def _resume(self, raw):
         if not _SESSION_ID.fullmatch(raw):
@@ -154,6 +254,10 @@ class SessionOwner:
             return 0, _session_metadata(self.store.sessions.get(sid))
         if tag == Operation.RESUME:
             return self._resume(body)
+        if tag == Operation.RECOVERED and not body and self._authority is not None:
+            return 0, {"bindings": list(self._bound.values())}
+        if tag == Operation.RESOLVE and self._authority is not None:
+            return self._resolve(body)
         return Refusal.OPERATION, None
 
     def _step(self, sequence, tag, binding, body):

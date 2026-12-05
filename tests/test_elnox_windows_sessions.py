@@ -166,3 +166,41 @@ def test_recovery_releases_a_handed_off_receipt_for_an_enrolled_lane(enrolled_st
         store.bindings.receipt(known)
     assert store.sessions.get(known).source == "telegram"
     assert store.bindings.receipt(unknown).session_id == unknown
+
+
+def test_live_authority_publishes_only_its_enrolled_recovered_bindings(enrolled_store):
+    store, old, database = enrolled_store
+    home = database.parent
+    scope = str(home / "sessions")
+    sid, child = seed_local_receipt(store, old.epoch, home, subject="owned")
+    foreign, _ = seed_local_receipt(store, old.epoch, home, request_id="foreign", subject="other")
+    invalid, _ = seed_local_receipt(store, old.epoch, home, request_id="invalid", subject="owned", valid=False)
+    instance = "f" * 32
+    offer = replace(old, generation="e" * 32, instance=instance, epoch=store.runtime.begin_epoch(instance_id=instance))
+    owner = SessionOwner(store, offer, recover_storage(store, offer.epoch, routing_scope=scope))
+    owner.publish_recovered("owned", routing_scope=scope)
+    live = owner._authority.sessions[sid]
+    owner.publish_recovered("owned", routing_scope=scope)
+    assert owner._authority.sessions[sid] is live
+
+    binding = offer.encode()
+    frames = _request_bytes(((1, Operation.RECOVERY, b"", None), (2, Operation.RECOVERED, b"", None),
+                             (3, Operation.RESOLVE, sid.encode(), None),
+                             (4, Operation.RESOLVE, foreign.encode(), None),
+                             (5, Operation.RESOLVE, invalid.encode(), None),
+                             (6, Operation.RESOLVE, b"../state.db", None)), binding)
+    output = BytesIO()
+    owner.serve(frames, output)
+    output.seek(0)
+    replies = list(iter(lambda: receive(output, RESPONSE, RESPONSE_LIMIT), None))
+    assert [entry[1] for entry in replies] == [0, 0, 0, Refusal.MISSING, Refusal.MISSING, Refusal.INPUT]
+    assert json.loads(replies[1][3])["bindings"] == [
+        {"session_id": sid, "route": live.route, "target": child, "lineage": [sid, child]}]
+    handle = json.loads(replies[2][3])
+    assert handle["ref"] == {"profile_id": "fenko", "session_id": sid}
+    assert (handle["instance_id"], handle["authority_epoch"], handle["execution_state"]) == (
+        instance, offer.epoch, "idle")
+    assert str(home).encode() not in output.getvalue()
+    store.runtime.begin_epoch(instance_id="successor")
+    with pytest.raises(ValueError, match="subject and epoch"):
+        owner.publish_recovered("owned", routing_scope=scope)

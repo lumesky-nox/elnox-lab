@@ -165,11 +165,28 @@ def _verify_trusted_sessions(runner, epoch, storage):
         if (tuple((row["role"], row["content"]) for row in retained[view]) != expected
                 or any(not row.get("_row_id") for row in retained[view])):
             raise RuntimeError("trusted repository changed the canonical transcript projection")
+    bindings = repository.recovered()["bindings"]
+    if len(bindings) != (1 if epoch.recovered else 0):
+        raise RuntimeError("unexpected canonical authority recovery publication")
+    if bindings:
+        local = bindings[0]
+        sid = local["session_id"]
+        if (local != {"session_id": sid, "route": f"agent:main:local:dm:{sid}",
+                      "target": f"{sid}-child", "lineage": [sid, f"{sid}-child"]}
+                or not re.fullmatch(r"local-[0-9a-f]{64}", sid)):
+            raise RuntimeError("trusted authority changed the recovered canonical route or lineage")
+        handle = repository.resolve(sid)
+        if (handle["ref"] != {"profile_id": "fenko", "session_id": sid}
+                or handle["instance_id"] != epoch.instance or handle["authority_epoch"] != epoch.epoch
+                or handle["execution_state"] != "idle"):
+            raise RuntimeError("canonical authority resolved the wrong recovered session")
     _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
-    _require_storage_refusal(storage, 5, 255, binding, Refusal.OPERATION)
-    _require_storage_refusal(storage, 6, Operation.RESUME, binding, Refusal.INPUT, b"../state.db")
+    sequence = 7 if bindings else 6
+    _require_storage_refusal(storage, sequence, 255, binding, Refusal.OPERATION)
+    _require_storage_refusal(storage, sequence + 1, Operation.RESUME, binding, Refusal.INPUT, b"../state.db")
     foreign_id = f"elnox-runtime-foreign-{epoch.installation}".encode("ascii")
-    _require_storage_refusal(storage, 7, Operation.RESUME, binding, Refusal.MISSING, foreign_id)
+    _require_storage_refusal(storage, sequence + 2, Operation.RESUME, binding, Refusal.MISSING, foreign_id)
+    _require_storage_refusal(storage, sequence + 3, Operation.RESOLVE, binding, Refusal.MISSING, foreign_id)
     return hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
 
 

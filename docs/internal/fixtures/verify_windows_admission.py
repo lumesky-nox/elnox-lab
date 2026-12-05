@@ -1015,6 +1015,7 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
     print("The confined runner created canonical sessions, refused a foreign profile row, and restored the exact transcript.")
     print("The successor cleared the interrupted routing marker and preserved the canonical FIFO fence.")
     print("The trusted successor recovered the owned local receipt and adopted its durable compression target.")
+    print("The confined runner resolved the recovered route through the real trusted SessionAuthority.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):

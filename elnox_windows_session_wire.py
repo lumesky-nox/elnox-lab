@@ -19,6 +19,8 @@ class Operation(IntEnum):
     RECOVERY = 1
     CREATE = 2
     RESUME = 3
+    RECOVERED = 4
+    RESOLVE = 5
 
 
 class Refusal(IntEnum):
@@ -29,6 +31,7 @@ class Refusal(IntEnum):
     MISSING = 5
     LIMIT = 6
     SUPERSEDED = 7
+    AUTHORITY = 8
 
 
 class SessionPipeError(ValueError):
@@ -103,3 +106,9 @@ class TrustedSessions:
 
     def resume(self, session_id):
         return self._request(Operation.RESUME, session_id.encode("ascii"))
+
+    def recovered(self):
+        return self._request(Operation.RECOVERED)
+
+    def resolve(self, session_id):
+        return self._request(Operation.RESOLVE, session_id.encode("ascii"))

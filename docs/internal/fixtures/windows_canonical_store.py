@@ -115,7 +115,7 @@ def _seed_recovery(store, session_id, epoch, recovered, routing_scope):
     store.routing.upsert_routing_entry(_RECOVERY_ROUTE, json.dumps(route), routing_scope=routing_scope)
 
 
-def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=True):
+def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=True, subject=_LOCAL_PRINCIPAL):
     from gateway.session import SessionEntry, build_session_key
     from gateway.session_local_recovery import standalone_local_source
     from gateway.session_policy import LocalSessionPolicy
@@ -123,8 +123,8 @@ def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=T
     from persistence.authority.bindings import NewSessionBinding, local_session_id
     from persistence.conversation.sessions import NewSession
 
-    sid = local_session_id(str(home), _LOCAL_PRINCIPAL, request_id)
-    source = standalone_local_source(sid, _LOCAL_PRINCIPAL)
+    sid = local_session_id(str(home), subject, request_id)
+    source = standalone_local_source(sid, subject)
     route = build_session_key(source)
     now = datetime(2026, 1, 1, tzinfo=UTC)
     entry = SessionEntry(route, sid, now, now, origin=source, platform=source.platform)
@@ -134,11 +134,11 @@ def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=T
     if not valid:
         fields["cwd"] = "relative"
     store.bindings.reserve(epoch=epoch, owner=None, binding=NewSessionBinding(
-        str(home), _LOCAL_PRINCIPAL, request_id, sid, route, entry.to_dict(), fields, "desktop"))
+        str(home), subject, request_id, sid, route, entry.to_dict(), fields, "desktop"))
     # Model an older writer that opened the next compression segment without advancing its receipt.
     child = SessionId(f"{sid}-child")
     store.sessions.create(NewSession(child, "local", parent_session_id=sid, profile_name="fenko",
-                                     session_key=route, chat_id=sid, user_id=_LOCAL_PRINCIPAL))
+                                     session_key=route, chat_id=sid, user_id=subject))
     store.sessions.end(sid, "compression")
     return sid, child
 
@@ -227,6 +227,7 @@ def _authority(windows, database, installation, generation, offer_output, recove
                 raise RuntimeError("Windows recovery did not advance the owned local receipt to its compression target")
         offer = EpochOffer(installation, generation, instance, epoch, recovered)
         owner = SessionOwner(store, offer, verdict)
+        owner.publish_recovered(_LOCAL_PRINCIPAL, routing_scope=routing_scope)
         offer_output.write(offer.encode())
         offer_output.flush()
         owner.serve(sys.stdin.buffer, offer_output)
