@@ -3,6 +3,8 @@
 import argparse
 import asyncio
 from contextlib import ExitStack, closing, contextmanager, redirect_stdout
+import ctypes as c
+from ctypes import wintypes as w
 from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
@@ -14,6 +16,7 @@ import runpy
 import sqlite3
 import subprocess
 import sys
+from unittest.mock import patch
 from uuid import uuid4
 
 
@@ -27,6 +30,7 @@ _LOCAL_PRINCIPAL = "elnox-local-recovery-fixture"
 _LOCAL_REQUEST = "before-owner-loss"
 _LIVE_REQUEST = "active-live-authority"
 _PROVIDER_REQUEST = "trusted-text-provider"
+_LEGACY_COLUMNS = ("last_read_at", "prompt_cache_clock")
 
 
 def _assert_replacement_refused(paths):
@@ -124,6 +128,186 @@ def _restore(database, session_id):
             if tuple((row.role, row.content) for row in rows) != CONVERSATION:
                 raise RuntimeError("canonical resume changed the ordered transcript")
     return {"session_id": session_id, "profile": "fenko", "rows": len(CONVERSATION)}
+
+
+@contextmanager
+def _pinned_fixture_connection(windows, database, pin_wal):
+    with ExitStack() as handles:
+        connection = None
+
+        def initialize(_existing):
+            nonlocal connection
+            connection = handles.enter_context(closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)))
+            connection.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+
+        with pin_wal(windows, database, initialize, close=handles.close):
+            yield connection
+
+
+def _storage_ids(windows, database):
+    with windows.checked(database, directory=False, share_write=True) as (_, identity):
+        return {database.name: list(identity), **_sidecar_identities(windows, database)}
+
+
+def _turn_snapshot(store, session_id):
+    rows = store.admissions.list(session_id=session_id, pending_only=False)
+    completed = [row for row in rows if row.request_id == "durable"]
+    if len(completed) != 1 or (completed[0].status, completed[0].outcome) != ("terminal", "completed"):
+        raise RuntimeError("storage recovery did not retain one terminal canonical admission")
+    row = completed[0]
+    result = store.admissions.settled_result(admission_id=row.admission_id)
+    history = store.messages.read_resume_conversations(session_id)
+    for view in (history.model, history.display):
+        if tuple((message.role, message.content) for message in view) != CONVERSATION:
+            raise RuntimeError("storage recovery changed the committed transcript")
+    return {"receipt": asdict(row), "result": result.result,
+            "model": [message.as_openai_message() for message in history.model],
+            "display": [message.as_openai_message() for message in history.display]}
+
+
+def _seed_storage_interruption(windows, database, scope, pin_wal, session_id):
+    from persistence.authority.admissions import CompletedTextTurn
+    from persistence.conversation.sessions import NewSession
+    from persistence.sqlite._schema_ddl import SCHEMA_VERSION
+
+    with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
+        epoch = store.runtime.begin_epoch(instance_id=uuid4().hex)
+        store.sessions.create(NewSession(session_id, "local", profile_name="fenko", user_id=_LOCAL_PRINCIPAL))
+        admitted, _ = store.admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
+                                             request_id="durable", payload={"text": CONVERSATION[0][1]})
+        claim = store.admissions.claim(epoch=epoch, session_id=session_id)
+        store.admissions.settle(epoch=epoch, admission_id=admitted.admission_id, generation=claim.generation,
+                                outcome="completed", result={"result": {"final_response": CONVERSATION[1][1]}},
+                                completion=CompletedTextTurn(session_id, claim.transcript_mark, CONVERSATION[1][1]))
+        snapshot = _turn_snapshot(store, session_id)
+    with _pinned_fixture_connection(windows, database, pin_wal) as connection, connection:
+        # Model an earlier declared schema while retaining a real canonical receipt in the same database.
+        for column in _LEGACY_COLUMNS:
+            connection.execute(f'ALTER TABLE sessions DROP COLUMN "{column}"')
+        connection.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION - 1,))
+    return {"epoch": epoch, "turn": snapshot, "ids": _storage_ids(windows, database),
+            "legacy_version": SCHEMA_VERSION - 1}
+
+
+def _pause_storage_owner(stage):
+    print(json.dumps({"interrupted": stage}), flush=True)
+    sys.stdin.buffer.read(1)
+    os._exit(87)  # The supervisor must terminate the process rather than releasing the boundary.
+
+
+def _interrupt_schema_migration(windows, database, scope, pin_wal, stage):
+    from persistence.sqlite import _holder
+
+    column = _LEGACY_COLUMNS[stage == "migration-between"]
+    target = f'ALTER TABLE "sessions" ADD COLUMN "{column}" '
+    initialize_schema = _holder._init_schema
+
+    def observe_schema(holder):
+        def trace(statement):
+            if statement.startswith(target):
+                _pause_storage_owner(stage)
+
+        holder._conn.set_trace_callback(trace)
+        try:
+            initialize_schema(holder)
+        finally:
+            holder._conn.set_trace_callback(None)
+
+    with patch.object(_holder, "_init_schema", observe_schema):
+        with _open_canonical_writer(windows, database, scope, pin_wal):
+            raise RuntimeError(f"canonical schema reconciliation missed {target}")
+
+
+@contextmanager
+def _observe_checkpoint_write(windows, database, windows_vfs):
+    """Pause after the real VFS writes a database page, before it can finish checkpointing."""
+    vfs = windows_vfs(c.WinDLL("kernel32", use_last_error=True))
+    pointer = type(vfs)
+    get = c.CFUNCTYPE(c.c_void_p, pointer, c.c_char_p)(vfs.contents.get_system_call)
+    set_call = c.CFUNCTYPE(c.c_int, pointer, c.c_char_p, c.c_void_p)(vfs.contents.set_system_call)
+    name = b"WriteFile"
+    previous = get(vfs, name)
+    if not previous:
+        raise RuntimeError("the admitted SQLite VFS does not expose its native WriteFile")
+    signature = c.WINFUNCTYPE(w.BOOL, w.HANDLE, c.c_void_p, w.DWORD, c.POINTER(w.DWORD), c.c_void_p,
+                              use_last_error=True)
+    write = signature(previous)
+    path = c.create_unicode_buffer(32768)
+
+    @signature
+    def observe(handle, buffer, size, written, overlapped):
+        result = write(handle, buffer, size, written, overlapped)
+        error = c.get_last_error()
+        if result and written and written[0] == size and size:
+            length = windows.path(handle, path, len(path), 0)
+            if 0 < length < len(path) and Path(path.value.removeprefix("\\\\?\\")) == database:
+                _pause_storage_owner("checkpoint-write")
+        c.set_last_error(error)
+        return result
+
+    if set_call(vfs, name, c.cast(observe, c.c_void_p)):
+        raise RuntimeError("the admitted SQLite VFS refused checkpoint observation")
+    try:
+        yield
+    finally:
+        if set_call(vfs, name, previous):
+            raise RuntimeError("the admitted SQLite VFS did not restore WriteFile")
+
+
+def _interrupt_checkpoint(windows, database, scope, pin_wal, session_id, windows_vfs):
+    uri = database.as_uri()
+    with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
+        epoch = store.runtime.current_epoch()
+        admissions = store.admissions
+        pending, _ = admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
+                                      request_id="checkpoint-unknown", payload={"text": "still running"})
+        claimed = admissions.claim(epoch=epoch, session_id=session_id)
+        if claimed.admission_id != pending.admission_id:
+            raise RuntimeError("checkpoint fixture did not claim the expected turn")
+        with closing(sqlite3.connect(uri + "?mode=ro", uri=True)) as reader:
+            reader.execute("BEGIN")
+            reader.execute("SELECT count(*) FROM session_admissions").fetchone()
+            admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
+                             request_id="checkpoint-follower", payload={"text": "queued"})
+            with closing(sqlite3.connect(uri + "?mode=rw", uri=True)) as writer:
+                with _observe_checkpoint_write(windows, database, windows_vfs):
+                    writer.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+    raise RuntimeError("PASSIVE checkpoint finished before the fixture observed a database write")
+
+
+def _recover_storage_interruption(windows, database, scope, pin_wal, session_id):
+    with _open_canonical_writer(windows, database, scope, pin_wal) as (store, _):
+        snapshot = _turn_snapshot(store, session_id)
+        epoch = store.runtime.begin_epoch(instance_id=uuid4().hex)
+        recovered = store.admissions.recover(epoch=epoch)
+        pending = [(row.request_id, row.status) for row in store.admissions.list(session_id=session_id)]
+        with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+            if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise RuntimeError("canonical store failed integrity check after owner death")
+            busy, logged, copied = connection.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+            if busy or logged < 0 or logged != copied:
+                raise RuntimeError("successor did not finish a real PASSIVE checkpoint")
+    return {"epoch": epoch, "recovered": recovered, "pending": pending, "turn": snapshot,
+            "ids": _storage_ids(windows, database)}
+
+
+def _storage_interruption_stage(windows, database, store_api, session_id, stage):
+    from persistence_assembly import profile_scope
+
+    scope, pin_wal = profile_scope(home=database.parent), store_api["pin_canonical_wal"]
+    if stage == "seed":
+        return _seed_storage_interruption(windows, database, scope, pin_wal, session_id)
+    if stage == "inspect":
+        with _pinned_fixture_connection(windows, database, pin_wal) as connection:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
+            version = connection.execute("SELECT version FROM schema_version").fetchone()[0]
+        return {"columns": [name for name in _LEGACY_COLUMNS if name in columns],
+                "version": version, "ids": _storage_ids(windows, database)}
+    if stage in {"migration-before", "migration-between"}:
+        _interrupt_schema_migration(windows, database, scope, pin_wal, stage)
+    if stage == "checkpoint":
+        _interrupt_checkpoint(windows, database, scope, pin_wal, session_id, store_api["_windows_vfs"])
+    return _recover_storage_interruption(windows, database, scope, pin_wal, session_id)
 
 
 @contextmanager
@@ -354,7 +538,8 @@ def _native_provider(launcher, port, proof, watch, nonce):
                 broker.wait(timeout=5)
 
 
-def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, provider_broker=None):
+def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, provider_broker=None,
+           storage_stage=None):
     fixtures = runpy.run_path(str(Path(__file__).with_name("verify_windows_admission.py")))
     api, store, windows, admit = fixtures["_session_store_fixture"](prefix)
     context = admit()
@@ -387,7 +572,10 @@ def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, 
             _authority(windows, database, installation, identity, offer_output, pin_wal, recovery, provider)
             return
         session_id = SessionId(identity)
-        if mode == "write":
+        if mode == "storage":
+            with _profile_ownership(windows, database.parent):
+                result = _storage_interruption_stage(windows, database, store, session_id, storage_stage)
+        elif mode == "write":
             result = _write(windows, database, session_id, pin_wal)
         else:
             result = _restore(database, session_id)
@@ -399,13 +587,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path)
     parser.add_argument("source", type=Path)
-    parser.add_argument("mode", choices=("write", "restore", "authority"))
+    parser.add_argument("mode", choices=("write", "restore", "authority", "storage"))
     parser.add_argument("session_id")
     parser.add_argument("--recovery", choices=("seed", "verify", "reopen", "turn-crash", "turn-recover"))
     parser.add_argument("--provider-broker", nargs=3)
+    parser.add_argument("--storage-stage", choices=("seed", "inspect", "migration-before", "migration-between",
+                                                    "checkpoint", "recover"))
     args = parser.parse_args()
     if (args.recovery or args.provider_broker) and args.mode != "authority":
         parser.error("recovery and provider brokering require authority mode")
+    if (args.storage_stage is not None) != (args.mode == "storage"):
+        parser.error("storage mode requires exactly one storage stage")
     if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("use the native unelevated Windows fixture with -I -S -B")
     prefix, source = args.prefix.resolve(strict=True), args.source.resolve(strict=True)
@@ -415,7 +607,7 @@ def main():
             verify(prefix, source, args.mode, args.session_id, offer_output=offer_output, recovery=args.recovery,
                    provider_broker=args.provider_broker)
     else:
-        verify(prefix, source, args.mode, args.session_id)
+        verify(prefix, source, args.mode, args.session_id, storage_stage=args.storage_stage)
 
 
 if __name__ == "__main__":

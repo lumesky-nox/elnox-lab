@@ -361,13 +361,15 @@ def _verify_initial_sidecar_collision(store, windows, parent, suffix, *, hard_li
             raise RuntimeError(f"SQLite altered the file that collided with initial {suffix} creation")
 
 
-def _verify_session_store(prefix):
+def _enroll_fixture_store(prefix, *, wal=False):
     api, store, windows, admit = _session_store_fixture(prefix)
     context = admit()
     home = Path(context["profile_home"])
     database, lock = home / "state.db", home / ".elnox-session-store.lock"
     lock.touch(exist_ok=False)
     with closing(sqlite3.connect(database)) as connection, connection:
+        if wal and connection.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
+            raise RuntimeError("interruption fixture requires an enrolled WAL database")
         connection.execute("PRAGMA user_version = 1")
     ids = dict(context["directory_ids"])
     with (windows.checked(database, directory=False) as (_, database_id),
@@ -376,6 +378,12 @@ def _verify_session_store(prefix):
                   "data_identity": list(ids["data_root"]), "profile_identity": list(ids["profile_home"]),
                   "stage": ".elnox-session-db-" + "1" * 32, "database": list(database_id), "lock": list(lock_id)}
         (home / ".elnox-session-store.json").write_text(json.dumps(record), encoding="utf-8")
+    return api, store, windows, context, admit, database
+
+
+def _verify_session_store(prefix):
+    api, store, windows, context, admit, database = _enroll_fixture_store(prefix)
+    home = database.parent
 
     arguments = ("gateway", "--probe-windows-session-lease")
     displaced = home / "original.db"
@@ -529,6 +537,69 @@ def _verify_canonical_store(prefix, source):
           "orderly close and transcript restoration in a fresh process.")
 
 
+def _terminate_storage_owner(command, prefix, stage, expected):
+    with subprocess.Popen([*command, "--storage-stage", stage], cwd=prefix, env=_environment(),
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True) as process, ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            marker = pool.submit(process.stdout.readline).result(timeout=25)
+            if not marker:
+                process.wait(timeout=5)
+                raise RuntimeError(f"storage owner exited before {stage}: {process.stderr.read()}")
+            if process.poll() is not None or json.loads(marker) != {"interrupted": expected}:
+                raise RuntimeError(f"storage owner missed its {stage} interruption boundary")
+            _refused(prefix, "already leased", "gateway", "--probe-windows-session-lease")
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+        if process.returncode != 1:  # Windows subprocess.kill() uses TerminateProcess(handle, 1).
+            raise RuntimeError(f"storage owner did not terminate at {stage}: {process.stderr.read()}")
+
+
+def _verify_storage_interruptions(root, source, foreign):
+    prefix = root / "Canonical storage interruptions"
+    _require_setup(_setup(root, prefix, "--foreign-root", foreign.parent), "windows-installation-published")
+    _enroll_fixture_store(prefix, wal=True)
+    original_peer = foreign.read_bytes()
+    command = [sys.executable, "-I", "-S", "-B", Path(__file__).with_name("windows_canonical_store.py"),
+               prefix, source.resolve(strict=True), "storage", "windows-storage-crash"]
+
+    def stage(name):
+        return json.loads(_run_checked_subprocess([*command, "--storage-stage", name], prefix))
+
+    seed = stage("seed")
+    for name, expected_columns in (("migration-before", []), ("migration-between", ["last_read_at"])):
+        _terminate_storage_owner(command, prefix, name, name)
+        if stage("inspect") != {"columns": expected_columns, "version": seed["legacy_version"], "ids": seed["ids"]}:
+            raise RuntimeError(f"interrupted {name} left unexpected committed schema or file identities")
+    migrated = stage("recover")
+    if migrated != {"epoch": seed["epoch"] + 1, "recovered": 0, "pending": [],
+                    "turn": seed["turn"], "ids": seed["ids"]}:
+        raise RuntimeError("migration successor did not restore the original identities and canonical receipt")
+    print("Native Windows interrupted real legacy reconciliation before the first ALTER and between two ALTERs; "
+          "the successor recovered the same database, sidecars, transcript and receipt.", flush=True)
+
+    _terminate_storage_owner(command, prefix, "checkpoint", "checkpoint-write")
+    pending = [["checkpoint-unknown", "unknown"], ["checkpoint-follower", "queued"]]
+    recovered = stage("recover")
+    expected = {"epoch": migrated["epoch"] + 1, "recovered": 1, "pending": pending,
+                "turn": seed["turn"], "ids": seed["ids"]}
+    if recovered != expected or stage("recover") != {**expected, "epoch": expected["epoch"] + 1, "recovered": 0}:
+        raise RuntimeError("checkpoint recovery changed a file identity, receipt, transcript or FIFO state")
+    if list(foreign.parent.iterdir()) != [foreign] or foreign.read_bytes() != original_peer:
+        raise RuntimeError("canonical storage interruption changed the independent Hermes canary")
+    print("Native Windows terminated the trusted owner after a database-page write inside PASSIVE checkpoint; "
+          "a fresh lease restored the committed turn and left the unresolved head ahead of its follower.", flush=True)
+
+
+def _run_checked_subprocess(command, cwd):
+    process = subprocess.run(command, cwd=cwd, env=_environment(), capture_output=True, text=True, timeout=35, check=False)
+    if process.returncode:
+        raise RuntimeError(f"native storage stage failed: {process.stderr.strip()}")
+    return process.stdout
+
+
 def _verify_confinement(prefix, native_assets, foreign, canonical, storage_source):
     code = prefix / "code"
     api = runpy.run_path(str(code / "elnox_bootstrap.py"))
@@ -588,6 +659,10 @@ def _verify_confinement(prefix, native_assets, foreign, canonical, storage_sourc
             if storage_source:
                 try:
                     _verify_canonical_store(prefix, storage_source)
+                except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                    failures.append(exc)
+                try:
+                    _verify_storage_interruptions(prefix.parent, storage_source, foreign)
                 except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
                     failures.append(exc)
             if failures:

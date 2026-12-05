@@ -67,6 +67,7 @@ from ._schema import (
     _enter_fts_fail_open, _fts_table_probe, _init_schema, _is_fts_write_corruption_error,
     _try_incremental_merge_fts, declared_schema_drift,
 )
+from ._schema_ddl import SCHEMA_VERSION
 
 # Pre-split logger identity so log filtering/capture is unchanged.
 logger = logging.getLogger("hermes_state")
@@ -568,7 +569,28 @@ class StoreHolder:
         # permissive process umask can never expose a fresh profile store.
         _secure_state_db_files(self.db_path, create_main=not self._leased_wal)
         self._conn = self._open_writer_conn()
+        if self._leased_wal:
+            self._check_leased_schema()
         _init_schema(self)
+        if self._leased_wal:
+            if drift := declared_schema_drift(self._conn, self.db_path.parent):
+                raise DeclarativeDrift(drift)
+            self._check_leased_schema(require_current=True)
+
+    def _check_leased_schema(self, *, require_current: bool = False) -> None:
+        tables = {row[0] for row in self._conn.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' "
+            "AND name IN ('schema_version', 'sessions', 'messages', 'session_admissions')"
+        )}
+        if not tables and not require_current:
+            return
+        if "schema_version" not in tables:
+            raise DeclarativeDrift("leased state.db has no canonical schema version")
+        versions = self._conn.execute("SELECT version FROM schema_version LIMIT 2").fetchall()
+        if len(versions) != 1 or type(versions[0][0]) is not int or not 1 <= versions[0][0] <= SCHEMA_VERSION:
+            raise DeclarativeDrift("leased state.db has an unsupported canonical schema version")
+        if require_current and versions[0][0] != SCHEMA_VERSION:
+            raise DeclarativeDrift("leased state.db schema migration is incomplete")
 
     def _connect_and_init_with_lock_patience(self) -> None:
         """Open + init, waiting out a sibling's write lock with jittered patience:

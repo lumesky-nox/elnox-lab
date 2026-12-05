@@ -12,9 +12,9 @@ import pytest
 import persistence_assembly
 from hermes_constants import get_hermes_home, hermes_home_key
 from persistence import ProfileScope, StorageHealth, StorageProbe, StorageState, StoreUnavailable
-from persistence.core.errors import PersistenceError
+from persistence.core.errors import DeclarativeDrift, PersistenceError
 from persistence.sqlite import _registry
-from persistence.sqlite._schema_ddl import SCHEMA_SQL
+from persistence.sqlite._schema_ddl import SCHEMA_SQL, SCHEMA_VERSION
 from tests.persistence_sqlite.conftest import profile_home
 from tests.fixtures.storage_holder import raw_holder
 
@@ -54,6 +54,7 @@ def test_leased_writer_reconciles_a_legacy_wal_store_in_place():
     with closing(sqlite3.connect(database)) as connection, connection:
         assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
         connection.executescript(SCHEMA_SQL)
+        connection.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION - 1,))
         connection.execute("ALTER TABLE sessions DROP COLUMN last_read_at")
         connection.execute("INSERT INTO state_meta (key, value) VALUES ('lease', 'retained')")
     before = database.stat()
@@ -63,6 +64,22 @@ def test_leased_writer_reconciles_a_legacy_wal_store_in_place():
         assert reader.state_meta.get("lease") == "retained"
     after = database.stat()
     assert (after.st_dev, after.st_ino) == (before.st_dev, before.st_ino)
+
+
+@pytest.mark.parametrize("versions", [(), (0,), (SCHEMA_VERSION + 1,), (SCHEMA_VERSION, SCHEMA_VERSION)])
+def test_leased_writer_refuses_ambiguous_schema_before_reconciliation(versions):
+    home = profile_home("leased")
+    database = home / "state.db"
+    scope = persistence_assembly.profile_scope(home=home)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        connection.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+        connection.executemany("INSERT INTO schema_version VALUES (?)", [(version,) for version in versions])
+    before = database.read_bytes()
+    with pytest.raises(DeclarativeDrift, match="unsupported canonical schema version"):
+        with persistence_assembly.open_leased_sqlite_writer(scope, database):
+            pytest.fail("unsupported schema was admitted")
+    assert database.read_bytes() == before
 
 
 @pytest.mark.parametrize("state", ["missing", "empty", "rollback"])
