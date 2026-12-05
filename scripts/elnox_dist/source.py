@@ -93,12 +93,12 @@ def require_commit(root: Path, commit: str) -> None:
         raise DistributionRefusal("source SHA must identify a local commit")
 
 
-def _blob(root: Path, commit: str, name: str) -> bytes:
+def _blob(root: Path, commit: str, name: str, *, limit: int = MAX_FILE) -> bytes:
     entry = git(root, "ls-tree", "-z", commit, "--", name)
     if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t" + re.escape(name.encode()) + rb"\0", entry):
         raise DistributionRefusal(f"expected a regular non-executable Git blob for {name}")
     spec = f"{commit}:{name}"
-    if not 0 < int(git(root, "cat-file", "-s", spec)) <= MAX_FILE:
+    if not 0 < int(git(root, "cat-file", "-s", spec)) <= limit:
         raise DistributionRefusal(f"unexpected source size for {name}")
     return git(root, "cat-file", "blob", spec)
 
@@ -154,9 +154,15 @@ def _read_package(path: Path) -> bytes:
 
 
 def verify(path: Path, manifest_sha256: str) -> SourcePackage:
+    return verify_bytes(_read_package(path), manifest_sha256)
+
+
+def verify_bytes(data: bytes, manifest_sha256: str) -> SourcePackage:
     if not re.fullmatch(r"[0-9a-f]{64}", manifest_sha256):
         raise DistributionRefusal("an independently trusted manifest SHA-256 is required")
-    with zipfile.ZipFile(io.BytesIO(_read_package(path))) as package:
+    if len(data) > MAX_PACKAGE:
+        raise DistributionRefusal("source package exceeds its size limit")
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
         members = package.infolist()
         if tuple(item.filename for item in members) != (MANIFEST, *FILES):
             raise DistributionRefusal("unexpected, missing or duplicate source package entries")

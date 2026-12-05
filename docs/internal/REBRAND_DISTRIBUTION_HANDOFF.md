@@ -1,5 +1,92 @@
 # elnox installer, updater and distribution handoff
 
+## Native runtime and candidate rehearsal
+
+This milestone started at `19e094126e234ed112e83ba4c40a946c62c4e498`. The
+reviewed Alt 1 runtime branch was `01f64a390749fe84ffea535355d62a6fad883b05`.
+Its Windows diagnostics used CPython 3.13.17, a narrow pure HTTP graph from
+`uv.lock), and diagnostic SQLite 3.50.4. The Windows handoff still calls for
+a patched, qualified trusted SQLite dependency and native transaction
+lifecycle acceptance. The reviewed tree supplies no approved patched binary,
+patch recipe or trusted package digest. [Alt 1 blockers](https://github.com/lumesky-nox/elnox-lab/blob/01f64a390749fe84ffea535355d62a6fad883b05/docs/internal/BLOCKERS.md)
+
+### Formats and commands
+
+The runtime rehearsal uses the CPython 3.14.9+20261021 install-only build
+pinned per target in the selected Git commit's `pm/lock.json`. It also uses
+the 18 pure HTTP diagnostic wheels selected from that commit's `uv.lock`.
+Their exact versions, URLs, artifact hashes and inspected notices are in the
+runtime manifest. The runtime's interpreter selection is a packaging
+diagnostic. Qualification of an installed canonical worker needs a separate
+reviewed runtime input and enrollment decision.
+
+Use `python -I -S -B scripts/elnox_runtime_distribution.py` with these
+subcommands. Keep artifacts and inputs outside the checkout when running the
+clean-Git feed planner.
+
+| Step | Required inputs and output |
+| --- | --- |
+| `acquire` | `--repo`, full `--commit`, `--target` and new `--inputs` directory. Fetches only immutable, locked CPython and pure-wheel endpoints. Partial downloads cannot pass the input inventory and digest checks. |
+| `prepare` | Same Git and target inputs, `--source-package`, `--source-pin` and new `--output`. Assembles offline and prints a separate manifest SHA-256. |
+| `verify` and `native-check` | `--package` and independently retained `--pin`. Verification is portable. Native check requires the declared host, inspects native loaders and starts the staged interpreter with isolated flags in private scratch. Capture its JSON as rehearsal evidence. |
+| `prepare-candidate` | `--source-package`, `--runtime-package`, `--runtime-pin`, native `--evidence` and new `--output`. Prints the candidate manifest pin. |
+| `verify-candidate` | `--package` and separately retained `--pin`. Checks the candidate, source, runtime, component notices and evidence offline. |
+| `fixture-feed` | Verified candidate `--package` and `--pin`, local `--ref`, UTC `--expires`, new `--feed` directory and separate `--trust` file. Prints the synthetic trust record pin. |
+| `plan-feed` | Local `--feed`, separately pinned `--trust` and `--trust-pin`, clean `--repo`, `--installed-package`, `--installed-pin`, and `--target`. Optionally observe the actual native `--prefix` with its exact `--installation-id`. |
+
+`elnox-runtime-v1` and `elnox-native-candidate-v1` extend the source
+package's versioned canonical JSON and deterministic ZIP conventions. Runtime
+metadata pins the Git commit and tree, original source ZIP and manifest,
+committed locks, locked interpreter and wheels, native images and roles,
+loader roots, toolchain, file sizes and hashes. The candidate includes the
+original source ZIP, runtime ZIP, native evidence, component inventory and a
+diagnostic product identity. Published staging names are created only after
+complete atomic file preparation. Interpreter and dependencies are assembled
+from pinned upstream binaries. A byte-identical assembly test addresses
+packaging reproducibility.
+
+The inventory describes files actually staged. It preserves the CPython
+license, wheel notices and Hermes-derived MIT notice and upstream
+attribution. The source and runtime archives must carry matching source
+notices. The native SQLite/OpenSSL observations are part of the component
+report. Remaining binary redistribution review covers the upstream
+interpreter's compiled-in and linked dependencies and any separately
+selected Desktop assets. This slice excludes Electron/Chromium, Node and
+node-pty, bundled plugins, fonts, visual assets and model weights. The
+eventual Desktop package must retain Electron's LICENSE and Chromium
+third-party notices and audit the staged node-pty and other native modules
+against their selected versions. [Desktop staging evidence](DISTRIBUTION.md#desktop-notice-staging-at-the-baseline)
+
+### Integration boundaries
+
+The proposed enrollment request binds a fresh installed product and
+installation ID, expected receipt generation, target, canonical source
+commit and tree, source/runtime manifest digests, interpreter digest and
+native dependency digests. A trusted SQLite artifact digest and its approved
+build/patch provenance are required before using a persistent Windows
+store. The diagnostic manifest represents this field as unresolved.
+Alt 1 independently revalidates the source, installed directory identity,
+all artifact bytes and loader paths at use time, then serializes an atomic
+receipt transition under the exclusive native lease. Generation changes
+must refuse stale requests. An interrupted transition needs the native
+recovery protocol and durable previous-generation evidence. No transition
+can be inferred from a candidate verification report.
+
+Main can display the versioned `plan-feed` JSON. Success reports
+`installed_version`, `candidate_version`, `candidate_verified`,
+`architecture_supported`, `target`, `channel`, `requires_restart`,
+`missing_component`, blockers and availability. Failures report
+`result: refused`, the selected target and a reason, including unapproved
+channels, revoked artifacts, incompatible targets or missing components.
+Every result reports `activation: unavailable`. Optional prefix
+verification is read-only and reuses the receipt-bound source planner.
+
+The next integration is an approved exact canonical source/runtime inventory
+and a qualified trusted Windows SQLite build handed to Alt 1. The release
+owner still selects the actual channel/ref, publisher, signing identities,
+feed and redistribution inventory. Keep the evidence-only rehearsal lane
+separate from publication and installed activation.
+
 Workstream Alt 2. Branch `engineering/rebrand-distribution` started from verified
 `origin/elnox-development` at `1527b04536eaa252f440ee302a81bc7f6ce59211`.
 The owned distribution milestone series resumed at `9ab11305ef02963c8e5cafbc8501ea91893478c7`.

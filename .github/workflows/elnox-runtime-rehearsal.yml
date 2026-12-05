@@ -1,0 +1,102 @@
+name: elnox native runtime rehearsal
+
+on:
+  push:
+    branches: [engineering/rebrand-distribution]
+    paths:
+      - '.github/workflows/elnox-runtime-rehearsal.yml'
+      - 'scripts/elnox_dist/**'
+      - 'scripts/elnox_runtime*.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'lumesky-nox/elnox-lab'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: win32-x64
+            architecture: x64
+          - runner: ubuntu-24.04
+            target: linux-x64
+            architecture: x64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+            architecture: arm64
+          - runner: macos-15-intel
+            target: darwin-x64
+            architecture: x64
+          - runner: macos-26
+            target: darwin-arm64
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13.17'
+          architecture: ${{ matrix.architecture }}
+      - name: Select the local rehearsal ref
+        shell: bash
+        run: |
+          set -eu
+          git remote set-url origin https://github.com/lumesky-nox/elnox-lab.git
+          git update-ref refs/heads/elnox-runtime-rehearsal "$GITHUB_SHA"
+      - name: Acquire locked inputs on POSIX
+        if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          lane="$(cd "$RUNNER_TEMP" && pwd -P)"
+          python -I -S -B scripts/elnox_runtime_distribution.py acquire --repo . --commit "$GITHUB_SHA" --target "$TARGET" --inputs "$lane/runtime-inputs"
+      - name: Verify the offline chain on POSIX
+        if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          lane="$(cd "$RUNNER_TEMP" && pwd -P)"
+          mkdir -m 700 "$lane/native-stage-parent"
+          export TMPDIR="$lane/native-stage-parent"
+          args=()
+          if [ "$TARGET" = "linux-x64" ]; then args+=(--reproduce); fi
+          python -I -S -B scripts/elnox_runtime_rehearsal.py --repo . --commit "$GITHUB_SHA" --target "$TARGET" \
+            --inputs "$lane/runtime-inputs" --output "$lane/runtime-rehearsal" --ref refs/heads/elnox-runtime-rehearsal "${args[@]}"
+      - name: Acquire locked inputs on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lane = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
+          python -I -S -B scripts/elnox_runtime_distribution.py acquire --repo . --commit $env:GITHUB_SHA --target win32-x64 --inputs (Join-Path $lane 'runtime-inputs')
+          if ($LASTEXITCODE -ne 0) { throw 'Locked runtime acquisition failed.' }
+      - name: Verify the offline chain on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lane = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
+          $stage = Join-Path $lane 'native-stage-parent'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          icacls.exe $stage /inheritance:r /grant:r "*${sid}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not scope the runtime diagnostic directory.' }
+          $env:TMPDIR = $stage
+          python -I -S -B scripts/elnox_runtime_rehearsal.py --repo . --commit $env:GITHUB_SHA --target win32-x64 `
+            --inputs (Join-Path $lane 'runtime-inputs') --output (Join-Path $lane 'runtime-rehearsal') --ref refs/heads/elnox-runtime-rehearsal
+          if ($LASTEXITCODE -ne 0) { throw 'Offline native runtime chain failed.' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: elnox-runtime-evidence-${{ matrix.target }}
+          path: ${{ runner.temp }}/runtime-rehearsal/verification.json
+          if-no-files-found: error
+          retention-days: 3

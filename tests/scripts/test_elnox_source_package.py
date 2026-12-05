@@ -20,8 +20,7 @@ def git(root, *args):
     return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout.decode().strip()
 
 
-@pytest.fixture
-def repository(tmp_path):
+def make_repository(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-b", "main")
@@ -31,6 +30,11 @@ def repository(tmp_path):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, dest)
     return root
+
+
+@pytest.fixture
+def repository(tmp_path):
+    return make_repository(tmp_path)
 
 
 def commit(root, message="rehearsal source"):
