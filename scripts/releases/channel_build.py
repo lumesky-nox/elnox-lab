@@ -127,6 +127,7 @@ def configured_publisher(repository: str) -> ChannelPublisher:
     from scripts.releases.r2_scope import R2Scope, channel_public_base
 
     validate_repository(repository)
+    base = channel_public_base(repository=repository)
     scope = R2Scope.configured(repository)
     if scope.prefix:
         actual_id = commit_build.output([
@@ -138,7 +139,6 @@ def configured_publisher(repository: str) -> ChannelPublisher:
         ])
         if actual_id != os.environ.get("GITHUB_REPOSITORY_ID"):
             raise ChannelError("Disposable namespace belongs to another repository")
-    base = channel_public_base()
     store = R2ChannelStore(*r2.credentials(), scope=scope)
 
     def verify_build(request: dict, manifest: dict) -> bool:

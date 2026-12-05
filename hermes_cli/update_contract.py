@@ -12,7 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from hermes_cli.steward import STEWARD_APT_TERMUX, STEWARD_DESKTOP, STEWARD_DOCKER, STEWARD_NIX
+from hermes_cli.steward import (
+    ELNOX_UPDATE_REFUSAL,
+    STEWARD_APT_TERMUX,
+    STEWARD_DESKTOP,
+    STEWARD_DOCKER,
+    STEWARD_NIX,
+    is_elnox_distribution,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +32,13 @@ def is_commit_build(project_root: Path) -> bool:
     from hermes_cli.steward import read_install_stamp
 
     return read_install_stamp(project_root).get("source") == "commit-build"
+
+
+def require_hermes_update_distribution(project_root: Path) -> None:
+    """Stop the inherited updater before it can dispatch or mutate elnox state."""
+    if is_elnox_distribution(project_root):
+        print(ELNOX_UPDATE_REFUSAL)
+        raise SystemExit(2)
 
 
 @dataclass(frozen=True)
@@ -85,6 +99,8 @@ def evaluate_update_admission(project_root: Path) -> Optional[UpdateRefusal]:
     ``None`` means the install is eligible for in-place update (git checkout or unknown-but-
     mutable). Never raises; on any internal error it falls back to the heuristic layer only.
     """
+    if is_elnox_distribution(project_root):
+        return UpdateRefusal("elnox-channel-unapproved", ELNOX_UPDATE_REFUSAL, "")
     if is_commit_build(project_root):
         return UpdateRefusal("commit-build", COMMIT_BUILD_UPDATE_MESSAGE, "")
 

@@ -1511,6 +1511,13 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(2)
         i += 1
 
+    if cmd in {"put", "finalize", "prune-canaries"}:
+        from scripts.releases.distribution_product import ELNOX_DISTRIBUTION_REFUSAL, elnox_release_context
+
+        if elnox_release_context(Path(__file__).resolve().parents[2]):
+            print(ELNOX_DISTRIBUTION_REFUSAL, file=sys.stderr)
+            raise SystemExit(2)
+
     if cmd == "put":
         tag = args.get("tag") or os.environ.get("HERMES_PAYLOAD_TAG")
         key, file = args.get("key"), args.get("file")

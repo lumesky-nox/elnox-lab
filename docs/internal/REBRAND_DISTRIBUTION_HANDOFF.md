@@ -1,0 +1,104 @@
+# elnox installer, updater and distribution handoff
+
+Workstream Alt 2. Branch `engineering/rebrand-distribution` started from verified
+`origin/elnox-development` at `1527b04536eaa252f440ee302a81bc7f6ce59211`.
+
+## Source installation and updates
+
+- Install from a verified, local elnox source snapshot with `scripts/install-elnox --prefix PATH`
+  on Linux or macOS. On Windows the retained source entry point is a trusted
+  Python running `-I -S -B scripts/install_elnox.py --prefix PATH`. Choose an
+  unused, owner-controlled absolute prefix, with `--foreign-root PATH` for known
+  Hermes installations. The source installer stages an independent prefix and
+  publishes the elnox launcher. The existing protection, interrupted-install
+  recovery, license payload and native receipt checks remain with the installer.
+- Bash and PowerShell retain their upstream Hermes origin, stable/main
+  selection, conventional Hermes root and executable, manifest and stage
+  protocol. They refuse an explicit elnox repository or distribution, known
+  elnox checkout, and prefixes carrying elnox source or receipt markers. The
+  repository check precedes Git fetch, reset and interrupted-checkout recovery.
+  A fresh clone through a local mirror or an unrecognized origin also checks
+  the staged source for elnox markers before publishing the checkout.
+  A full invocation with a recognized destination refuses before the
+  prerequisites or install receipt. The CMD wrapper refuses in an elnox source
+  tree or explicit elnox distribution context before requesting the hosted
+  Hermes PowerShell script. Its standalone Hermes route remains available.
+- The inherited `hermes update` apply, check and channel commands refuse
+  elnox before retargeting to the interpreter's owning checkout or performing a
+  Git update. The source status probe returns
+  `reason: elnox-channel-unapproved`, `supported: false` and, at its CLI
+  boundary, `channelSelectable: false`. It leaves the home, branch selection
+  and status cache untouched. Source markers, a present receipt, an explicit
+  build stamp or a recognized Git origin are evidence for refusal. None
+  authorizes mutation. The origin probe reads local config without a remote
+  request or URL rewrite. Hermes source and managed-install update behavior
+  continue through the inherited admission path.
+- There is no approved elnox in-place update source. Even a clean elnox
+  checkout pointing to a development repository must refuse. Dirty,
+  divergent and interrupted fixtures verify the same decision and preserve
+  their original checkout and Git configuration. No elnox update path in this
+  workstream fetches, merges, stages or pushes upstream code.
+
+## Distribution inventory and gates
+
+| Surface | Existing identity and destination | elnox disposition |
+| --- | --- | --- |
+| Local elnox source | Independent prefix, `elnox` launcher and owner-bound state | Retained offline entry point. A release repository/ref and a hosted bootstrap require approval. |
+| Electron full, light, bundled and Store | `com.nousresearch.hermes*` application IDs, `hermes` protocol, Hermes executable and artifact names, Nous Research Store identity | The packaging entry refuses in the lab, in an explicit `ELNOX_DISTRIBUTION` context, or in local elnox source without explicit Hermes compatibility selection. Validate-only still checks prepared inputs. A deliberate local Hermes compatibility build may set `GITHUB_REPOSITORY=NousResearch/hermes-agent`. The wrapper uses `--publish never`. |
+| Electron channel, canary, commit and platform feeds | GitHub Releases, generic R2 HTTPS feeds, macOS and AppImage paths, Windows App Installer or Store. Variant and commit name rules remain available to legacy builds. | Offline fixtures cover the existing full/light/bundled/Store identities and refusal for elnox. No elnox package ID, artifact name, scheme, publisher, feed or signing identity has been assigned. |
+| Tauri Hermes Setup | `com.nousresearch.hermes.setup`, Hermes installer and update tool with local/bundled/raw GitHub script resolution | Release jobs require the Hermes repository. The legacy local tool stays Hermes-only. A later elnox setup application requires an approved identity and an explicit call into the owner-approved source or packaged installer. |
+| Docker, Termux, Nix and Python/npm surfaces | Inherited Docker tags/registry, Termux APT transport, Nix flake/store and upstream package names | Docker publication and protected Termux artifact jobs require Hermes repository ownership. Ordinary Docker build tests and Termux contracts/TUI checks remain available. Independent package or registry ownership is pending for any selected distribution channel. |
+| GitHub Release, R2 and site publishing | Inherited registries, protected release environments, scheduled Canary tagging, R2 archiving and Vercel/Pages | Repository admission gates precede inherited credentials, signed builds, release claims and external publication. Local elnox release and R2 write commands refuse. Explicit elnox channel-feed resolution refuses even with a legacy URL supplied. |
+
+The lab is a development source. The recognized reserved `lumesky-nox/elnox`
+name is also grounds to refuse inherited defaults. Neither is a release
+destination by inference. Source provenance and third-party product names
+remain as recorded in [UPSTREAM.md](UPSTREAM.md).
+
+## Integration
+
+1. Review the legacy script, Python updater and workflow changes together.
+   The possible shared touch points are the owning-install dispatch in
+   `hermes_cli/update_owning_install.py`, the Desktop source probe in
+   `hermes_cli/source_check.py`, and the Electron packaging wrapper/config.
+   No renderer or native runtime files are involved in this branch.
+2. Main Codex can keep the elnox update affordance disabled or display the
+   source probe's existing status fields. If adding an elnox update UI, consume
+   `supported`, `reason`, `message` and `channelSelectable`. A refusal must
+   terminate the flow without starting the legacy download/apply fallback.
+   The Electron runtime updater and bootstrap handoff are Main's integration
+   dependency.
+3. A future native in-place updater depends on Alt 1's receipt verification
+   and quiescent runtime admission. The proposed interface should give the
+   updater a verified product and installation identity, the exact writable
+   code root, and an exclusive upgrade window. Resolve these through the
+   native verifier at apply time. The marker checks in the legacy updater
+   are refusal evidence only. Alt 1 owns `scripts/install_elnox.py`,
+   `scripts/install_elnox_windows.py`, `elnox_bootstrap.py` and the native
+   receipt/lease interfaces.
+4. Obtain owner approval for the shipping repository and allowed source
+   refs or channels, the HTTPS artifact and feed hosts, app/package identity
+   and publisher, platform signing and runner access, and final artifact
+   notices. Then review a separate integration commit with the approved
+   values, native upgrade and rollback tests and verification against a stock
+   Hermes survivor. Use [OWNER_ACTIONS.md](OWNER_ACTIONS.md) for the existing
+   decision list. Integrate through the maintainer's reviewed branch workflow.
+
+## Verification
+
+- The broad focused Python run passed 494 tests across 25 files. It skipped
+  15 Windows-only cases on Linux. The final follow-up passed 283 tests across
+  13 files after the owning-install and explicit channel authority changes.
+  The follow-up included 10 update admission fixtures and 37 distribution
+  fixtures. The Python runs overlap.
+- Five Electron suites passed 25 tests, including prepared packaging, product
+  identity and channel configuration. PowerShell 7.5.4 executed the installer
+  refusal and local staging fixtures on Linux. CMD was checked statically.
+  Native Windows execution and signed receiver upgrades remain unverified.
+- Ruff, ESLint, Bash syntax, PowerShell parsing, the staged code-health and
+  blob/line-ending/shim checks, and Git whitespace checks passed. Actionlint
+  passed with the inherited Blacksmith `cache-mode` keys excluded. The keys
+  were compared with the base and were unchanged.
+- Verification used disposable local Git repositories, isolated homes and
+  offline package identity probes. Release publication, signing and deployment
+  were outside the test runs.

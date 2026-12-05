@@ -20,6 +20,9 @@ desktop app's Settings -> About page).
 from __future__ import annotations
 
 import json
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
@@ -30,6 +33,41 @@ STEWARD_DESKTOP = "desktop-app"
 STEWARD_DOCKER = "docker"
 STEWARD_NIX = "nix"
 STEWARD_APT_TERMUX = "apt-termux"
+
+ELNOX_UPDATE_REFUSAL = (
+    "This elnox installation has no approved update channel. "
+    "Use a new, verified elnox source installation or a package supplied by its owner."
+)
+_ELNOX_ORIGIN = re.compile(
+    r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"lumesky-nox/(?:elnox-lab|elnox)(?:\.git)?/?",
+    re.IGNORECASE,
+)
+
+
+def is_elnox_distribution(project_root: Path, *, git: str = "git") -> bool:
+    """Identify elnox for refusal only. No marker or remote grants update authority."""
+    root = Path(project_root)
+    if any(os.path.lexists(path / ".elnox-install.json") for path in (root, root / "code")):
+        return True
+    if (root / "elnox_bootstrap.py").is_file() and (root / "elnox_provision.py").is_file():
+        return True
+    if read_install_stamp(root).get("product") == "elnox":
+        return True
+    if not (root / ".git").exists():
+        return False
+    # Inspect the checkout's origin without URL rewrites, remote helpers, or network.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env["GIT_CEILING_DIRECTORIES"] = str(root.resolve().parent)
+    try:
+        result = subprocess.run(
+            [git, "config", "--local", "--no-includes", "--null", "--get-all", "remote.origin.url"],
+            cwd=root, env=env, capture_output=True, encoding="utf-8", errors="replace",
+            check=False, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and any(_ELNOX_ORIGIN.fullmatch(url) for url in result.stdout.split("\0"))
 
 # What `hermes update` says in a sealed tree, per steward — the refusal
 # table shared by the update admission gate. The fallback covers stewards

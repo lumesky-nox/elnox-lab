@@ -635,7 +635,11 @@ def test_cli_reuses_an_immutable_multipart_object(r2_server, tmp_path):
     r2_server.multipart.reject_existing = True
     # Redirect only sockets: CLI and sibling imports must keep one exception identity.
     script = (
-        "import http.client, runpy, sys\n"
+        "import http.client, os, runpy, sys\n"
+        "from hermes_cli import steward\n"
+        "os.environ['GITHUB_REPOSITORY'] = 'NousResearch/hermes-agent'\n"
+        "os.environ.pop('ELNOX_DISTRIBUTION', None)\n"
+        "steward.is_elnox_distribution = lambda _root: False\n"
         f"http.client.HTTPSConnection = lambda *a, **k: http.client.HTTPConnection('127.0.0.1', {r2_server.server_port})\n"
         "sys.argv = ['r2', *sys.argv[1:]]\n"
         "runpy.run_module('scripts.releases.r2', run_name='__main__')\n"

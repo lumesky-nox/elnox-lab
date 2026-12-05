@@ -182,7 +182,7 @@ class TestCommandBoundaryFinalization:
         assert ur.read_latest_receipt() is None
 
     def test_cmd_update_boundary_finalizes_on_early_exit(
-        self, receipt_home, monkeypatch
+        self, receipt_home, monkeypatch, tmp_path
     ):
         """End-to-end through the real cmd_update wrapper: an impl that begins
         a receipt then sys.exit(2)s (the concurrent-instance shape) must leave
@@ -192,6 +192,7 @@ class TestCommandBoundaryFinalization:
 
         from hermes_cli import main as hermes_main
 
+        monkeypatch.setattr(hermes_main, "PROJECT_ROOT", tmp_path)
         def _fake_impl(args, gateway_mode):
             ur.begin_update_receipt()
             ur.record_step("windows_preflight", False, "hermes.exe holds venv")

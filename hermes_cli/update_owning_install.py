@@ -64,9 +64,13 @@ def _pm_environment_owner(venv: Path) -> Path | None:
 
 def retarget_to_owning_install(project_root: Path) -> None:
     """Re-run this command with the owning install's code; returns only when nothing is redirected."""
+    from hermes_cli.update_contract import require_hermes_update_distribution
+
+    require_hermes_update_distribution(project_root)
     owner = owning_install_root(project_root)
     if owner is None:
         return
+    require_hermes_update_distribution(owner)
     print(f"⚠ {owner / Path(sys.prefix).name} is running the checkout at {project_root}, not its own code.")
     print(f"→ Updating {owner} with its own updater; this also points its venv back at it.")
     sys.stdout.flush()

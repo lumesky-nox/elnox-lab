@@ -629,7 +629,7 @@ def check_for_updates(*, install_root: Path | None = None, home: Path | None = N
     target must never inherit the host process's embedded revision or stamp.
     """
     from hermes_cli.config import get_project_root, require_readable_config_before_write
-    from hermes_cli.steward import read_install_stamp
+    from hermes_cli.steward import ELNOX_UPDATE_REFUSAL, is_elnox_distribution, read_install_stamp
     from hermes_cli.update_channel import channel_record, install_id, resolve_update_channel, rides_default_channel
     from hermes_cli.release_channels import validate_name
 
@@ -637,6 +637,8 @@ def check_for_updates(*, install_root: Path | None = None, home: Path | None = N
     root = Path(install_root if install_root is not None else get_project_root()).resolve()
     home = Path(home if home is not None else get_hermes_home()).resolve()
     result = {"supported": False, "hermesRoot": str(root), "behind": None, "commits": []}
+    if is_elnox_distribution(root, git=git):
+        return {**result, "reason": "elnox-channel-unapproved", "message": ELNOX_UPDATE_REFUSAL}
     unsupported = _unsupported_reason(read_install_stamp(root), root,
                                       explicit_root=install_root is not None, embedded=embedded)
     if unsupported:
@@ -715,6 +717,7 @@ def main() -> None:
     parser.add_argument("--git", default="git")
     parser.add_argument("--branch")
     from hermes_cli.release_channels import validate_name
+    from hermes_cli.steward import is_elnox_distribution
     parser.add_argument("--channel", type=validate_name)
     parser.add_argument("--cache-path", type=Path)
     parser.add_argument("--branch-config-path", type=Path)
@@ -724,7 +727,7 @@ def main() -> None:
     args = parser.parse_args()
     with contextlib.redirect_stdout(sys.stderr):
         _load_home_dotenv(args.home)
-        if args.set_channel:
+        if args.set_channel and not is_elnox_distribution(args.install_root, git=args.git):
             from hermes_constants import set_hermes_home_override
             from hermes_cli.update_channel import set_install_channel
 
@@ -735,7 +738,7 @@ def main() -> None:
         result = check_for_updates(**{k: v for k, v in vars(args).items() if k != "set_channel"})
     if isinstance(result, dict):
         # Older runtimes reject --set-channel; Desktop offers its selector only on this flag.
-        result["channelSelectable"] = True
+        result["channelSelectable"] = result.get("reason") != "elnox-channel-unapproved"
     print(json.dumps(result))
 
 

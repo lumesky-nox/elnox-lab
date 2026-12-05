@@ -577,6 +577,37 @@ drop_git_location_env() {
         GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
 }
 
+is_elnox_repo_url() {
+    printf '%s\n' "$1" | grep -Eiq '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)lumesky-nox/elnox(-lab)?(\.git)?/?$'
+}
+
+is_elnox_install_target() {
+    local root="$1"
+    [ -e "$root/.elnox-install.json" ] || [ -L "$root/.elnox-install.json" ] ||
+        [ -e "$root/code/.elnox-install.json" ] || [ -L "$root/code/.elnox-install.json" ] ||
+        { [ -f "$root/elnox_bootstrap.py" ] && [ -f "$root/elnox_provision.py" ]; } ||
+        { [ "${root##*/}" = ".elnox" ] && [ -e "$root/../code/.elnox-install.json" ]; }
+}
+
+refuse_elnox_install_target() {
+    local root
+    for root in "$INSTALL_DIR" "$HERMES_HOME"; do
+        if is_elnox_install_target "$root"; then
+            fail "This is an elnox installation or checkout. Use scripts/install-elnox from verified elnox source." dir_not_checkout
+        fi
+    done
+    if [ -n "${ELNOX_DISTRIBUTION:-}" ] || is_elnox_repo_url "$REPO_URL"; then
+        fail "This is the Hermes installer. To install elnox, use scripts/install-elnox from verified elnox source." dir_not_checkout
+    fi
+}
+
+refuse_elnox_checkout_origin() {
+    local ceiling="$1"
+    if [ -e "$INSTALL_DIR/.git" ] && is_elnox_repo_url "$(GIT_CEILING_DIRECTORIES="$ceiling" git -C "$INSTALL_DIR" config --local --no-includes --get-all remote.origin.url 2>/dev/null)"; then
+        fail "This checkout belongs to elnox. Use scripts/install-elnox from verified elnox source." dir_not_checkout
+    fi
+}
+
 # macOS ships /usr/bin/git as a stub until Apple's Command Line Tools are
 # installed: it is on PATH, but every call fails ("see man xcode-select").
 # Prefer Homebrew (headless); else open Apple's install dialog and wait for the
@@ -751,6 +782,7 @@ stable_unreachable() {
 stage_repository() {
     local pinned=false channel="" release="" origin
     drop_git_location_env
+    refuse_elnox_install_target
     # An interrupted clone from an older installer can leave a .git with no
     # initial commit, where stash/checkout abort ("You do not have the
     # initial commit yet", #40998); a killed update or a sync tool can leave
@@ -762,6 +794,7 @@ stage_repository() {
     # (#146032): the ceiling keeps the probe to INSTALL_DIR's own .git.
     local ceiling
     ceiling="$(CDPATH="" cd "$INSTALL_DIR" 2>/dev/null && pwd -P)" && ceiling="$(dirname "$ceiling")" || ceiling=""
+    refuse_elnox_checkout_origin "$ceiling"
     if { [ -e "$INSTALL_DIR/.git" ] || [ -L "$INSTALL_DIR/.git" ]; } && ! GIT_CEILING_DIRECTORIES="$ceiling" git -C "$INSTALL_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
         local broken
         broken="${INSTALL_DIR}.broken-$(date -u +%Y%m%d-%H%M%S)"
@@ -1000,6 +1033,10 @@ stage_repository() {
                 rm -rf "$staged"
                 fail "could not check out ${INSTALL_COMMIT:-the cloned tree}; no checkout published$(native_detail)" git_checkout_failed
             fi
+        fi
+        if is_elnox_install_target "$staged/tree"; then
+            rm -rf "$staged"
+            fail "The selected source contains elnox. Use scripts/install-elnox from verified elnox source." dir_not_checkout
         fi
         if ! mv "$staged/tree" "$INSTALL_DIR"; then
             rm -rf "$staged"
@@ -1269,6 +1306,7 @@ run_stage() (
         STAGE_REASON="needs user input"
         exit 0
     fi
+    refuse_elnox_install_target
     case "$1" in
         prerequisites) stage_prerequisites ;;
         repository) stage_repository ;;
@@ -1294,6 +1332,17 @@ if [ "${BASH_SOURCE[0]:-$0}" = "$0" ]; then
         exit 0
     fi
 
+    # Check before installing prerequisites or enabling the full-run receipt.
+    if [ -z "$STAGE" ]; then
+        refuse_elnox_install_target
+        if [ -e "$INSTALL_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+            (
+                drop_git_location_env
+                root="$(CDPATH="" cd "$INSTALL_DIR" && pwd -P)" || exit 1
+                refuse_elnox_checkout_origin "$(dirname "$root")"
+            ) || exit 1
+        fi
+    fi
     if [ -n "$STAGE" ] && [ "$JSON" = true ]; then
         trap 'stage_result "$?"' EXIT
     elif [ -z "$STAGE" ]; then

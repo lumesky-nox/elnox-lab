@@ -11,6 +11,9 @@ REM Or if you're already in PowerShell, use the direct command instead:
 REM   iex (irm https://hermes-agent.nousresearch.com/install.ps1)
 REM ============================================================================
 
+if defined ELNOX_DISTRIBUTION goto :elnox_source
+if exist "%~dp0..\elnox_bootstrap.py" if exist "%~dp0..\elnox_provision.py" goto :elnox_source
+
 echo.
 echo  Hermes Agent Installer
 echo  Launching PowerShell installer...
@@ -26,3 +29,8 @@ if %ERRORLEVEL% NEQ 0 (
     pause
     exit /b 1
 )
+exit /b 0
+
+:elnox_source
+echo This is the Hermes installer. For elnox, use trusted Python with -I -S -B scripts\install_elnox.py --prefix.
+exit /b 2

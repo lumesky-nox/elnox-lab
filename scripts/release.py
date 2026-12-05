@@ -811,6 +811,11 @@ def main():
     add_arguments(parser)
     args = parser.parse_args()
 
+    from scripts.releases.distribution_product import ELNOX_DISTRIBUTION_REFUSAL, elnox_release_context
+
+    if args.command != "changelog" and elnox_release_context(REPO_ROOT):
+        parser.error(ELNOX_DISTRIBUTION_REFUSAL)
+
     from scripts.releases.entrypoint import cmd_abandon, cmd_changelog, cmd_publish, cmd_release
 
     stable_commands = {"release": cmd_release, "publish": cmd_publish, "abandon": cmd_abandon,
