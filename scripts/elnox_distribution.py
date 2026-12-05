@@ -1,4 +1,4 @@
-"""Prepare, verify and install pinned elnox source rehearsal packages."""
+"""Prepare, verify and install pinned elnox source packages or preview upgrades."""
 
 import argparse
 from pathlib import Path
@@ -29,6 +29,17 @@ def main() -> int:
         if command == "install":
             sub.add_argument("--prefix", type=Path, required=True)
             sub.add_argument("--foreign-root", type=Path, action="append", default=[])
+    planner = commands.add_parser("plan", help="Compare a candidate with a receipt-bound elnox installation")
+    planner.add_argument("--repo", type=Path, required=True)
+    planner.add_argument("--prefix", type=Path, required=True)
+    planner.add_argument("--installation-id", required=True)
+    planner.add_argument("--installed-package", type=Path, required=True)
+    planner.add_argument("--installed-manifest-sha256", required=True)
+    planner.add_argument("--package", type=Path, required=True, help="Candidate package")
+    planner.add_argument("--manifest-sha256", required=True, help="Trusted candidate manifest digest")
+    planner.add_argument("--other-prefix", type=Path, action="append", default=[])
+    planner.add_argument("--rehearse", action="store_true", help="Verify a private transient copy of the candidate")
+    planner.add_argument("--json", action="store_true", help="Report the complete plan or refusal in JSON")
     args = parser.parse_args()
     try:
         if args.command == "prepare":
@@ -39,6 +50,22 @@ def main() -> int:
             print(source.canonical_json({"product": "elnox", "verified": True,
                                          "commit": package.commit, "manifest_sha256": package.manifest_sha256}).decode(),
                   end="")
+            return 0
+        if args.command == "plan":
+            from scripts.elnox_dist import upgrade
+
+            installed = source.verify(args.installed_package, args.installed_manifest_sha256)
+            result = upgrade.plan(args.prefix, args.installation_id, args.repo, installed, package,
+                                  other_prefixes=args.other_prefix, rehearse=args.rehearse)
+            if args.json:
+                print(source.canonical_json(result).decode(), end="")
+            else:
+                print(f"elnox source upgrade preview for {result['target']}")
+                print(f"{installed.commit} → {package.commit}")
+                print(f"Changed files: {', '.join(result['changed_files']) or 'none'}")
+                if result["requires_exclusive_lease"]:
+                    print("A future apply requires an exclusive runtime lease and restart.")
+                print("Activation is unavailable.")
             return 0
         source.host_target()
         # Stage immutable verified bytes in a new account-owned directory.
@@ -51,7 +78,11 @@ def main() -> int:
                 command.extend(("--foreign-root", str(peer)))
             return subprocess.run(command, check=False, timeout=120).returncode
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
-        print(f"elnox distribution refused: {exc}", file=sys.stderr)
+        if args.command == "plan" and args.json:
+            print(source.canonical_json({"schema": 1, "product": "elnox", "result": "refused",
+                                         "activation": "unavailable", "message": str(exc)}).decode(), end="")
+        else:
+            print(f"elnox distribution refused: {exc}", file=sys.stderr)
         return 2
 
 

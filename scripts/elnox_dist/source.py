@@ -72,8 +72,9 @@ def host_target() -> str:
 def git(root: Path, *args: str) -> bytes:
     # Git may read missing objects from a promisor remote by default.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
-    env.update(GIT_ALLOW_PROTOCOL="", GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
-    result = subprocess.run(["git", "--no-replace-objects", *args], cwd=root, env=env,
+    env.update(GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, GIT_NO_LAZY_FETCH="1",
+               GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    result = subprocess.run(["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
                             capture_output=True, check=False, timeout=20)
     if result.returncode:
         raise DistributionRefusal(f"local Git verification failed ({args[0]})")
@@ -84,7 +85,7 @@ def require_commit(root: Path, commit: str) -> None:
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise DistributionRefusal("use an explicitly trusted full Git commit SHA")
     if (root.absolute() != root.resolve()
-            or root.resolve() != Path(os.fsdecode(git(root, "rev-parse", "--show-toplevel").rstrip())).resolve()
+            or root.resolve() != Path(os.fsdecode(git(root, "rev-parse", "--show-toplevel").removesuffix(b"\n"))).resolve()
             or git(root, "config", "--local", "--no-includes", "--get-all", "remote.origin.url").splitlines()
             != [REPOSITORY.encode()]):
         raise DistributionRefusal("Git source must be the explicit elnox lab checkout")

@@ -1,6 +1,8 @@
 """Offline distribution authority and native-source entry point coverage."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -147,3 +149,91 @@ def test_verified_package_installer_preserves_the_peer_and_repeat_data(repositor
     refusal = subprocess.run([*command[:-4], "--prefix", str(peer)], env=env, check=False, capture_output=True)
     assert refusal.returncode != 0
     assert b"elnox install refused" in refusal.stderr
+
+
+@pytest.fixture
+def installed_and_candidate(repository):
+    baseline, pin = package_for(repository, commit(repository))
+    prefix = repository.parent / "selected elnox"
+    command = [sys.executable, "-I", "-S", "-B", str(ROOT / "scripts/elnox_distribution.py")]
+    subprocess.run([*command, "install", "--package", str(baseline), "--manifest-sha256", pin, "--prefix", str(prefix)],
+                   check=True, capture_output=True)
+    receipt = prefix / "code/.elnox-install.json"
+    installation_id = json.loads(receipt.read_bytes())["installation_id"]
+    with (repository / "elnox_agents.py").open("ab") as file:
+        file.write(b"\n# Fixture candidate revision.\n")
+    candidate, candidate_pin = package_for(repository, commit(repository, "candidate"), "candidate.zip")
+    return prefix, receipt, [
+        *command, "plan", "--repo", str(repository), "--prefix", str(prefix), "--installation-id", installation_id,
+        "--installed-package", str(baseline), "--installed-manifest-sha256", pin,
+        "--package", str(candidate), "--manifest-sha256", candidate_pin, "--json",
+    ]
+
+
+def _plan(command, *extra):
+    outcome = subprocess.run([*command, *extra], check=False, text=True, capture_output=True, timeout=35)
+    return outcome.returncode, json.loads(outcome.stdout)
+
+
+@pytest.mark.platforms("linux", "macos")
+def test_upgrade_previews_are_read_only_and_concurrent(installed_and_candidate):
+    prefix, receipt, command = installed_and_candidate
+    before = {file: file.read_bytes() for file in prefix.rglob("*") if file.is_file()}
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        first = workers.submit(_plan, command, "--rehearse")
+        second = workers.submit(_plan, command, "--rehearse")
+        assert first.result() == second.result()
+        code, plan = first.result()
+    assert code == 0
+    assert plan["rehearsed"]
+    assert plan["activation"] == "unavailable"
+    assert plan["installed_files_changed"] == ["elnox_agents.py"]
+    assert plan["requires_exclusive_lease"] and plan["requires_restart"]
+    assert {file: file.read_bytes() for file in prefix.rglob("*") if file.is_file()} == before
+    assert receipt.read_bytes() == before[receipt]
+    preview = subprocess.run(command[:-1], check=True, text=True, capture_output=True, timeout=35)
+    assert "elnox source upgrade preview" in preview.stdout
+    assert "exclusive runtime lease and restart" in preview.stdout
+
+
+def _set_arg(command, flag, value):
+    command[command.index(flag) + 1] = str(value)
+
+
+def _select_diverged(repository, command):
+    git(repository, "switch", "--orphan", "fixture-diverged")
+    for name in (*source.FILES, "pyproject.toml"):
+        dest = repository / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, dest)
+    diverged, pin = package_for(repository, commit(repository, "diverged"), "diverged.zip")
+    _set_arg(command, "--package", diverged)
+    _set_arg(command, "--manifest-sha256", pin)
+
+
+@pytest.mark.platforms("linux", "macos")
+@pytest.mark.parametrize(("case", "expected"), [
+    ("dirty", "clean, explicit checkout"),
+    ("corrupt", "source manifest does not match"),
+    ("other-identity", "differs from the selected installation"),
+    ("duplicate", "duplicate installation ID"),
+    ("stale", "installed file does not match its receipt"),
+    ("diverged", "candidate must descend"),
+])
+def test_upgrade_refusals_do_not_write(installed_and_candidate, repository, case, expected):
+    prefix, receipt, command = installed_and_candidate
+    faults = {
+        "dirty": lambda: (repository / "SOUL.md").write_text("local changes", encoding="utf-8"),
+        "corrupt": lambda: _set_arg(command, "--manifest-sha256", "1" * 64),
+        "other-identity": lambda: _set_arg(command, "--installation-id", "0" * 32),
+        "duplicate": lambda: command.extend(["--other-prefix", str(prefix)]),
+        "stale": lambda: (prefix / "code/SOUL.md").write_text("changed after provisioning", encoding="utf-8"),
+        "diverged": lambda: _select_diverged(repository, command),
+    }
+    faults[case]()
+    before = receipt.read_bytes()
+    code, refusal = _plan(command)
+    assert code == 2
+    assert refusal["result"] == "refused"
+    assert expected in refusal["message"]
+    assert receipt.read_bytes() == before

@@ -48,6 +48,40 @@ publication. POSIX and CMD accept repeated `--foreign-root`. PowerShell
 accepts `-ForeignRoot` as an array. The package contains no runtime binaries or
 production distribution metadata.
 
+## Read-only update preparation
+
+Run `python3 -I -S -B scripts/elnox_distribution.py plan` with the installed
+absolute `--prefix`, the receipt's exact `--installation-id`, and a clean local
+`--repo`. Supply the previously recorded `--installed-package` and
+`--installed-manifest-sha256`, then the candidate `--package` and
+`--manifest-sha256`. Use `--json` for the versioned plan or refusal. Use
+`--rehearse` to exercise disposable candidate staging. Repeat `--other-prefix`
+for additional known elnox installations to check for duplicate IDs.
+
+The planner matches the baseline to native receipt-bound file digests and
+checks both packages against local Git objects. Plans require a descendant
+commit on the compatible offline source format and host architecture. Plans
+list changed files, installed files affected, and future lease and restart
+requirements. The native receipt does not currently attest a Git commit.
+Unchanged installed bytes can match several commits, so preserve the initial
+verified package and its digest in the deployment record. The plan records
+this association and rechecks installed evidence at the end.
+
+Candidate ZIPs are complete inputs. An interrupted package fails verification.
+A new rehearsal uses a new private staging directory and never consumes a
+leftover one. Successful and refused plans leave the installed state
+untouched. They contain `activation: unavailable`. No apply, rollback, download,
+runtime stop or lease-acquisition command is exposed.
+
+The Desktop may display `result`, `message` on refusal, and the candidate
+commit, file changes and restart requirements on a successful plan. Alt 1
+owns any future checked API to return the native installation ID, native
+directory and payload observations, and receipt revision. Actual application
+needs durable source revision enrollment, atomic receipt mutation coordinated
+with an exclusive native runtime lease, and a recovery protocol that covers
+interrupted replacement. The planner uses the retained native verifier for
+observations and leaves those interfaces unchanged.
+
 ## Source installation and updates
 
 - Install from a verified, local elnox source snapshot with `scripts/install-elnox --prefix PATH`
