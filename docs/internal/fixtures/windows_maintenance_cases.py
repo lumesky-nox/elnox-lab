@@ -45,6 +45,23 @@ def _maintenance_refused(command, prefix, reason):
         raise RuntimeError(f"Windows maintenance did not refuse {reason!r}: {result.stderr}")
 
 
+def _verify_retained_substitutions(prefix, directory, quarantine):
+    for name in ("state.db-wal", "state.db-shm"):
+        live = directory.parent / name
+        original = directory / f"preserved-{name}"
+        live.rename(original)
+        try:
+            _maintenance_refused(quarantine, prefix, "FileNotFoundError")
+            live.write_bytes(original.read_bytes())
+            _maintenance_refused(quarantine, prefix, "plan differs")
+            if live.read_bytes() != original.read_bytes():
+                raise RuntimeError("maintenance touched a sidecar from a different NTFS identity")
+        finally:
+            if live.exists():
+                live.rename(directory / f"refused-{name}")
+            original.rename(live)
+
+
 def _verify_quarantine(root, source, foreign):
     prefix, directory, command, request, binding, state = _maintenance_case(root, source, foreign, "quarantine")
     quarantine = [*command, request, "--maintenance", "quarantine", *binding]
@@ -59,6 +76,7 @@ def _verify_quarantine(root, source, foreign):
             raise RuntimeError("interrupted quarantine changed its durable publication phase")
     other = [*command, uuid4().hex, "--maintenance", "quarantine", *binding]
     _maintenance_refused(other, prefix, "plan differs")
+    _verify_retained_substitutions(prefix, directory, quarantine)
     final.mkdir()
     _maintenance_refused(quarantine, prefix, "both pending and published state")
     final.rename(directory / "refused-destination-fixture")

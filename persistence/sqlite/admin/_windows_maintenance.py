@@ -189,46 +189,50 @@ class _Maintenance:
             members = {member: _copy_member(self.windows, handle, stage / member) for member, (handle, _) in files.items()}
         self._write(directory, "ready.json", {"name": name, "directory": list(identity), "members": members})
 
-    def _verify_capture(self, directory):
-        ready = self._read(directory, "ready.json")
-        name = ready.get("name")
-        if not isinstance(name, str) or not re.fullmatch(r"capture-[a-f0-9]{32}", name):
-            raise ValueError("invalid Windows maintenance staging name")
-        stage = directory / name
-        with self.windows.checked(stage, directory=True) as (_, identity), _files(self.windows, stage) as files:
-            if {path.name for path in stage.iterdir()} != set(_MEMBERS):
-                raise ValueError("Windows maintenance stage has unexpected files")
-            members = {}
-            for member, (handle, file_id) in files.items():
-                digest = sha256()
-                for chunk in _chunks(self.windows, handle):
-                    digest.update(chunk)
-                members[member] = {"id": list(file_id), "sha256": digest.hexdigest()}
-        if ready != {"name": name, "directory": list(identity), "members": members}:
-            raise ValueError("Windows maintenance staging identities or content changed")
+    @contextmanager
+    def _verified_capture(self, directory):
+        with self.windows.checked(directory / "ready.json", directory=False):
+            ready = self._read(directory, "ready.json")
+            name = ready.get("name")
+            if not isinstance(name, str) or not re.fullmatch(r"capture-[a-f0-9]{32}", name):
+                raise ValueError("invalid Windows maintenance staging name")
+            stage = directory / name
+            with self.windows.checked(stage, directory=True) as (_, identity), _files(self.windows, stage) as files:
+                if {path.name for path in stage.iterdir()} != set(_MEMBERS):
+                    raise ValueError("Windows maintenance stage has unexpected files")
+                members = {}
+                for member, (handle, file_id) in files.items():
+                    digest = sha256()
+                    for chunk in _chunks(self.windows, handle):
+                        digest.update(chunk)
+                    members[member] = {"id": list(file_id), "sha256": digest.hexdigest()}
+                if ready != {"name": name, "directory": list(identity), "members": members}:
+                    raise ValueError("Windows maintenance staging identities or content changed")
+                yield
 
     def _resume(self, directory, *, published):
-        with self.windows.checked(directory, directory=True) as (_, identity):
+        with (self.windows.checked(directory, directory=True) as (_, identity),
+              self.windows.checked(directory / "plan.json", directory=False)):
             if self._read(directory, "plan.json") != {**self.binding, "directory": list(identity)}:
                 raise ValueError("Windows maintenance plan differs from its admitted authority or file identities")
+            with _connection(self.windows, self.pin_wal, self.database, self.binding["original"]) as connection:
+                _verify_epoch(connection, self.epoch)
             done = directory / "done.json"
             if not _present(directory / "ready.json") and not (published or _present(done)):
                 self._copy_set(directory)
-            self._verify_capture(directory)
-            if published or _present(done):
-                if self._read(directory, "done.json") != {"operation": self.binding["operation"], "verified": True}:
-                    raise ValueError("invalid Windows maintenance completion record")
-            else:
-                if self.binding["operation"] == "repair-fts":
-                    _repair_fts(self.windows, self.pin_wal, self.database, self.epoch, self.binding["original"])
-                self._write(directory, "done.json", {"operation": self.binding["operation"], "verified": True})
+            with self._verified_capture(directory):
+                if published or _present(done):
+                    if self._read(directory, "done.json") != {"operation": self.binding["operation"], "verified": True}:
+                        raise ValueError("invalid Windows maintenance completion record")
+                else:
+                    if self.binding["operation"] == "repair-fts":
+                        _repair_fts(self.windows, self.pin_wal, self.database, self.epoch, self.binding["original"])
+                    self._write(directory, "done.json", {"operation": self.binding["operation"], "verified": True})
         if not published:
             self.rename(self.windows, directory, self.final, identity, directory=True, label="maintenance set")
         return self.final
 
     def run(self):
-        with _connection(self.windows, self.pin_wal, self.database, self.binding["original"]) as connection:
-            _verify_epoch(connection, self.epoch)
         if _present(self.final):
             if _present(self.pending):
                 raise ValueError("Windows maintenance has both pending and published state")
