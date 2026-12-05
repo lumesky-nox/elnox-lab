@@ -16,7 +16,8 @@ from zipfile import ZIP_STORED, ZipFile
 
 _RUNNER_INVENTORY = Path(__file__).with_name("windows_gateway_runtime_sources.txt")
 _CANONICAL_SOURCES = frozenset({
-    "elnox_gateway.py", "elnox_windows_epoch.py", "elnox_windows_provider.py", "gateway/__init__.py", "gateway/run_api.py",
+    "elnox_gateway.py", "elnox_windows_epoch.py", "elnox_windows_provider.py", "elnox_windows_session_wire.py",
+    "gateway/__init__.py", "gateway/run_api.py",
     "gateway/run_runtime.py",
     "gateway/runtime_bootstrap.py", "gateway/windows_proactor_accept.py",
     "agent/__init__.py", "agent/jiter_preload.py", "agent/provider_registry.py",
@@ -72,8 +73,9 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         # Restrict default DLL resolution to the admitted application directory and System32.
         if not kernel.SetDefaultDllDirectories(0x200 | 0x800):
             raise ctypes.WinError(ctypes.get_last_error())
-        if len(sys.argv) == 6 and sys.argv[5] in {"listener", "iocp", "asgi", "epoch"}:
+        if len(sys.argv) in {6, 8} and sys.argv[5] in {"listener", "iocp", "asgi", "epoch"}:
             import msvcrt
+            from contextlib import ExitStack
             import windows_listener_probe
 
             expected_listener = os.path.join(root, "windows_listener_probe.py")
@@ -81,9 +83,20 @@ with open("runtime-report", "x", encoding="utf-8") as report:
                 raise RuntimeError("listener code loaded outside the pinned runtime")
             writer = msvcrt.open_osfhandle(int(sys.argv[2]), os.O_WRONLY | os.O_BINARY)
             reader = msvcrt.open_osfhandle(int(sys.argv[3]), os.O_RDONLY | os.O_BINARY)
-            with os.fdopen(writer, "wb", buffering=0) as request, os.fdopen(reader, "rb", buffering=0) as reply:
+            with ExitStack() as stack:
+                request = stack.enter_context(os.fdopen(writer, "wb", buffering=0))
+                reply = stack.enter_context(os.fdopen(reader, "rb", buffering=0))
+                storage = None
+                if len(sys.argv) == 8 and sys.argv[5] == "epoch":
+                    write_fd = msvcrt.open_osfhandle(int(sys.argv[6]), os.O_WRONLY | os.O_BINARY)
+                    write = stack.enter_context(os.fdopen(write_fd, "wb", buffering=0))
+                    read_fd = msvcrt.open_osfhandle(int(sys.argv[7]), os.O_RDONLY | os.O_BINARY)
+                    read = stack.enter_context(os.fdopen(read_fd, "rb", buffering=0))
+                    storage = (read, write)
+                if (sys.argv[5] == "epoch") != (storage is not None):
+                    raise RuntimeError("confined session runtime requires its private storage pipes")
                 windows_listener_probe.verify(request, reply, sys.argv[4], record, mode=sys.argv[5],
-                                              installation=APPROVED_INSTALLATION)
+                                              installation=APPROVED_INSTALLATION, storage=storage)
             raise SystemExit(0)
         if len(sys.argv) != 5:
             raise RuntimeError("confined Python did not receive the two inherited provider handles")
@@ -184,7 +197,7 @@ with open("runtime-report", "x", encoding="utf-8") as report:
         record(f"runtime accepts CPython {sys.version.split()[0]} and SQLite {sqlite3.sqlite_version}")
     except Exception as exc:
         record(f"{type(exc).__name__}: {exc} {getattr(exc, 'sqlite_errorname', '')}")
-        if len(sys.argv) == 6 and sys.argv[5] == "epoch":
+        if len(sys.argv) >= 6 and sys.argv[5] == "epoch":
             import traceback
 
             traceback.print_exc(file=report)

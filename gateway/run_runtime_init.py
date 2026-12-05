@@ -22,6 +22,17 @@ class GatewayRuntimeInitMixin:
         self._init_lifecycle_state()
         self._init_runtime_caches(profile_name=self._admitted_profile)
 
+    def _attach_admitted_sessions(self, repository) -> None:
+        """Verify the owner completed durable recovery before using the private repository."""
+        if (self._admitted_profile is None or repository.epoch.profile != self._admitted_profile
+                or hasattr(self, "admitted_sessions")):
+            raise RuntimeError("session repository does not belong to the admitted gateway")
+        readiness = repository.recovery()
+        if (readiness.get("epoch") != repository.epoch.epoch or readiness.get("profile") != self._admitted_profile
+                or not isinstance(readiness.get("recovery"), dict)):
+            raise RuntimeError("session repository did not verify durable startup recovery")
+        self.admitted_sessions = repository
+
     def _init_runtime_settings(self) -> None:
         """Load ephemeral per-call config (prefill, reasoning, busy modes, timeouts, routing)."""
         from gateway.run import (Dict, Optional, _load_gateway_config)

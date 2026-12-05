@@ -91,7 +91,7 @@ def _reject_ambient_runtime_access(event, args):
             raise AssertionError("profile runtime attempted ambient configuration")
 
 
-def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode="listener", installation="") -> None:
+def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode="listener", installation="", storage=None) -> None:
     epoch = None
     if mode == "epoch":
         from elnox_windows_epoch import OFFER_SIZE, EpochOffer
@@ -111,7 +111,7 @@ def verify(request: BinaryIO, reply: BinaryIO, generation: str, record, *, mode=
             import windows_asgi_probe
 
             windows_asgi_probe.verify(listener, lambda tickets: acknowledge(request, generation, port, tickets, epoch=epoch),
-                                      generation, installation, record, epoch=epoch)
+                                      generation, installation, record, epoch=epoch, storage=storage)
             return
         if mode == "iocp":
             import windows_iocp_probe

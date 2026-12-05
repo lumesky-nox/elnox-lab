@@ -17,8 +17,6 @@ _RECOVERY_FOLLOWER = "queued-before-owner-loss"
 
 
 def _write(windows, database, session_id):
-    from persistence.conversation.messages import NewMessage
-    from persistence.conversation.sessions import NewSession
     from persistence_assembly import open_persistence, profile_scope
 
     with open_persistence(profile_scope(home=database.parent), eager=True) as store:
@@ -31,14 +29,21 @@ def _write(windows, database, session_id):
                 except PermissionError:
                     continue
                 raise RuntimeError(f"live {path.name} could be replaced during canonical persistence")
-            store.sessions.create(NewSession(session_id, "local", profile_name="fenko"))
-            batch = store.messages.append_batch(session_id, (
-                NewMessage(*CONVERSATION[0]), NewMessage(*CONVERSATION[1], finish_reason="stop"),
-            ))
-            if batch.inserted != len(CONVERSATION):
-                raise RuntimeError("canonical writer did not commit both transcript rows")
-            store.sessions.end(session_id, "desktop_close")
-    return {"session_id": session_id, "rows": batch.inserted, "pinned_sidecars": [path.name for path in sidecars]}
+            _write_transcript(store, session_id)
+    return {"session_id": session_id, "rows": len(CONVERSATION), "pinned_sidecars": [path.name for path in sidecars]}
+
+
+def _write_transcript(store, session_id):
+    from persistence.conversation.messages import NewMessage
+    from persistence.conversation.sessions import NewSession
+
+    store.sessions.create(NewSession(session_id, "local", profile_name="fenko"))
+    batch = store.messages.append_batch(session_id, (
+        NewMessage(*CONVERSATION[0]), NewMessage(*CONVERSATION[1], finish_reason="stop"),
+    ))
+    if batch.inserted != len(CONVERSATION):
+        raise RuntimeError("canonical writer did not commit both transcript rows")
+    store.sessions.end(session_id, "desktop_close")
 
 
 def _restore(database, session_id):
@@ -142,6 +147,7 @@ def _verify_recovery(store, session_id, epoch, recovered):
 
 def _authority(windows, database, installation, generation, offer_output, recovery=None):
     from elnox_windows_epoch import EpochOffer
+    from elnox_windows_session_owner import SessionOwner, recover_storage
     from persistence import SessionId
     from persistence_assembly import open_persistence, profile_scope, store_location
 
@@ -157,18 +163,21 @@ def _authority(windows, database, installation, generation, offer_output, recove
           windows.checked(wal, directory=False, share_write=True),
           windows.checked(shm, directory=False, share_write=True)):
         epoch = store.runtime.begin_epoch(instance_id=instance)
-        # This diagnostic fences the earlier owner and recovers its admission ledger. The
-        # remaining runner startup work (legacy backfills and live session restoration) is separate.
         recovered = store.admissions.recover(epoch=epoch)
+        verdict = recover_storage(store, epoch)
+        transcript = SessionId(f"elnox-runtime-transcript-{installation}")
+        if store.sessions.get(transcript) is None:
+            _write_transcript(store, transcript)
         recovery_session = SessionId(f"elnox-epoch-recovery-{installation}")
         if recovery == "seed":
             _seed_recovery(store, recovery_session, epoch, recovered)
         elif recovery == "verify":
             _verify_recovery(store, recovery_session, epoch, recovered)
-        offer_output.write(EpochOffer(installation, generation, instance, epoch, recovered).encode())
+        offer = EpochOffer(installation, generation, instance, epoch, recovered)
+        owner = SessionOwner(store, offer, verdict)
+        offer_output.write(offer.encode())
         offer_output.flush()
-        if sys.stdin.buffer.read(1):
-            raise RuntimeError("Windows canonical authority accepts only supervisor shutdown by EOF")
+        owner.serve(sys.stdin.buffer, offer_output)
 
 
 def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None):

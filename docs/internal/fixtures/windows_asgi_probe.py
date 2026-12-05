@@ -1,6 +1,9 @@
 """Run the real canonical profile-read route on an admitted Windows listener."""
 
 import asyncio
+from dataclasses import replace
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -29,7 +32,7 @@ _HEADER_LIMIT = 4096
 class ReadinessProbe:
     """Scope the actual HTTP route to a diagnostic authority in scratch."""
 
-    def __init__(self, port, generation, installation, epoch=None):
+    def __init__(self, port, generation, installation, epoch=None, storage=None):
         if not re.fullmatch(r"[0-9a-f]{32}", installation):
             raise ValueError("Windows ASGI probe requires an enrolled installation")
         self.installation = installation
@@ -46,6 +49,9 @@ class ReadinessProbe:
                       "served_profiles": [{"profile_id": str(home), "home": str(home)}]}
         self.runner = SimpleNamespace(_draining=False) if epoch is None else _construct_admitted_runner(home)
         if epoch is not None:
+            if storage is None:
+                raise RuntimeError("admitted runner requires a trusted session channel")
+            self.transcript_digest = _verify_trusted_sessions(self.runner, epoch, storage)
             descriptor["authority_epoch"] = epoch.epoch
         self.runner.session_authorities = authorities
         self.runner.session_ticket_store = self.store
@@ -122,10 +128,54 @@ def _construct_admitted_runner(home):
     return runner
 
 
-async def _serve(listener, acknowledge, generation, installation, record, epoch):
+def _require_storage_refusal(storage, sequence, operation, binding, expected, body=b""):
+    from elnox_windows_session_wire import REQUEST, RESPONSE, RESPONSE_LIMIT, receive, send
+
+    reader, writer = storage
+    send(writer, REQUEST, sequence, operation, binding, body)
+    response = receive(reader, RESPONSE, RESPONSE_LIMIT)
+    if response is None or response[:2] != (sequence, expected) or response[3]:
+        raise RuntimeError(f"trusted session owner did not refuse operation with {expected.name}")
+
+
+def _verify_trusted_sessions(runner, epoch, storage):
+    from elnox_windows_session_wire import Operation, Refusal, TrustedSessions
+
+    binding = epoch.encode()
+    foreign_profile = binding[:100] + b"scout" + binding[105:]
+    _require_storage_refusal(storage, 1, Operation.CREATE, foreign_profile, Refusal.BINDING)
+    if epoch.epoch > 1:
+        stale = replace(epoch, epoch=epoch.epoch - 1).encode()
+        _require_storage_refusal(storage, 1, Operation.CREATE, stale, Refusal.BINDING)
+    runner._attach_admitted_sessions(TrustedSessions(*storage, epoch))
+    repository = runner.admitted_sessions
+    created = repository.create()
+    if (created["profile"] != epoch.profile or created["source"] != "local"
+            or not re.fullmatch(r"[a-f0-9]{32}", created["session_id"])):
+        raise RuntimeError("trusted repository created the wrong canonical session")
+    restored = repository.resume(created["session_id"])
+    if restored != {"session": created, "model": [], "display": []}:
+        raise RuntimeError("trusted repository did not commit its new session")
+    retained_id = f"elnox-runtime-transcript-{epoch.installation}"
+    retained = repository.resume(retained_id)
+    expected = (("user", "Fenko Windows storage fixture"), ("assistant", "Retained canonical reply"))
+    if retained["session"]["session_id"] != retained_id or retained["session"]["end_reason"] != "desktop_close":
+        raise RuntimeError("trusted repository returned the wrong retained session")
+    for view in ("model", "display"):
+        if (tuple((row["role"], row["content"]) for row in retained[view]) != expected
+                or any(not row.get("_row_id") for row in retained[view])):
+            raise RuntimeError("trusted repository changed the canonical transcript projection")
+    _require_storage_refusal(storage, 2, Operation.CREATE, binding, Refusal.ORDER)
+    _require_storage_refusal(storage, 5, 255, binding, Refusal.OPERATION)
+    _require_storage_refusal(storage, 6, Operation.RESUME, binding, Refusal.INPUT, b"../state.db")
+    return hashlib.sha256(json.dumps(retained, sort_keys=True).encode()).hexdigest()
+
+
+async def _serve(listener, acknowledge, generation, installation, record, epoch, storage):
     started = perf_counter()
-    probe = ReadinessProbe(listener.getsockname()[1], generation, installation, epoch)
+    probe = ReadinessProbe(listener.getsockname()[1], generation, installation, epoch, storage)
     if epoch is not None:
+        record(f"trusted canonical transcript digest {probe.transcript_digest}")
         record(f"real GatewayRunner profile construction completed in {round((perf_counter() - started) * 1000)} ms")
     config = uvicorn.Config(probe, http="h11", ws="none", lifespan="off", log_config=None,
                             proxy_headers=False, access_log=False, h11_max_incomplete_event_size=_HEADER_LIMIT,
@@ -146,7 +196,7 @@ async def _serve(listener, acknowledge, generation, installation, record, epoch)
     record("canonical ASGI readiness probe revoked grants and withdrew the listener")
 
 
-def verify(listener, acknowledge, generation, installation, record, *, epoch=None):
+def verify(listener, acknowledge, generation, installation, record, *, epoch=None, storage=None):
     # Reuse the canonical read path against a scratch-only, one-profile authority.
     # The worker receives no persistent profile directory or database handle.
     scratch = Path.cwd()
@@ -161,4 +211,4 @@ def verify(listener, acknowledge, generation, installation, record, *, epoch=Non
         tempfile.tempdir = root
         if Path.home() != scratch or Path(tempfile.gettempdir()) != scratch:
             raise RuntimeError("confined profile imports require the admitted scratch home")
-    run(lambda _idle: _serve(listener, acknowledge, generation, installation, record, epoch))
+    run(lambda _idle: _serve(listener, acknowledge, generation, installation, record, epoch, storage))

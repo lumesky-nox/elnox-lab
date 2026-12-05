@@ -898,10 +898,17 @@ static DWORD publish_confined_listener(ProviderChannel *channel, DWORD worker, e
     return error;
 }
 
+typedef struct {
+    HANDLE owner;
+    HANDLE request;
+    HANDLE reply;
+} SessionPipes;
+
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                   unsigned short port, const wchar_t *profile, unsigned short provider_port, const char *proof,
-                  wchar_t *python_root, enum fixture_mode mode, HANDLE storage_owner)
+                  wchar_t *python_root, enum fixture_mode mode, SessionPipes *sessions)
 {
+    HANDLE storage_owner = sessions ? sessions->owner : NULL;
     BOOL python_listener = mode == PYTHON_LISTENER_PROBE || mode == PYTHON_IOCP_PROBE || uses_asgi(mode);
     BOOL broker = python_root == NULL || mode == PYTHON_STREAM_PROBE || python_listener;
     char generation[GENERATION_SIZE];
@@ -926,7 +933,8 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     PROCESS_INFORMATION child = {0};
     HANDLE job = NULL, unlisted = INVALID_HANDLE_VALUE;
     HANDLE request_read = NULL, request_write = NULL, reply_read = NULL, reply_write = NULL;
-    HANDLE allowed[2];
+    HANDLE allowed[4];
+    size_t allowed_count = 2;
     PWSTR sid_text = NULL, container_local = NULL;
     SIZE_T size = 0;
     BOOL attributes_ready = FALSE;
@@ -976,6 +984,11 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
             goto failed;
         allowed[0] = request_write;
         allowed[1] = reply_read;
+        if (sessions) {
+            allowed[2] = sessions->request;
+            allowed[3] = sessions->reply;
+            allowed_count = 4;
+        }
     }
 
     phase = L"initialize worker creation attributes";
@@ -995,7 +1008,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
         || !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
                                       &child_policy, sizeof(child_policy), NULL, NULL)
         || (broker && !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                                 allowed, sizeof(allowed), NULL, NULL)))
+                                                 allowed, allowed_count * sizeof(*allowed), NULL, NULL)))
         goto failed;
 
     phase = L"resolve AppContainer application data";
@@ -1011,12 +1024,19 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     phase = L"construct isolated startup configuration";
     UINT root_length = GetSystemWindowsDirectoryW(system_root, (UINT)LENGTH(system_root));
     int command_length;
-    if (mode == PYTHON_STREAM_PROBE || python_listener) {
+    if (sessions) {
+        command_length = swprintf_s(command, LENGTH(command),
+                                    L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls epoch %llu %llu",
+                                    image, python_root, foreign, (unsigned long long)(uintptr_t)request_write,
+                                    (unsigned long long)(uintptr_t)reply_read, generation_text,
+                                    (unsigned long long)(uintptr_t)sessions->request,
+                                    (unsigned long long)(uintptr_t)sessions->reply);
+    } else if (mode == PYTHON_STREAM_PROBE || python_listener) {
         command_length = swprintf_s(command, LENGTH(command),
                                     L"\"%ls\" -I -S -B \"%ls\\bootstrap.py\" \"%ls\" %llu %llu %ls%ls",
                                     image, python_root, foreign, (unsigned long long)(uintptr_t)request_write,
                                     (unsigned long long)(uintptr_t)reply_read, generation_text,
-                                    mode == PYTHON_EPOCH_PROBE ? L" epoch" : mode == PYTHON_ASGI_PROBE ? L" asgi"
+                                    mode == PYTHON_ASGI_PROBE ? L" asgi"
                                     : mode == PYTHON_IOCP_PROBE ? L" iocp"
                                     : python_listener ? L" listener" : L"");
     } else if (broker) {
@@ -1044,6 +1064,11 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
                         CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
                         environment, scratch, &startup.StartupInfo, &child))
         goto failed;
+    if (sessions) {
+        CloseHandle(sessions->request);
+        CloseHandle(sessions->reply);
+        sessions->request = sessions->reply = NULL;
+    }
     if (broker) {
         CloseHandle(request_write);
         request_write = NULL;
@@ -1156,22 +1181,34 @@ finish:
     return error || exit_code ? 1 : 0;
 }
 
+static HANDLE parse_handle(const wchar_t *text)
+{
+    wchar_t *end;
+    unsigned long long value = wcstoull(text, &end, 10);
+    return !*text || *end || !value ? NULL : (HANDLE)(uintptr_t)value;
+}
+
 int wmain(int argc, wchar_t **argv)
 {
-    if (argc == 8 && !wcscmp(argv[1], L"--python-epoch")) {
+    if (argc == 10 && !wcscmp(argv[1], L"--python-epoch")) {
         BYTE epoch_offer[EPOCH_OFFER_SIZE], extra;
         HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-        wchar_t *end;
-        HANDLE owner = (HANDLE)(uintptr_t)wcstoull(argv[7], &end, 10);
+        SessionPipes sessions = {parse_handle(argv[7]), parse_handle(argv[8]), parse_handle(argv[9])};
         DWORD count;
-        if (!owner || *end || !SetHandleInformation(owner, HANDLE_FLAG_INHERIT, 0)
-            || WaitForSingleObject(owner, 0) != WAIT_TIMEOUT
+        if (!sessions.owner || !sessions.request || !sessions.reply || sessions.request == sessions.reply
+            || GetFileType(sessions.request) != FILE_TYPE_PIPE || GetFileType(sessions.reply) != FILE_TYPE_PIPE
+            || !SetHandleInformation(sessions.owner, HANDLE_FLAG_INHERIT, 0)
+            || WaitForSingleObject(sessions.owner, 0) != WAIT_TIMEOUT
             || read_exact(input, epoch_offer, sizeof(epoch_offer))
             || ReadFile(input, &extra, 1, &count, NULL) || GetLastError() != ERROR_BROKEN_PIPE)
             return 1;
         int result = launch(argv[2], argv[4], argv[5], 0, argv[6], 0, (const char *)epoch_offer,
-                            argv[3], PYTHON_EPOCH_PROBE, owner);
-        CloseHandle(owner);
+                            argv[3], PYTHON_EPOCH_PROBE, &sessions);
+        CloseHandle(sessions.owner);
+        if (sessions.request)
+            CloseHandle(sessions.request);
+        if (sessions.reply)
+            CloseHandle(sessions.reply);
         return result;
     }
     if (argc == 7 && !wcscmp(argv[1], L"--python"))

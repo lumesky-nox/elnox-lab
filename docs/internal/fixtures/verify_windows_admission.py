@@ -925,6 +925,8 @@ def _epoch_command(prefix, source, nonce):
 
 @contextmanager
 def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery):
+    import msvcrt
+
     command = _epoch_command(prefix, source, nonce)
     if recovery is not None:
         command.extend(("--recovery", recovery))
@@ -946,7 +948,14 @@ def _trusted_epoch(prefix, source, install_id, nonce, protocol, recovery):
                 raise RuntimeError("trusted storage exited before handing off its durable epoch")
             epoch = protocol["EpochOffer"].decode(raw, installation=install_id, generation=nonce)
             print(f"Trusted canonical epoch {epoch.epoch} ready in {round((time.monotonic() - started) * 1000)} ms.")
-            yield epoch, owner.pid, interrupt
+            handles = (msvcrt.get_osfhandle(owner.stdin.fileno()), msvcrt.get_osfhandle(owner.stdout.fileno()))
+            for handle in handles:
+                os.set_handle_inheritable(handle, True)
+            try:
+                yield epoch, owner.pid, interrupt, handles
+            finally:
+                for handle in handles:
+                    os.set_handle_inheritable(handle, False)
         except (OSError, RuntimeError, ValueError) as exc:
             if owner.poll() is None:
                 owner.kill()
@@ -976,16 +985,16 @@ def _reject_contending_epoch(prefix, source):
 def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows, foreign, installation):
     protocol = runpy.run_path(str(SOURCE / "elnox_windows_epoch.py"))
 
-    previous = stale = None
+    previous = stale = transcript = None
     for attempt, recovery in enumerate((None, "seed", "verify"), start=1):
         scratch = generation / f"python-epoch-{attempt}"
         scratch.mkdir(mode=0o700)
         nonce = uuid4().hex
-        with (_trusted_epoch(prefix, source, installation, nonce, protocol, recovery) as (epoch, pid, interrupt),
+        with (_trusted_epoch(prefix, source, installation, nonce, protocol, recovery) as (epoch, pid, interrupt, handles),
               _live_worker(windows, pid, inherit=True) as (_, watch)):
             cmd = [launcher, "--python-epoch", runtime / "pythonw.exe", runtime, scratch, foreign,
-                   f"elnox.listener.{nonce}", str(watch)]
-            startup = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [watch]})
+                   f"elnox.listener.{nonce}", str(watch), *(str(handle) for handle in handles)]
+            startup = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [watch, *handles]})
             if previous is not None:
                 if epoch.epoch != previous.epoch + 1 or epoch.instance == previous.instance:
                     raise RuntimeError("fresh trusted storage generation did not advance its durable epoch and instance")
@@ -995,16 +1004,21 @@ def _verify_durable_epoch(prefix, source, launcher, runtime, generation, windows
                     _reject_stale_epoch(cmd, generation, windows, startup, previous)
             stale, _ = _verify_asgi_readiness(cmd, scratch, windows, nonce, installation, stale, epoch=epoch,
                                              startupinfo=startup, stop_storage=interrupt if recovery == "seed" else None)
+            digest = _attestation(_listener_worker_report(scratch).splitlines(), "trusted canonical transcript digest ")
+            if transcript is not None and digest != transcript:
+                raise RuntimeError("the confined runner read different canonical transcript bytes after restart")
+            transcript = digest
             if recovery is None:
                 _reject_contending_epoch(prefix, source)
             previous = epoch
     print("Confined profile readiness advanced after storage-owner death and refused a previous-generation epoch offer.")
+    print("The confined runner created canonical sessions and recovered matching retained transcript projections across epochs.")
 
 
 def _reject_stale_epoch(command, generation, windows, startup, previous):
     scratch = generation / "python-epoch-stale"
     scratch.mkdir(mode=0o700)
-    rejected = [*command[:4], scratch, command[5], f"elnox.listener.{uuid4().hex}", command[-1]]
+    rejected = [*command[:4], scratch, command[5], f"elnox.listener.{uuid4().hex}", *command[7:]]
     with windows.checked(scratch, directory=True, share_write=True):
         result = subprocess.run(rejected, cwd=command[0].parent, env=_environment(), startupinfo=startup,
                                 input=previous.encode(), capture_output=True, timeout=15, check=False)
