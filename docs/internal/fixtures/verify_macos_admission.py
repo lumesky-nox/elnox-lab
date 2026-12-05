@@ -1,16 +1,30 @@
-"""Exercise existing Darwin receipt admission on a disposable native host."""
+"""Exercise Darwin receipt admission and listener custody on a disposable native host."""
 
 import argparse
+from contextlib import ExitStack, chdir
+import ctypes
+import errno
 import json
 import os
 from pathlib import Path
 import platform
 import runpy
+import select
+import socket
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-SOURCE = Path(__file__).resolve().parents[3]
+SCRIPT = Path(__file__).resolve()
+SOURCE = SCRIPT.parents[3]
+CONTROL = "control.sock"
+LOOPBACK = "127.0.0.1"
+LISTENER_REPLY = b"elnox-darwin-listener"
+
+# Darwin sys/un.h. CPython does not expose LOCAL_PEERPID.
+SOL_LOCAL = 0
+LOCAL_PEERPID = 2
 
 
 def _run(bundle, *arguments, descriptors=()):
@@ -24,6 +38,142 @@ def _refused(bundle, expected, *arguments):
     result = _run(bundle, *arguments)
     if result.returncode != 1 or result.stdout or expected not in result.stderr:
         raise RuntimeError(f"macOS admission did not refuse {expected!r}: {result.stderr.strip()}")
+
+
+def _is_peer(channel, pid):
+    getpeereid = ctypes.CDLL(None, use_errno=True).getpeereid
+    getpeereid.argtypes = (ctypes.c_int, ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_uint))
+    getpeereid.restype = ctypes.c_int
+    uid, gid = ctypes.c_uint(), ctypes.c_uint()
+    if getpeereid(channel.fileno(), ctypes.byref(uid), ctypes.byref(gid)) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+    reported = channel.getsockopt(SOL_LOCAL, LOCAL_PEERPID), uid.value, gid.value
+    return reported == (pid, os.geteuid(), os.getegid())
+
+
+def _serve_listener(listener, owner_fd):
+    while True:
+        ready, _, _ = select.select((owner_fd, listener), (), (), 20)
+        if owner_fd in ready:
+            if os.read(owner_fd, 1):
+                raise RuntimeError("macOS listener received unexpected owner data")
+            return
+        if listener not in ready:
+            raise RuntimeError("macOS listener waited too long for owner withdrawal")
+        connection, _ = listener.accept()
+        with connection:
+            connection.settimeout(5)
+            connection.sendall(LISTENER_REPLY)
+
+
+def _listener_worker(owner_pid, owner_fd, port):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+        channel.settimeout(10)
+        channel.connect(CONTROL)
+        if (channel.recv(1) != b"?" or os.getppid() != owner_pid or not _is_peer(channel, owner_pid)
+                or os.getppid() != owner_pid):
+            raise RuntimeError("macOS listener worker refused the supervisor")
+        channel.sendall(b"+")
+        offer, descriptors, flags, _ = socket.recv_fds(channel, 1, 1)
+        if offer != b"L" or len(descriptors) != 1 or flags & socket.MSG_CTRUNC:
+            for descriptor in descriptors:
+                os.close(descriptor)
+            raise RuntimeError("macOS listener worker refused the descriptor offer")
+        with socket.socket(fileno=descriptors[0]) as listener:
+            listener.set_inheritable(False)
+            if (listener.family != socket.AF_INET or listener.type != socket.SOCK_STREAM
+                    or not listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+                    or listener.getsockname() != (LOOPBACK, port)):
+                raise RuntimeError("macOS listener worker refused the offered socket")
+            channel.sendall(b"+")
+            channel.close()
+            _serve_listener(listener, owner_fd)
+
+
+def _transfer_listener(control, listener, worker, other_peer):
+    if not _is_peer(other_peer, os.getpid()) or _is_peer(other_peer, worker.pid):
+        raise RuntimeError("macOS supervisor could not distinguish a different same-account peer")
+    connection, _ = control.accept()
+    with connection:
+        connection.settimeout(10)
+        if not _is_peer(connection, worker.pid) or worker.poll() is not None:
+            raise RuntimeError("macOS supervisor refused a peer outside its live child")
+        connection.sendall(b"?")
+        if connection.recv(1) != b"+" or worker.poll() is not None:
+            raise RuntimeError("macOS listener worker did not authenticate its supervisor")
+        if socket.send_fds(connection, [b"L"], [listener.fileno()]) != 1 or connection.recv(1) != b"+":
+            raise RuntimeError("macOS listener worker did not accept custody")
+
+
+def _exercise_listener(prefix):
+    bootstrap = runpy.run_path(str(prefix / "code/elnox_bootstrap.py"))
+    with (TemporaryDirectory(prefix="listener-", dir=prefix.parent) as directory,
+          chdir(directory),
+          ExitStack() as descriptors,
+          socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as control,
+          socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener):
+        directory_fd = bootstrap["_open_probe_directory"](".", os.getuid())
+        descriptors.callback(os.close, directory_fd)
+        if stat.S_IMODE(os.fstat(directory_fd).st_mode) != 0o700:
+            raise RuntimeError("macOS listener control directory must be private to its owner")
+        # A relative address stays below Darwin's sockaddr_un limit even on a long runner path.
+        control.bind(CONTROL)
+        control.listen()
+        control.settimeout(10)
+        listener.bind((LOOPBACK, 0))
+        listener.listen()
+        address = listener.getsockname()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as decoy:
+            decoy.settimeout(5)
+            decoy.connect(CONTROL)
+            other_peer, _ = control.accept()
+            with other_peer:
+                _handoff_listener(control, listener, address, other_peer)
+
+
+def _handoff_listener(control, listener, address, other_peer):
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(read_fd, "rb") as lifetime, os.fdopen(write_fd, "wb") as owner:
+        worker = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-B", SCRIPT, "--arch", platform.machine(),
+             "--listener-worker", str(os.getpid()), str(read_fd), str(address[1])],
+            env={}, pass_fds=(read_fd,), stdin=subprocess.DEVNULL,
+        )
+        lifetime.close()
+        try:
+            _transfer_listener(control, listener, worker, other_peer)
+            listener.close()
+            _verify_live_listener(address)
+        finally:
+            owner.close()
+            try:
+                status = worker.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+                worker.wait(timeout=10)
+                raise
+        if status:
+            raise RuntimeError(f"macOS listener worker exited with status {status}")
+    try:
+        with socket.create_connection(address, timeout=5):
+            raise RuntimeError("macOS listener remained available after owner withdrawal")
+    except ConnectionRefusedError:
+        pass
+
+
+def _verify_live_listener(address):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as contender:
+        try:
+            contender.bind(address)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+        else:
+            raise RuntimeError("macOS allowed a second socket to bind the transferred listener")
+    with socket.create_connection(address, timeout=5) as client, client.makefile("rb") as stream:
+        if stream.read(len(LISTENER_REPLY) + 1) != LISTENER_REPLY:
+            raise RuntimeError("macOS worker did not serve the transferred listener")
 
 
 def verify(root):
@@ -70,12 +220,17 @@ def verify_source_install(root):
     saved = state / "retained"
     saved.write_bytes(b"macOS fixture preference")
     before = json.loads((prefix / "code/.elnox-install.json").read_bytes())
+    data = prefix / ".elnox"
+    marker = data / ".elnox-default-agents.json"
+    initial_roster = marker.read_bytes()
     setup()
     setup("--enroll-desktop-state")
     after = json.loads((prefix / "code/.elnox-install.json").read_bytes())
-    profiles = (prefix / ".elnox/profiles").iterdir()
+    profiles = (data / "profiles").iterdir()
+    expected = ["fenko", "scout", "echo", "null"]
     if (before != after or saved.read_bytes() != b"macOS fixture preference"
-            or {path.name for path in profiles} != {"fenko", "scout", "echo", "null"}):
+            or marker.read_bytes() != initial_roster or json.loads(initial_roster)["defaults"] != expected
+            or {path.name for path in profiles} != set(expected)):
         raise RuntimeError("macOS source setup changed the roster, receipt or desktop state")
 
     first = os.open(state, os.O_DIRECTORY | os.O_RDONLY)
@@ -87,6 +242,7 @@ def verify_source_install(root):
         rejected = _run(prefix, "--lease-desktop-state", str(contender), descriptors=(contender,))
         if rejected.returncode != 1 or "already leased" not in rejected.stderr:
             raise RuntimeError(f"macOS accepted a competing state lease: {rejected.stderr}")
+        _exercise_listener(prefix)
     finally:
         os.close(first)
         os.close(contender)
@@ -106,16 +262,21 @@ def verify_source_install(root):
     if list(peer.iterdir()) != [sentinel] or sentinel.read_bytes() != original:
         raise RuntimeError("macOS source setup modified the Hermes peer")
     print("macOS source installation, protected roster, enrolled lease and ACL refusal passed")
+    print("macOS exact peer identity, listener custody and withdrawal on owner pipe closure passed")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=("arm64", "x86_64"), required=True)
+    parser.add_argument("--listener-worker", type=int, nargs=3, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "darwin" or not os.getuid() or os.getuid() != os.geteuid():
         parser.error("native unelevated macOS is required")
     if platform.machine() != args.arch or os.uname().machine != args.arch:
         parser.error(f"expected native {args.arch} macOS, got {platform.machine()}")
+    if args.listener_worker is not None:
+        _listener_worker(*args.listener_worker)
+        return
     with TemporaryDirectory(prefix="elnox-macos-receipt-") as scratch:
         root = Path(scratch).resolve(strict=True)
         verify(root)
