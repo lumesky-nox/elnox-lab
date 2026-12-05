@@ -4,13 +4,17 @@ read-only reader, and health and location answered without opening a store."""
 from __future__ import annotations
 
 import asyncio
+from contextlib import closing
+import sqlite3
 
 import pytest
 
 import persistence_assembly
 from hermes_constants import get_hermes_home, hermes_home_key
 from persistence import ProfileScope, StorageHealth, StorageProbe, StorageState, StoreUnavailable
+from persistence.core.errors import PersistenceError
 from persistence.sqlite import _registry
+from persistence.sqlite._schema_ddl import SCHEMA_SQL
 from tests.persistence_sqlite.conftest import profile_home
 from tests.fixtures.storage_holder import raw_holder
 
@@ -41,6 +45,41 @@ def test_handles_on_one_profile_share_a_backend_and_release_on_close():
     assert _registry.stats()["live_generations"] == 0 and persistence_assembly._shared == {}
     with persistence_assembly.open_persistence(scope) as third:
         assert third.state_meta.get("k") == "v"
+
+
+def test_leased_writer_reconciles_a_legacy_wal_store_in_place():
+    home = profile_home("leased")
+    database = home / "state.db"
+    scope = persistence_assembly.profile_scope(home=home)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        connection.executescript(SCHEMA_SQL)
+        connection.execute("ALTER TABLE sessions DROP COLUMN last_read_at")
+        connection.execute("INSERT INTO state_meta (key, value) VALUES ('lease', 'retained')")
+    before = database.stat()
+    with persistence_assembly.open_leased_sqlite_writer(scope, database) as writer:
+        assert writer.state_meta.get("lease") == "retained"
+    with persistence_assembly.open_persistence_reader(database, check_drift=True) as reader:
+        assert reader.state_meta.get("lease") == "retained"
+    after = database.stat()
+    assert (after.st_dev, after.st_ino) == (before.st_dev, before.st_ino)
+
+
+@pytest.mark.parametrize("state", ["missing", "empty", "rollback"])
+def test_leased_writer_refuses_unadmitted_store_without_changing_files(state):
+    home = profile_home("leased")
+    database = home / "state.db"
+    scope = persistence_assembly.profile_scope(home=home)
+    if state == "empty":
+        database.touch()
+    elif state == "rollback":
+        with closing(sqlite3.connect(database)) as connection:
+            assert connection.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",)
+            connection.execute("CREATE TABLE retained (value TEXT)")
+    before = {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()}
+    with pytest.raises(PersistenceError), persistence_assembly.open_leased_sqlite_writer(scope, database):
+        pytest.fail("unknown database state was admitted to the leased writer")
+    assert {path.name: path.read_bytes() for path in home.iterdir() if path.is_file()} == before
 
 
 def test_a_closed_handle_refuses_use_while_another_handle_holds_the_backend():

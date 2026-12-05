@@ -38,16 +38,33 @@ def _assert_replacement_refused(paths):
         raise RuntimeError(f"live {path.name} could be replaced during canonical persistence")
 
 
-def _write(windows, database, session_id, pin_wal):
-    from persistence_assembly import open_persistence, profile_scope
+@contextmanager
+def _open_canonical_writer(windows, database, scope, pin_wal, *, before_open=None):
+    from persistence_assembly import open_leased_sqlite_writer
 
-    with open_persistence(profile_scope(home=database.parent)) as store:
-        with pin_wal(windows, database, lambda _: store.ready(), close=store.close) as sidecars:
-            _assert_replacement_refused(sidecars)
-            identities = _sidecar_identities(windows, database)
-            _checkpoint_with_reader(store, database, session_id)
-            if _sidecar_identities(windows, database) != identities:
-                raise RuntimeError("Windows changed a pinned sidecar during PASSIVE checkpoint")
+    with ExitStack() as resources:
+        store = None
+
+        def initialize(existing):
+            nonlocal store
+            if before_open is not None:
+                before_open(existing)
+            store = resources.enter_context(open_leased_sqlite_writer(scope, database))
+
+        with pin_wal(windows, database, initialize, close=resources.close) as sidecars:
+            yield store, sidecars
+
+
+def _write(windows, database, session_id, pin_wal):
+    from persistence_assembly import profile_scope
+
+    scope = profile_scope(home=database.parent)
+    with _open_canonical_writer(windows, database, scope, pin_wal) as (store, sidecars):
+        _assert_replacement_refused(sidecars)
+        identities = _sidecar_identities(windows, database)
+        _checkpoint_with_reader(store, database, session_id)
+        if _sidecar_identities(windows, database) != identities:
+            raise RuntimeError("Windows changed a pinned sidecar during PASSIVE checkpoint")
     return {"session_id": session_id, "rows": len(CONVERSATION), "sidecars": identities}
 
 
@@ -262,21 +279,20 @@ def _authority(windows, database, installation, generation, offer_output, pin_wa
     from persistence import SessionId
     from persistence.authority.bindings import local_session_id
     from persistence.conversation.sessions import NewSession
-    from persistence_assembly import open_persistence, profile_scope, store_location
+    from persistence_assembly import profile_scope, store_location
 
     home = database.parent
     scope = profile_scope(home=home)
     if scope.name != EpochOffer.profile or scope.profile_dir != home or store_location(scope) != database:
         raise RuntimeError("Windows canonical storage scope differs from the enrolled Fenko profile")
     instance = uuid4().hex
-    with (_profile_ownership(windows, home), open_persistence(scope) as store, ExitStack() as pins):
-        def initialize(existing):
-            if recovery in {"verify", "turn-recover"} and len(existing) != 2:
-                raise RuntimeError("Windows canonical crash did not retain both sidecars before reopening")
-            _assert_replacement_refused(existing)
-            store.ready()
+    def check_startup_pair(existing):
+        if recovery in {"verify", "turn-recover"} and len(existing) != 2:
+            raise RuntimeError("Windows canonical crash did not retain both sidecars before reopening")
+        _assert_replacement_refused(existing)
 
-        sidecars = pins.enter_context(pin_wal(windows, database, initialize, close=store.close))
+    with (_profile_ownership(windows, home),
+          _open_canonical_writer(windows, database, scope, pin_wal, before_open=check_startup_pair) as (store, sidecars)):
         _assert_replacement_refused(sidecars)
         epoch = store.runtime.begin_epoch(instance_id=instance)
         recovered = store.admissions.recover(epoch=epoch)

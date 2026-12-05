@@ -267,6 +267,29 @@ def open_persistence(scope: ProfileScope, *, eager: bool = False) -> Persistence
 
 
 @contextmanager
+def open_leased_sqlite_writer(scope: ProfileScope, database: Path) -> Iterator[Persistence]:
+    """Open an existing WAL store for the caller holding its exclusive native lease.
+
+    The caller keeps the verified native handles live across this context. The
+    dedicated holder has the canonical repositories and skips inherited startup
+    quarantine and automatic schema repair.
+    """
+    from persistence.sqlite import SQLiteBackend
+    from persistence.sqlite._backend import _home_bound, translated
+    from persistence.sqlite._holder import StoreHolder
+
+    if database != scope.profile_dir / "state.db":
+        raise ValueError("leased database does not match the profile's state.db")
+    _provider_for_home(scope.profile_dir)
+    with _home_bound(scope.profile_dir), translated():
+        holder = StoreHolder(database, leased_wal=True)
+    with holder:
+        backend = SQLiteBackend.lending(scope.hermes_home_key, holder)
+        with Persistence(scope, read_only=False, bind=lambda: backend.open(scope), release=backend.close) as store:
+            yield store
+
+
+@contextmanager
 def open_persistence_reader(target: str | Path, *, patience_s: Optional[float] = None,
                             check_drift: bool = False) -> Iterator[Persistence]:
     """An owned, read-only handle over one target, closed on exit or by its ``close``.

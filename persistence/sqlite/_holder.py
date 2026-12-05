@@ -297,10 +297,11 @@ class StoreHolder:
             logger.warning("%s close failed for %s: %s", label, self.db_path, exc)
 
     def __init__(self, db_path: Path, read_only: bool = False, *, creation_site: Optional[str] = None,
-                 read_patience_s: Optional[float] = None, check_drift: bool = False):
+                 read_patience_s: Optional[float] = None, check_drift: bool = False, leased_wal: bool = False):
         self.db_path = db_path
         _ensure_test_isolation(self.db_path)  # before any connection/pragma/mkdir
         self.read_only = read_only
+        self._leased_wal = leased_wal
         # The lock wait a read-only holder opens its one connection with; the reads it serves inherit it.
         self._read_busy_timeout_s = _READ_BUSY_TIMEOUT_S if read_patience_s is None else read_patience_s
         # A browse's read-only open: also refuses a store behind the declared schema (DeclarativeDrift).
@@ -402,8 +403,21 @@ class StoreHolder:
                 _register_test_instance(self)
 
     def _open_writer(self) -> None:
+        if self._leased_wal:
+            self._connect_and_init_with_lock_patience()
+        else:
+            self._open_writer_with_repair()
+        # FTS optimization is OPT-IN (`hermes db optimize`); no background worker races session lifecycle.
+        self._ensure_db_file_generation()
+        if self._wal_active:
+            # OFD copies of the two POSIX locks that keep a sibling's close from unlinking this WAL
+            # generation: any in-process open()/close() of state.db or -shm cancels SQLite's own
+            # (howtocorrupt §2.2); these survive it. Lifted in close().
+            self._wal_lock_guard = _lockguard.hold(self.db_path)
+
+    def _open_writer_with_repair(self) -> None:
         """Writable open: preflight, zero-byte quarantine, connect + schema (one in-place repair of a
-        malformed sqlite_master), generation stamp."""
+        malformed sqlite_master)."""
         # Never materialize a deleted/archived named profile's home: a multiplexer or Desktop backend
         # still holding the profile's route would otherwise re-scaffold it on the next turn (#94590).
         mkdir_under_hermes_home(self.db_path.parent)
@@ -445,13 +459,6 @@ class StoreHolder:
             if not repair_state_db_schema(self.db_path).get("repaired"):
                 raise
             self._connect_and_init_with_lock_patience()
-        # FTS optimization is OPT-IN (`hermes db optimize`); no background worker races session lifecycle.
-        self._ensure_db_file_generation()
-        if self._wal_active:
-            # OFD copies of the two POSIX locks that keep a sibling's close from unlinking this WAL
-            # generation: any in-process open()/close() of state.db or -shm cancels SQLite's own
-            # (howtocorrupt §2.2); these survive it. Lifted in close().
-            self._wal_lock_guard = _lockguard.hold(self.db_path)
 
     def _open_read_only(self) -> None:
         """Read-only attach for cross-profile aggregation: no schema init, NO write
@@ -525,17 +532,24 @@ class StoreHolder:
         """Connect + WAL/pragma setup for a writer connection (no schema init). Short timeout:
         jittered application-level retry handles contention, not SQLite's busy handler;
         isolation_level=None: explicit BEGIN IMMEDIATE."""
-        conn = _connect_tracked_db(
-            str(self.db_path), check_same_thread=False, timeout=1.0, isolation_level=None,
-        )
+        target = f"{self.db_path.as_uri()}?mode=rw" if self._leased_wal else str(self.db_path)
+        conn = _connect_tracked_db(target, uri=self._leased_wal, check_same_thread=False,
+                                   timeout=1.0, isolation_level=None)
         try:
             conn.row_factory = sqlite3.Row
-            mode = apply_wal_with_fallback(conn, db_label="state.db")
+            if self._leased_wal:
+                if _on_disk_journal_mode(conn) != "wal":
+                    raise sqlite3.DatabaseError("leased state.db requires an existing WAL database")
+                mode = apply_wal_with_fallback(conn, db_label="state.db", require_wal=True)
+            else:
+                mode = apply_wal_with_fallback(conn, db_label="state.db")
             # "wal" is also the *assumed* mode when the on-disk probe was blocked by a concurrent opener
             # (#86515): the lock-free mode=ro read pool needs a confirmed WAL header, so confirm it here.
             # Unknown -> reads queue on the writer lock (slow but correct) instead of racing SQLITE_BUSY
             # on a file that may really be in rollback-journal mode.
             self._wal_active = mode == "wal" and _on_disk_journal_mode(conn) == "wal"
+            if self._leased_wal and not self._wal_active:
+                raise sqlite3.DatabaseError("leased state.db could not verify WAL mode")
             # Existing WAL/SHM files may predate the main-file hardening;
             # normalize any sidecars that became visible during WAL setup.
             _secure_state_db_files(self.db_path)
@@ -552,7 +566,7 @@ class StoreHolder:
         refuse_deleted_wal_generation(self.db_path)
         # Create/tighten the main database before sqlite3.connect() so a
         # permissive process umask can never expose a fresh profile store.
-        _secure_state_db_files(self.db_path, create_main=True)
+        _secure_state_db_files(self.db_path, create_main=not self._leased_wal)
         self._conn = self._open_writer_conn()
         _init_schema(self)
 
@@ -782,9 +796,10 @@ class StoreHolder:
         set ``_conn = None`` while a worker still had a transcript flush to land).
         Loud (WARNING) and bounded (only after an explicit close()). Caller holds
         ``self._lock``. No _init_schema: no DDL races with siblings during teardown."""
-        if self.read_only:
+        if self.read_only or self._leased_wal:
+            handle = "read-only handle" if self.read_only else "leased writer"
             raise sqlite3.ProgrammingError(
-                f"SessionDB for {self.db_path} was closed (read-only handle); "
+                f"SessionDB for {self.db_path} was closed ({handle}); "
                 f"cannot serve a {context} after close()"
             )
         # A reopen resolves the PATH again: a replaced file would be written through stale WAL/shm
@@ -927,7 +942,7 @@ class StoreHolder:
                             self._raise_if_db_replaced()
                     # Corrupt FTS shadow tables fail every write via the sync triggers while canonical
                     # rows are intact: detach the derived indexes atomically and retry (never rebuild here).
-                    if _enter_fts_fail_open(self, exc, deadline=deadline, patience_s=patience_s):
+                    if not self._leased_wal and _enter_fts_fail_open(self, exc, deadline=deadline, patience_s=patience_s):
                         continue
                     # What survives both checks is structural damage: quarantine.
                     if self._is_structural_corruption_error(exc):
