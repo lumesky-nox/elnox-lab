@@ -107,7 +107,7 @@ def install(fixture: Fixture, *, external: bool = False):
         cli("install", "parity-proof", "--no-enable")
     row = listing()["parity-proof"]
     assert not row["enabled"] and row["tools"] == 0, row
-    assert (fixture.target / "version.txt").read_text(encoding="utf-8") == "1.0.0"
+    assert (fixture.target / "version.txt").read_bytes() == b"1.0.0"
     assert not (fixture.target / "outside.txt").exists()
 
 
@@ -122,7 +122,7 @@ def enable(fixture: Fixture):
 
 def update(fixture: Fixture):
     cli("update", "parity-proof")
-    assert (fixture.target / "version.txt").read_text(encoding="utf-8") == "1.0.1"
+    assert (fixture.target / "version.txt").read_bytes() == b"1.0.1"
     meta = json.loads((fixture.profile / "plugins/.install-metadata.json").read_bytes())["parity-proof"]
     assert meta["revision"] == meta["catalog"]["pin"] == fixture.pins["second"]
     with plugin_db("parity-proof") as conn:

@@ -79,17 +79,18 @@ def test_native_audit_limits_host_record_to_exact_defender_path_and_digest(tmp_p
     defender = program_data / "Microsoft/Windows Defender/Platform/defender-version/MpOav.dll"
     other = defender.with_name("another.dll")
     windows_temp = system / "Temp" / defender.name
-    for path in (defender, other, windows_temp):
+    nested_system = system / "System32" / "Tasks" / defender.name
+    for path in (defender, other, windows_temp, nested_system):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"fixture image")
     monkeypatch.setenv("SystemRoot", str(system))
     monkeypatch.setenv("ProgramData", str(program_data))
     pin = source.digest(b"fixture image")
     host_record = tmp_path / "host.json"
-    host_record.write_bytes(source.canonical_json({str(path): pin for path in (defender, other, windows_temp)}))
+    host_record.write_bytes(source.canonical_json({str(path): pin for path in (defender, other, windows_temp, nested_system)}))
 
     assert acceptance.windows_libraries([str(defender)], tmp_path / "stage", host_record, {}) == {str(defender): pin}
-    for path in (other, windows_temp):
+    for path in (other, windows_temp, nested_system):
         with pytest.raises(RuntimeError, match="unexpected native module"):
             acceptance.windows_libraries([str(path)], tmp_path / "stage", host_record, {})
     defender.write_bytes(b"changed fixture image")
