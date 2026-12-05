@@ -50,3 +50,48 @@ def test_refuses_foreign_installation_prefix_before_materializing(tmp_path):
     with pytest.raises(source.DistributionRefusal, match="existing product or peer root"):
         runtime.stage(tmp_path / "application.zip", tmp_path / "runtime.zip", "1" * 64, root)
     assert not list(root.iterdir())
+
+
+def test_native_audit_checks_each_path_with_the_same_basename(tmp_path, monkeypatch):
+    from scripts.elnox_winengine import acceptance
+
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    approved = stage / "extension.pyd"
+    approved.write_bytes(b"reviewed image")
+    foreign = tmp_path / approved.name
+    foreign.write_bytes(b"unreviewed image")
+    host_record = tmp_path / "host.json"
+    host_record.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("SystemRoot", str(tmp_path / "Windows"))
+    monkeypatch.setenv("ProgramData", str(tmp_path / "ProgramData"))
+    images = {approved.name: {"sha256": source.digest(approved.read_bytes())}}
+
+    with pytest.raises(RuntimeError, match="unexpected native module"):
+        acceptance.windows_libraries([str(foreign), str(approved)], stage, host_record, images)
+
+
+def test_native_audit_limits_host_record_to_exact_defender_path_and_digest(tmp_path, monkeypatch):
+    from scripts.elnox_winengine import acceptance
+
+    system = tmp_path / "Windows"
+    program_data = tmp_path / "ProgramData"
+    defender = program_data / "Microsoft/Windows Defender/Platform/defender-version/MpOav.dll"
+    other = defender.with_name("another.dll")
+    windows_temp = system / "Temp" / defender.name
+    for path in (defender, other, windows_temp):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture image")
+    monkeypatch.setenv("SystemRoot", str(system))
+    monkeypatch.setenv("ProgramData", str(program_data))
+    pin = source.digest(b"fixture image")
+    host_record = tmp_path / "host.json"
+    host_record.write_bytes(source.canonical_json({str(path): pin for path in (defender, other, windows_temp)}))
+
+    assert acceptance.windows_libraries([str(defender)], tmp_path / "stage", host_record, {}) == {str(defender): pin}
+    for path in (other, windows_temp):
+        with pytest.raises(RuntimeError, match="unexpected native module"):
+            acceptance.windows_libraries([str(path)], tmp_path / "stage", host_record, {})
+    defender.write_bytes(b"changed fixture image")
+    with pytest.raises(RuntimeError, match="unexpected native module"):
+        acceptance.windows_libraries([str(defender)], tmp_path / "stage", host_record, {})

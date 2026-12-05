@@ -84,7 +84,7 @@ jobs:
               }
             }
           }
-          ConvertTo-Json -InputObject $hostImages | Set-Content -LiteralPath "$lane\scratch\host-dlls.json" -Encoding ascii
+          ConvertTo-Json -InputObject $hostImages | Set-Content -LiteralPath "$lane\probe\host-dlls.json" -Encoding ascii
       - name: Run the full core and plugin lifecycle as a standard user
         shell: pwsh
         run: |
@@ -96,12 +96,15 @@ jobs:
           $user = New-LocalUser -Name $name -Password $password
           try {
             Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
-            icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)M" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
-            icacls.exe "$lane\stage" /grant:r "*$($user.SID):(OI)(CI)M" /T | Out-Null
+            icacls.exe $lane /inheritance:r /grant:r "*$($user.SID):(OI)(CI)RX" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+            New-Item -ItemType Directory -Path "$lane\stage\site" | Out-Null
+            foreach ($writable in @("$lane\stage\site", "$lane\scratch")) {
+              icacls.exe $writable /grant:r "*$($user.SID):(OI)(CI)M" | Out-Null
+            }
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-            $stdout = "$lane\native-stdout.log"
-            $stderr = "$lane\native-stderr.log"
+            $stdout = "$lane\scratch\native-stdout.log"
+            $stderr = "$lane\scratch\native-stderr.log"
             $arguments = @('-I', '-S', '-B', '-X', 'utf8', "$lane\probe\lane.py", "$lane\stage", "$lane\scratch", "$lane\git\cmd\git.exe", "$lane\stock")
             $process = Start-Process -FilePath "$lane\stage\python\python.exe" -WorkingDirectory "$lane\scratch" -Credential $credential -LoadUserProfile -PassThru -ArgumentList $arguments -RedirectStandardOutput $stdout -RedirectStandardError $stderr
             $finished = $process.WaitForExit(540000)
