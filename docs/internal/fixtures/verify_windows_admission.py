@@ -1425,6 +1425,60 @@ def _kill_supervisor(prefix, args, hold, validate, *, stdin=subprocess.DEVNULL):
     return evidence
 
 
+def _verify_sqlite_candidate(root, extension_digest):
+    import _sqlite3
+
+    library = Path(sys.base_prefix) / "DLLs"
+    extension = library / "_sqlite3.pyd"
+    dll = library / "sqlite3.dll"
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    kernel.GetModuleHandleW.argtypes = [w.LPCWSTR]
+    kernel.GetModuleHandleW.restype = w.HMODULE
+    kernel.GetModuleFileNameW.argtypes = [w.HMODULE, w.LPWSTR, w.DWORD]
+    kernel.GetModuleFileNameW.restype = w.DWORD
+    module = kernel.GetModuleHandleW(dll.name)
+    path = c.create_unicode_buffer(32768)
+    length = kernel.GetModuleFileNameW(module, path, len(path)) if module else 0
+    if not (0 < length < len(path) and Path(path.value).resolve(strict=True) == dll.resolve(strict=True)
+            and Path(_sqlite3.__file__).resolve(strict=True) == extension.resolve(strict=True)):
+        raise RuntimeError("SQLite resolved outside the approved interpreter DLL directory")
+    if (hashlib.sha256(extension.read_bytes()).hexdigest() != extension_digest
+            or hashlib.sha256(dll.read_bytes()).hexdigest() !=
+            "4b59d3cded9dc1608544160f3b4b10ac974c6ac0d6ffc23064e5f4c8dbd05aea"):
+        raise RuntimeError("SQLite engine or CPython extension differs from the diagnostic inventory")
+    if sys.version_info[:3] != (3, 13, 17) or sqlite3.sqlite_version != "3.54.1":
+        raise RuntimeError("SQLite must run in the pinned Windows CPython 3.13.17 diagnostic")
+    source_id, options = _exercise_sqlite_candidate(root)
+    print(f"SQLite candidate loaded {dll} with {extension} SHA-256 {extension_digest}")
+    print(f"SQLite candidate CPython 3.13.17 SQLite 3.54.1 source {source_id}; options {sorted(options)}")
+    print("SQLite candidate passed JSON, FTS5, WAL, checkpoint, rollback and backup reopen.")
+
+
+def _exercise_sqlite_candidate(root):
+    original, backup = root / "candidate.db", root / "candidate-backup.db"
+    with closing(sqlite3.connect(original)) as conn, closing(sqlite3.connect(backup)) as copy:
+        source_id, valid = conn.execute("SELECT sqlite_source_id(), json_valid('{}')").fetchone()
+        options = {row[0] for row in conn.execute("PRAGMA compile_options")}
+        if (not valid or not {"ENABLE_FTS5", "THREADSAFE=1"}.issubset(options)
+                or source_id != "2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76"
+                or conn.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",)):
+            raise RuntimeError("SQLite candidate did not report the expected source and capabilities")
+        conn.execute("CREATE VIRTUAL TABLE transcript USING fts5(content)")
+        conn.execute("INSERT INTO transcript VALUES ('Fenko')")
+        conn.commit()
+        conn.execute("INSERT INTO transcript VALUES ('uncommitted')")
+        conn.rollback()
+        if conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() != (0, 0, 0):
+            raise RuntimeError("SQLite candidate could not checkpoint the disposable WAL")
+        conn.backup(copy)
+    with closing(sqlite3.connect(backup)) as copy:
+        if (copy.execute("PRAGMA integrity_check").fetchone() != ("ok",)
+                or copy.execute("SELECT content FROM transcript WHERE transcript MATCH 'Fenko'").fetchall() != [("Fenko",)]
+                or copy.execute("SELECT COUNT(*) FROM transcript").fetchone() != (1,)):
+            raise RuntimeError("SQLite candidate did not restore the checkpointed committed records")
+    return source_id, options
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--electron-dir", type=Path)
@@ -1437,6 +1491,7 @@ def main():
     parser.add_argument("--canonical-digest")
     parser.add_argument("--canonical-wheelhouse", type=Path)
     parser.add_argument("--storage-source", type=Path)
+    parser.add_argument("--sqlite-candidate-extension")
     parser.add_argument("--crash-session-prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
@@ -1458,6 +1513,8 @@ def main():
         parser.error("canonical storage verification requires the native fixture")
     with TemporaryDirectory(prefix="elnox-windows-admission-") as scratch:
         root = Path(scratch).resolve(strict=True)
+        if args.sqlite_candidate_extension:
+            _verify_sqlite_candidate(root, args.sqlite_candidate_extension)
         verify(root)
         if args.electron_dir:
             _windows_window(root, args.electron_dir, args.bundle)

@@ -7,6 +7,10 @@ on:
         description: Collect temporary WFP diagnostics on the disposable host
         type: boolean
         default: false
+      sqlite_candidate:
+        description: Qualify the Alt 2 SQLite candidate in a disposable CPython 3.13 runtime
+        type: boolean
+        default: false
   push:
     branches: [elnox-development, engineering/windows-canonical-worker, engineering/windows-canonical-takeover, engineering/windows-canonical-integration, engineering/windows-gateway-runtime]
     paths:
@@ -103,6 +107,7 @@ jobs:
         shell: pwsh
         env:
           ELNOX_CAPTURE_WFP: ${{ inputs.capture_wfp || false }}
+          ELNOX_SQLITE_CANDIDATE: ${{ inputs.sqlite_candidate || false }}
         run: |
           $ErrorActionPreference = 'Stop'
           $lane = Join-Path $env:SystemDrive "elnox-receipt-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
@@ -157,16 +162,41 @@ jobs:
             Copy-Item -LiteralPath $launcherImage,$workerImage,$canonical -Destination $lane
             Copy-Item -LiteralPath $wheels -Destination $lane -Recurse
             Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'elnox-electron'),(Join-Path $env:RUNNER_TEMP 'elnox-window') -Destination $lane -Recurse
+            $fixturePython = $python
+            $candidateArgument = ''
+            if ($env:ELNOX_SQLITE_CANDIDATE -eq 'true') {
+              $candidateArchive = Join-Path $env:RUNNER_TEMP 'sqlite-dll-win-x64-3540100.zip'
+              $candidateFiles = Join-Path $env:RUNNER_TEMP 'elnox-sqlite-candidate'
+              Invoke-WebRequest 'https://sqlite.org/2026/sqlite-dll-win-x64-3540100.zip' -OutFile $candidateArchive
+              if ((Get-FileHash -Algorithm SHA256 $candidateArchive).Hash -ine 'f436f53ad8f965af43f3817b42c99c0689e6787f6b7ace208fe38dab7ffc4971') {
+                throw 'SQLite ZIP differs from the Alt 2 candidate inventory.'
+              }
+              Expand-Archive -LiteralPath $candidateArchive -DestinationPath $candidateFiles
+              $candidateDll = Join-Path $candidateFiles 'sqlite3.dll'
+              if ((Get-FileHash -Algorithm SHA256 $candidateDll).Hash -ine '4b59d3cded9dc1608544160f3b4b10ac974c6ac0d6ffc23064e5f4c8dbd05aea') {
+                throw 'SQLite DLL differs from the Alt 2 candidate inventory.'
+              }
+              $pythonRoot = Split-Path $python
+              $fixtureRoot = Join-Path $lane 'trusted-python'
+              New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
+              icacls.exe $fixtureRoot /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($user.SID):(OI)(CI)RX"
+              if ($LASTEXITCODE -ne 0) { throw 'Could not protect the candidate interpreter from fixture writes.' }
+              Copy-Item -Path (Join-Path $pythonRoot '*') -Destination $fixtureRoot -Recurse
+              Copy-Item -LiteralPath $candidateDll -Destination (Join-Path $fixtureRoot 'DLLs/sqlite3.dll') -Force
+              $fixturePython = Join-Path $fixtureRoot 'python.exe'
+              $extensionDigest = (Get-FileHash -Algorithm SHA256 (Join-Path $pythonRoot 'DLLs/_sqlite3.pyd')).Hash.ToLowerInvariant()
+              $candidateArgument = ", '--sqlite-candidate-extension', '$extensionDigest'"
+            }
             Start-Service -Name seclogon
             $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--canonical-wheelhouse', 'canonical-wheels', '--storage-source', 'storage-source']; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
+            $check = "import os, runpy, sys; root = os.path.abspath('scratch'); os.mkdir(root, 0o700); os.environ.update(dict(TEMP=root, TMP=root, USERPROFILE=root, APPDATA=os.path.join(root, 'Roaming'), LOCALAPPDATA=os.path.join(root, 'Local'))); sys.argv += ['--electron-dir', 'elnox-electron', '--bundle', 'elnox-window', '--confined-worker', 'elnox-confinement-worker.exe', '--worker-digest', '$workerDigest', '--confinement-launcher', 'elnox-confinement.exe', '--launcher-digest', '$launcherDigest', '--canonical-archive', 'canonical-source.zip', '--canonical-digest', '$canonicalDigest', '--canonical-wheelhouse', 'canonical-wheels', '--storage-source', 'storage-source'$candidateArgument]; runpy.run_path('source/docs/internal/fixtures/verify_windows_admission.py', run_name='__main__')"
             $recording = $false
             if ($env:ELNOX_CAPTURE_WFP -eq 'true') {
               New-Item -ItemType Directory -Path $captureDir | Out-Null
               $recording = Invoke-TraceCommand start @('cab=off', 'traceonly=off', 'keywords=none')
             }
             try {
-              $process = Start-Process -FilePath $python -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
+              $process = Start-Process -FilePath $fixturePython -WorkingDirectory $lane -Credential $credential -LoadUserProfile `
                 -ArgumentList @('-I', '-B', '-c', "`"$check`"") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
               if (!$process.WaitForExit(360000)) {
                 $process.Kill($true)

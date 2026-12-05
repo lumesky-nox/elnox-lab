@@ -18,9 +18,10 @@ from elnox_windows_session_owner import SessionOwner, recover_storage
 from elnox_windows_session_wire import (
     HEADER, REQUEST, RESPONSE, RESPONSE_LIMIT, Operation, Refusal, SessionPipeError, TrustedSessions, receive, send,
 )
+from persistence.authority.admissions import CompletedTextTurn
 from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
-from persistence.core.errors import AuthorityRefusal
+from persistence.core.errors import AuthorityRefusal, PermanentStoreError
 from persistence.core.identity import SessionId
 from persistence_assembly import open_persistence, profile_scope
 
@@ -349,3 +350,33 @@ def test_bound_provider_turn_replays_receipt_and_uses_retained_context(enrolled_
     for view in ("model", "display"):
         assert after[view][:2] == before[view]
         assert [row["content"] for row in after[view]] == ["Name?", "Fenko", "Again?", "Fenko again"]
+
+
+def test_provider_settlement_rolls_back_transcript_and_result_on_terminal_write_failure(enrolled_store):
+    store, offer, database = enrolled_store
+    sid = SessionId("atomic-fenko-turn")
+    store.sessions.create(NewSession(sid, "local", profile_name="fenko"))
+    admissions = store.admissions
+    admitted, _ = admissions.admit(epoch=offer.epoch, principal_id="fixture", session_id=sid,
+                                  request_id="atomic", payload={"text": "Name?"})
+    claim = admissions.claim(epoch=offer.epoch, session_id=sid)
+    kwargs = dict(epoch=offer.epoch, admission_id=admitted.admission_id, generation=claim.generation,
+                  outcome="completed", result={"result": {"final_response": "Fenko", "messages": []}},
+                  completion=CompletedTextTurn(sid, claim.transcript_mark, "Fenko"))
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("CREATE TRIGGER lose_terminal_receipt BEFORE UPDATE OF status ON session_admissions "
+                           "WHEN NEW.status = 'terminal' BEGIN SELECT RAISE(ABORT, 'fixture interruption'); END")
+        with pytest.raises(PermanentStoreError, match="fixture interruption"):
+            admissions.settle(**kwargs)
+        assert admissions.list(session_id=sid)[0].status == "started"
+        assert admissions.settled_result(admission_id=admitted.admission_id) is None
+        assert not store.messages.read_resume_conversations(sid).model
+        assert not store.messages.read_resume_conversations(sid).display
+        connection.execute("DROP TRIGGER lose_terminal_receipt")
+
+    assert admissions.settle(**kwargs).outcome == "completed"
+    with pytest.raises(AuthorityRefusal, match="stale_generation"):
+        admissions.settle(**kwargs)
+    history = store.messages.read_resume_conversations(sid)
+    for projection in (history.model, history.display):
+        assert [(row.role, row.content) for row in projection] == [("user", "Name?"), ("assistant", "Fenko")]
