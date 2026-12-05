@@ -187,13 +187,12 @@ dependencies needs a separate policy decision and verified inputs. Do
 not dispatch the legacy source updater or use the staging CLI to write
 an installed receipt.
 
-The Linux core pairing does not qualify Windows or macOS. Alt 1 owns
-installed protected dispatch, receipt transitions, native library
-admission and qualification of Windows CPython 3.13.17/SQLite 3.54.1
-or another explicitly reviewed runtime. The current project metadata's
-core markers target Python 3.14 and need separate Windows version/ABI
-review. macOS arm64 and x64 require their own Python, wheel, shared
-library and admission evidence. Main owns the approved Desktop build
-and renderer/plugin-host integration. Signing, package identity, feed,
+The isolated Windows x64 pairing uses CPython 3.14.9, the `cp314`
+wheel graph and SQLite 3.54.1. The earlier CPython 3.13.17 Windows
+diagnostic has its own artifact pins and scope. Alt 1 owns installed
+protected dispatch, receipt transitions and native library admission.
+macOS arm64 and x64 require their own Python, wheel, shared library and
+admission evidence. Main owns the approved Desktop build and
+renderer/plugin-host integration. Signing, package identity, feed,
 production credentials, permissions and publication remain separately
-gated.
+gated. [Windows engine qualification](ELNOX_WINDOWS_ENGINE.md)
