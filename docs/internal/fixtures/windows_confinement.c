@@ -14,6 +14,7 @@
 
 #define LENGTH(array) (sizeof(array) / sizeof((array)[0]))
 #define FIXTURE_WAIT_MS 15000
+#define OVERLAP_WAIT_MS 95000
 #define PROVIDER_PROOF_SIZE 32
 #define BROKER_VERSION 1
 #define GENERATION_SIZE 32
@@ -903,6 +904,7 @@ typedef struct {
     HANDLE owner;
     HANDLE request;
     HANDLE reply;
+    DWORD wait_ms;
 } SessionPipes;
 
 static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
@@ -1116,7 +1118,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     }
     phase = L"wait for confined worker";
     HANDLE observed[] = {child.hProcess, storage_owner};
-    DWORD wait = storage_owner ? WaitForMultipleObjects(2, observed, FALSE, FIXTURE_WAIT_MS)
+    DWORD wait = storage_owner ? WaitForMultipleObjects(2, observed, FALSE, sessions->wait_ms)
                                : WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);
     if (storage_owner && wait == WAIT_OBJECT_0 + 1) {
         phase = L"trusted storage owner lifetime";
@@ -1208,10 +1210,12 @@ int wmain(int argc, wchar_t **argv)
         CloseHandle(owner);
         return error ? 1 : 0;
     }
-    if (argc == 10 && !wcscmp(argv[1], L"--python-epoch")) {
+    BOOL overlap = argc == 10 && !wcscmp(argv[1], L"--python-epoch-overlap");
+    if (argc == 10 && (overlap || !wcscmp(argv[1], L"--python-epoch"))) {
         BYTE epoch_offer[EPOCH_OFFER_SIZE], extra;
         HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-        SessionPipes sessions = {parse_handle(argv[7]), parse_handle(argv[8]), parse_handle(argv[9])};
+        SessionPipes sessions = {parse_handle(argv[7]), parse_handle(argv[8]), parse_handle(argv[9]),
+                                 overlap ? OVERLAP_WAIT_MS : FIXTURE_WAIT_MS};
         DWORD count;
         if (!sessions.owner || !sessions.request || !sessions.reply || sessions.request == sessions.reply
             || GetFileType(sessions.request) != FILE_TYPE_PIPE || GetFileType(sessions.reply) != FILE_TYPE_PIPE

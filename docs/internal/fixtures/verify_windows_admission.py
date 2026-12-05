@@ -1371,7 +1371,10 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
             if observer is not None:
                 observer(process.pid, pid, port)
             if websocket_client is not None:
-                websocket_client(port, grants, epoch)
+                try:
+                    websocket_client(port, grants, epoch)
+                except Exception as exc:
+                    raise RuntimeError("native diagnostic WebSocket exchange failed") from exc
                 if after_viewer is not None:
                     after_viewer()
             if stop_storage is not None:
@@ -1513,7 +1516,8 @@ def _exercise_durable_epochs(prefix, source, launcher, runtime, generation, wind
         nonce = uuid4().hex
         with (_trusted_epoch(prefix, source, installation, nonce, protocol, recovery, provider) as (epoch, pid, interrupt, handles),
               _live_worker(windows, pid, inherit=True) as (_, watch)):
-            cmd = [launcher, "--python-epoch", runtime / "pythonw.exe", runtime, scratch, foreign,
+            mode = "--python-epoch-overlap" if peer_fixture is not None and attempt == 4 else "--python-epoch"
+            cmd = [launcher, mode, runtime / "pythonw.exe", runtime, scratch, foreign,
                    f"elnox.listener.{nonce}", str(watch), *(str(handle) for handle in handles)]
             startup = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [watch, *handles]})
             if previous is not None:
