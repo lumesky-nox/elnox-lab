@@ -537,24 +537,24 @@ def _verify_canonical_store(prefix, source):
           "orderly close and transcript restoration in a fresh process.")
 
 
-def _terminate_storage_owner(command, prefix, stage, expected):
-    with subprocess.Popen([*command, "--storage-stage", stage], cwd=prefix, env=_environment(),
+def _terminate_storage_owner(command, prefix, expected):
+    with subprocess.Popen(command, cwd=prefix, env=_environment(),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True) as process, ThreadPoolExecutor(max_workers=1) as pool:
         try:
             marker = pool.submit(process.stdout.readline).result(timeout=25)
             if not marker:
                 process.wait(timeout=5)
-                raise RuntimeError(f"storage owner exited before {stage}: {process.stderr.read()}")
+                raise RuntimeError(f"storage owner exited before {expected}: {process.stderr.read()}")
             if process.poll() is not None or json.loads(marker) != {"interrupted": expected}:
-                raise RuntimeError(f"storage owner missed its {stage} interruption boundary")
+                raise RuntimeError(f"storage owner missed its {expected} interruption boundary")
             _refused(prefix, "already leased", "gateway", "--probe-windows-session-lease")
         finally:
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=10)
         if process.returncode != 1:  # Windows subprocess.kill() uses TerminateProcess(handle, 1).
-            raise RuntimeError(f"storage owner did not terminate at {stage}: {process.stderr.read()}")
+            raise RuntimeError(f"storage owner did not terminate at {expected}: {process.stderr.read()}")
 
 
 def _verify_storage_interruptions(root, source, foreign):
@@ -562,7 +562,7 @@ def _verify_storage_interruptions(root, source, foreign):
     _require_setup(_setup(root, prefix, "--foreign-root", foreign.parent), "windows-installation-published")
     _enroll_fixture_store(prefix, wal=True)
     original_peer = foreign.read_bytes()
-    command = [sys.executable, "-I", "-S", "-B", Path(__file__).with_name("windows_canonical_store.py"),
+    command = [sys.executable, "-I", "-S", "-B", Path(__file__).resolve().with_name("windows_canonical_store.py"),
                prefix, source.resolve(strict=True), "storage", "windows-storage-crash"]
 
     def stage(name):
@@ -570,7 +570,7 @@ def _verify_storage_interruptions(root, source, foreign):
 
     seed = stage("seed")
     for name, expected_columns in (("migration-before", []), ("migration-between", ["last_read_at"])):
-        _terminate_storage_owner(command, prefix, name, name)
+        _terminate_storage_owner([*command, "--storage-stage", name], prefix, name)
         if stage("inspect") != {"columns": expected_columns, "version": seed["legacy_version"], "ids": seed["ids"]}:
             raise RuntimeError(f"interrupted {name} left unexpected committed schema or file identities")
     migrated = stage("recover")
@@ -580,7 +580,7 @@ def _verify_storage_interruptions(root, source, foreign):
     print("Native Windows interrupted real legacy reconciliation before the first ALTER and between two ALTERs; "
           "the successor recovered the same database, sidecars, transcript and receipt.", flush=True)
 
-    _terminate_storage_owner(command, prefix, "checkpoint", "checkpoint-write")
+    _terminate_storage_owner([*command, "--storage-stage", "checkpoint"], prefix, "checkpoint-write")
     pending = [["checkpoint-unknown", "unknown"], ["checkpoint-follower", "queued"]]
     recovered = stage("recover")
     expected = {"epoch": migrated["epoch"] + 1, "recovered": 1, "pending": pending,
@@ -591,6 +591,49 @@ def _verify_storage_interruptions(root, source, foreign):
         raise RuntimeError("canonical storage interruption changed the independent Hermes canary")
     print("Native Windows terminated the trusted owner after a database-page write inside PASSIVE checkpoint; "
           "a fresh lease restored the committed turn and left the unresolved head ahead of its follower.", flush=True)
+    _verify_storage_backup(command[:-2], prefix, expected["epoch"] + 1)
+    if stage("recover") != {**expected, "epoch": expected["epoch"] + 2, "recovered": 0}:
+        raise RuntimeError("canonical backup changed the original database, history or admission state")
+
+
+def _verify_storage_backup(command, prefix, epoch):
+    context = _admitted(prefix, "gateway")
+
+    def backup_args(generation, active_epoch):
+        return [*command, "backup", generation, "--backup-epoch", str(active_epoch)]
+
+    def backup_dir(generation):
+        return Path(context["runtime_root"]) / f"canonical-backup-{generation}"
+
+    interrupted = uuid4().hex
+    _terminate_storage_owner([*backup_args(interrupted, epoch), "--backup-crash"], prefix, "backup-write")
+    orphan = backup_dir(interrupted) / "snapshot.partial"
+    if not orphan.is_file() or not orphan.stat().st_size or (orphan.parent / "snapshot.sqlite3").exists():
+        raise RuntimeError("interrupted backup did not retain only its unpublished staging file")
+    orphan_digest = hashlib.sha256(orphan.read_bytes()).digest()
+
+    stale = uuid4().hex
+    refused = subprocess.run(backup_args(stale, epoch - 1), cwd=prefix, env=_environment(),
+                             capture_output=True, text=True, timeout=25, check=False)
+    if (refused.returncode != 1 or "stale Windows backup authority epoch" not in refused.stderr
+            or (backup_dir(stale) / "snapshot.sqlite3").exists()):
+        raise RuntimeError(f"backup accepted a stale authority: {refused.stderr}")
+
+    generation = uuid4().hex
+    published = backup_dir(generation) / "snapshot.sqlite3"
+    if json.loads(_run_checked_subprocess(backup_args(generation, epoch), prefix)) != {
+            "published": published.name, "epoch": epoch}:
+        raise RuntimeError("backup successor did not report the verified snapshot")
+    digest = hashlib.sha256(published.read_bytes()).digest()
+    repeat = subprocess.run(backup_args(generation, epoch), cwd=prefix, env=_environment(),
+                            capture_output=True, text=True, timeout=25, check=False)
+    if (repeat.returncode != 1 or "FileExistsError" not in repeat.stderr
+            or hashlib.sha256(published.read_bytes()).digest() != digest
+            or hashlib.sha256(orphan.read_bytes()).digest() != orphan_digest
+            or list(published.parent.iterdir()) != [published]):
+        raise RuntimeError("backup retry changed a published snapshot or an interrupted stage")
+    print("Native Windows interrupted SQLite backup during a staged page write, refused stale and repeated publication, "
+          "and published an independent snapshot with the exact canonical transcript and receipts.", flush=True)
 
 
 def _run_checked_subprocess(command, cwd):

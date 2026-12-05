@@ -174,6 +174,26 @@ class _OffThreadCopy:
         return self.thread.is_alive()
 
 
+def _backup_progress(timeout_seconds: float):
+    busy_deadline = time.monotonic() + max(0.0, timeout_seconds)
+
+    def check(status: int, _remaining: int, _total: int) -> None:
+        nonlocal busy_deadline
+        now = time.monotonic()
+        if status & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            if now >= busy_deadline:
+                raise _SQLiteBackupTimeout(f"database remained locked for {timeout_seconds:g} seconds")
+        else:
+            busy_deadline = now + max(0.0, timeout_seconds)
+
+    return check
+
+
+def copy_wal_snapshot(source: sqlite3.Connection, destination: sqlite3.Connection, *, timeout_seconds: float = 10.0):
+    """Copy a WAL snapshot through connections already opened by their owner."""
+    _wal_copy_until_deadline(source, destination, _backup_progress(timeout_seconds))
+
+
 def _safe_copy_db(src: Path, dst: Path, *, timeout_seconds: float = 10.0) -> bool:
     """Copy a SQLite database with the backup() API (WAL-safe consistent snapshot).
 
@@ -202,26 +222,14 @@ def _safe_copy_db(src: Path, dst: Path, *, timeout_seconds: float = 10.0) -> boo
         conn = sqlite3.connect(f"{src.resolve().as_uri()}?mode=ro", uri=True, timeout=0.0,
                                check_same_thread=False)
         backup_conn = sqlite3.connect(str(dst), check_same_thread=False)
-        busy_deadline = time.monotonic() + max(0.0, timeout_seconds)
-
-        def _check_backup_progress(status: int, _remaining: int, _total: int) -> None:
-            nonlocal busy_deadline
-            now = time.monotonic()
-            # Masked: extended codes such as SQLITE_BUSY_RECOVERY are busy too.
-            if status & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                if now >= busy_deadline:
-                    raise _SQLiteBackupTimeout(f"database remained locked for {timeout_seconds:g} seconds")
-            else:
-                busy_deadline = now + max(0.0, timeout_seconds)
-
         if _uses_wal(src):
             # One step: SQLite restarts a multi-step backup whenever another connection writes the
             # source, and a WAL reader never blocks a writer however long the copy takes.
             # Run off the main thread so a SIGTERM is serviced during the copy (_OffThreadCopy).
-            copier = _OffThreadCopy(lambda: _wal_copy_until_deadline(conn, backup_conn, _check_backup_progress))
+            copier = _OffThreadCopy(lambda: copy_wal_snapshot(conn, backup_conn, timeout_seconds=timeout_seconds))
             copier.run()
         else:
-            _stepped_rollback_journal_copy(conn, backup_conn, _check_backup_progress)
+            _stepped_rollback_journal_copy(conn, backup_conn, _backup_progress(timeout_seconds))
         return True
     except Exception as exc:  # health: allow BLE001 -- any failure fails the copy closed and removes the partial file
         _backup_sqlite_logger.warning("SQLite safe copy failed for %s: %s", src, exc)

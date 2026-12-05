@@ -62,7 +62,7 @@ class _SidecarOpens:
         self.windows = windows
         self.expected = expected
         self.paths = {PureWindowsPath(path): path for path in expected}
-        self.forbidden = PureWindowsPath(forbidden) if forbidden is not None else None
+        self.forbidden = frozenset(PureWindowsPath(path) for path in forbidden)
         self.pins = pins
         self.original = original
         self.opened = set()
@@ -77,7 +77,7 @@ class _SidecarOpens:
     def create(self, name, access, sharing, security, disposition, flags, template):
         requested = PureWindowsPath(name.removeprefix("\\\\?\\")) if name else None
         path = self.paths.get(requested)
-        rollback_journal = requested is not None and requested == self.forbidden
+        rollback_journal = requested in self.forbidden
         if path is None and not rollback_journal:
             return self.original(name, access, sharing, security, disposition, flags, template)
         with self.lock:
@@ -118,7 +118,7 @@ class _SidecarOpens:
 
 
 @contextmanager
-def _guard_sidecar_opens(windows, expected, pins, *, forbidden=None):
+def _guard_sidecar_opens(windows, expected, pins, *, forbidden=()):
     global _VFS_CALLBACK
     with _VFS_LOCK:
         if _VFS_CALLBACK is not None:
@@ -193,7 +193,7 @@ def _check_pinned_files(windows, expected):
 
 
 @contextmanager
-def pin_canonical_wal(windows, database, initialize, *, close=None):
+def pin_canonical_wal(windows, database, initialize, *, close=None, snapshot=None):
     """Check the opened database, WAL and SHM handles before SQLite uses them.
 
     The caller owns a dedicated SQLite process and holds the store lease.
@@ -212,7 +212,15 @@ def pin_canonical_wal(windows, database, initialize, *, close=None):
         expected = {database: database_id, wal: None, shm: None}
         for path in existing:
             _, expected[path] = pins.enter_context(windows.checked(path, directory=False, share_write=True))
-        with _guard_sidecar_opens(windows, expected, pins, forbidden=journal) as guard:
+        forbidden = [journal]
+        if snapshot is not None:
+            _, expected[snapshot] = pins.enter_context(windows.checked(snapshot, directory=False, share_write=True))
+            for suffix in ("-journal", "-wal", "-shm"):
+                sidecar = snapshot.with_name(snapshot.name + suffix)
+                if sidecar.exists() or sidecar.is_symlink():
+                    raise ValueError("Windows canonical backup staging has an unexpected sidecar")
+                forbidden.append(sidecar)
+        with _guard_sidecar_opens(windows, expected, pins, forbidden=forbidden) as guard:
             try:
                 initialize(existing)
                 if guard.refusal is not None or guard.opened != set(expected):
@@ -224,6 +232,85 @@ def pin_canonical_wal(windows, database, initialize, *, close=None):
                     close()
             if close is not None:
                 _check_pinned_files(windows, expected)
+
+
+class _BackupRenameInfo(c.Structure):
+    _fields_ = [("replace", w.BOOL), ("root", w.HANDLE), ("length", w.DWORD), ("name", w.WCHAR * 1)]
+
+
+def _publish_backup(windows, stage, destination, expected):
+    # SQLite has already closed the stage. Acquire DELETE access on the exact object
+    # and use a no-replace rename so a new candidate cannot overwrite a published file.
+    access = 0x80010000  # GENERIC_READ | DELETE
+    handle = windows.create(str(stage), access, 1, None, _OPEN_EXISTING, _OPEN_REPARSE_POINT, None)
+    if handle in {None, _INVALID_HANDLE}:
+        raise c.WinError(c.get_last_error())
+    try:
+        if windows.checked_identity(handle, stage) != expected:
+            raise ValueError("Windows backup stage changed before publication")
+        name = str(destination).encode("utf-16-le")
+        size = _BackupRenameInfo.name.offset + len(name)
+        buffer = c.create_string_buffer(max(size, c.sizeof(_BackupRenameInfo)))
+        request = _BackupRenameInfo.from_buffer(buffer)
+        request.length = len(name)
+        c.memmove(c.addressof(buffer) + _BackupRenameInfo.name.offset, name, len(name))
+        rename = c.WinDLL("kernel32", use_last_error=True).SetFileInformationByHandle
+        rename.argtypes = (w.HANDLE, c.c_int, c.c_void_p, w.DWORD)
+        rename.restype = w.BOOL
+        if not rename(handle, 3, buffer, size):  # FileRenameInfo
+            raise c.WinError(c.get_last_error())
+        if windows.checked_identity(handle, destination) != expected:
+            raise ValueError("Windows published backup identity differs from its checked stage")
+    finally:
+        windows.close(handle)
+
+
+def _copy_backup(windows, database, stage, expected_epoch):
+    from persistence.sqlite.admin._backup import copy_wal_snapshot
+
+    with ExitStack() as connections:
+        source = destination = None
+
+        def initialize(_existing):
+            nonlocal source, destination
+            source = connections.enter_context(closing(sqlite3.connect(
+                database.as_uri() + "?mode=ro", uri=True, timeout=0)))
+            if source.execute("SELECT epoch FROM runtime_epoch WHERE singleton=1").fetchone() != (expected_epoch,):
+                raise ValueError("stale Windows backup authority epoch")
+            destination = connections.enter_context(closing(sqlite3.connect(stage.as_uri() + "?mode=rw", uri=True)))
+            if destination.execute("PRAGMA journal_mode=MEMORY").fetchone() != ("memory",):
+                raise ValueError("Windows backup staging requires a memory rollback journal")
+
+        with pin_canonical_wal(windows, database, initialize, close=connections.close, snapshot=stage):
+            copy_wal_snapshot(source, destination)
+            if destination.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise ValueError("Windows backup staging failed SQLite integrity checks")
+
+
+def backup_canonical_store(windows, context, unique_record, admit, *, generation, epoch):
+    """Publish a checked snapshot in a new diagnostic generation under the retained-store lease."""
+    if not re.fullmatch(r"[a-f0-9]{32}", generation) or type(epoch) is not int or epoch < 1:
+        raise ValueError("invalid Windows backup authority binding")
+    root = Path(context["runtime_root"])
+    with (open_store(windows, context, unique_record, admit) as database,
+          windows.checked(root, directory=True) as (_, root_id)):
+        if root_id != tuple(dict(context["directory_ids"])["runtime_root"]):
+            raise ValueError("Windows backup runtime root differs from admission")
+        directory = root / f"canonical-backup-{generation}"
+        directory.mkdir(mode=0o700)
+        with windows.checked(directory, directory=True):
+            stage = directory / "snapshot.partial"
+            destination = directory / "snapshot.sqlite3"
+            handle = windows.create(str(stage), 0x80000000, 3, None, _CREATE_NEW, _OPEN_REPARSE_POINT, None)
+            if handle in {None, _INVALID_HANDLE}:
+                raise c.WinError(c.get_last_error())
+            try:
+                expected = windows.checked_identity(handle, stage)
+                _copy_backup(windows, database, stage, epoch)
+            finally:
+                windows.close(handle)
+            _publish_backup(windows, stage, destination, expected)
+        return destination
 
 
 @contextmanager

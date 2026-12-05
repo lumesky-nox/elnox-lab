@@ -2,7 +2,7 @@
 
 import argparse
 import asyncio
-from contextlib import ExitStack, closing, contextmanager, redirect_stdout
+from contextlib import ExitStack, closing, contextmanager, nullcontext, redirect_stdout
 import ctypes as c
 from ctypes import wintypes as w
 from dataclasses import asdict
@@ -219,8 +219,8 @@ def _interrupt_schema_migration(windows, database, scope, pin_wal, stage):
 
 
 @contextmanager
-def _observe_checkpoint_write(windows, database, windows_vfs):
-    """Pause after the real VFS writes a database page, before it can finish checkpointing."""
+def _observe_database_write(windows, database, windows_vfs, stage):
+    """Pause after the real VFS writes a page at the requested boundary."""
     vfs = windows_vfs(c.WinDLL("kernel32", use_last_error=True))
     pointer = type(vfs)
     get = c.CFUNCTYPE(c.c_void_p, pointer, c.c_char_p)(vfs.contents.get_system_call)
@@ -241,7 +241,7 @@ def _observe_checkpoint_write(windows, database, windows_vfs):
         if result and written and written[0] == size and size:
             length = windows.path(handle, path, len(path), 0)
             if 0 < length < len(path) and Path(path.value.removeprefix("\\\\?\\")) == database:
-                _pause_storage_owner("checkpoint-write")
+                _pause_storage_owner(stage)
         c.set_last_error(error)
         return result
 
@@ -270,7 +270,7 @@ def _interrupt_checkpoint(windows, database, scope, pin_wal, session_id, windows
             admissions.admit(epoch=epoch, principal_id=_LOCAL_PRINCIPAL, session_id=session_id,
                              request_id="checkpoint-follower", payload={"text": "queued"})
             with closing(sqlite3.connect(uri + "?mode=rw", uri=True)) as writer:
-                with _observe_checkpoint_write(windows, database, windows_vfs):
+                with _observe_database_write(windows, database, windows_vfs, "checkpoint-write"):
                     writer.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
     raise RuntimeError("PASSIVE checkpoint finished before the fixture observed a database write")
 
@@ -308,6 +308,34 @@ def _storage_interruption_stage(windows, database, store_api, session_id, stage)
     if stage == "checkpoint":
         _interrupt_checkpoint(windows, database, scope, pin_wal, session_id, store_api["_windows_vfs"])
     return _recover_storage_interruption(windows, database, scope, pin_wal, session_id)
+
+
+def _backup_fixture(windows, context, unique_record, admit, store_api, generation, epoch, interrupt):
+    from persistence.sqlite.admin import _backup
+
+    root = Path(context["runtime_root"]) / f"canonical-backup-{generation}"
+    copy_wal_snapshot = _backup.copy_wal_snapshot
+
+    def observe_copy(source, destination):
+        with _observe_database_write(windows, root / "snapshot.partial", store_api["_windows_vfs"], "backup-write"):
+            copy_wal_snapshot(source, destination)
+
+    hook = patch.object(_backup, "copy_wal_snapshot", observe_copy) if interrupt else nullcontext()
+    with hook:
+        destination = store_api["backup_canonical_store"](windows, context, unique_record, admit,
+                                                         generation=generation, epoch=epoch)
+    if interrupt:
+        raise RuntimeError("SQLite published the backup without reaching the physical write boundary")
+    with windows.checked(destination, directory=False), closing(sqlite3.connect(
+            destination.as_uri() + "?mode=ro&immutable=1", uri=True)) as snapshot:
+        transcript = snapshot.execute("SELECT role, content FROM messages ORDER BY id").fetchall()
+        receipt = snapshot.execute("SELECT request_id, status, outcome FROM session_admissions ORDER BY seq").fetchall()
+        observed = snapshot.execute("SELECT epoch FROM runtime_epoch WHERE singleton=1").fetchone()
+        if (tuple(transcript) != CONVERSATION or observed != (epoch,)
+                or receipt != [("durable", "terminal", "completed"), ("checkpoint-unknown", "unknown", None),
+                               ("checkpoint-follower", "queued", None)]):
+            raise RuntimeError("the published SQLite backup changed the canonical transcript, receipt or queue")
+    print(json.dumps({"published": destination.name, "epoch": epoch}), flush=True)
 
 
 @contextmanager
@@ -539,7 +567,7 @@ def _native_provider(launcher, port, proof, watch, nonce):
 
 
 def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, provider_broker=None,
-           storage_stage=None):
+           storage_stage=None, backup_epoch=None, backup_crash=False):
     fixtures = runpy.run_path(str(Path(__file__).with_name("verify_windows_admission.py")))
     api, store, windows, admit = fixtures["_session_store_fixture"](prefix)
     context = admit()
@@ -558,6 +586,10 @@ def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, 
                       HERMES_HOME=str(home), HERMES_RUNTIME_DIR=str(runtime), HERMES_SHARED_AUTH_DIR=str(runtime),
                       HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_SKIP_PIP="1")
     from persistence import SessionId
+
+    if mode == "backup":
+        _backup_fixture(windows, context, api["_unique_record"], admit, store, identity, backup_epoch, backup_crash)
+        return
 
     with (store["open_store"](windows, context, api["_unique_record"], admit) as database, ExitStack() as tracked):
         pin_wal = store["pin_canonical_wal"]
@@ -587,17 +619,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path)
     parser.add_argument("source", type=Path)
-    parser.add_argument("mode", choices=("write", "restore", "authority", "storage"))
+    parser.add_argument("mode", choices=("write", "restore", "authority", "storage", "backup"))
     parser.add_argument("session_id")
     parser.add_argument("--recovery", choices=("seed", "verify", "reopen", "turn-crash", "turn-recover"))
     parser.add_argument("--provider-broker", nargs=3)
     parser.add_argument("--storage-stage", choices=("seed", "inspect", "migration-before", "migration-between",
                                                     "checkpoint", "recover"))
+    parser.add_argument("--backup-epoch", type=int)
+    parser.add_argument("--backup-crash", action="store_true")
     args = parser.parse_args()
     if (args.recovery or args.provider_broker) and args.mode != "authority":
         parser.error("recovery and provider brokering require authority mode")
     if (args.storage_stage is not None) != (args.mode == "storage"):
         parser.error("storage mode requires exactly one storage stage")
+    if (args.backup_epoch is not None) != (args.mode == "backup") or (args.backup_crash and args.mode != "backup"):
+        parser.error("backup mode requires an authority epoch")
     if sys.platform != "win32" or not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
         parser.error("use the native unelevated Windows fixture with -I -S -B")
     prefix, source = args.prefix.resolve(strict=True), args.source.resolve(strict=True)
@@ -607,7 +643,8 @@ def main():
             verify(prefix, source, args.mode, args.session_id, offer_output=offer_output, recovery=args.recovery,
                    provider_broker=args.provider_broker)
     else:
-        verify(prefix, source, args.mode, args.session_id, storage_stage=args.storage_stage)
+        verify(prefix, source, args.mode, args.session_id, storage_stage=args.storage_stage,
+               backup_epoch=args.backup_epoch, backup_crash=args.backup_crash)
 
 
 if __name__ == "__main__":
