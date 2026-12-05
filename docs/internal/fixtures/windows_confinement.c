@@ -1093,7 +1093,7 @@ static int launch(wchar_t *image, wchar_t *scratch, wchar_t *foreign,
     DWORD wait = storage_owner ? WaitForMultipleObjects(2, observed, FALSE, FIXTURE_WAIT_MS)
                                : WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS);
     if (storage_owner && wait == WAIT_OBJECT_0 + 1) {
-        phase = L"trusted storage owner withdrew";
+        phase = L"trusted storage owner lifetime";
         error = ERROR_PROCESS_ABORTED;
         goto finish;
     }

@@ -885,9 +885,13 @@ def _verify_asgi_readiness(command, scratch, windows, nonce, installation, stale
                 with _live_worker(windows, pid) as (kernel, handle):
                     _read_asgi_profile(port, grants[0], nonce, installation, epoch)
                     stop_storage()
-                    if (process.wait(timeout=5) != 1 or kernel.WaitForSingleObject(handle, 0) != 0
-                            or "trusted storage owner withdrew (Win32 result 1067)" not in process.stderr.read()):
-                        raise RuntimeError("storage owner termination did not withdraw the exact worker")
+                    exit_code = process.wait(timeout=5)
+                    worker_wait = kernel.WaitForSingleObject(handle, 0)
+                    diagnostics = process.stderr.read()
+                    if (exit_code != 1 or worker_wait != 0
+                            or "trusted storage owner lifetime failed (Win32 result 1067)" not in diagnostics):
+                        raise RuntimeError(f"storage loss returned supervisor={exit_code}, worker wait={worker_wait}\n"
+                                           f"{diagnostics}")
                 _require_listener_withdrawal(port)
                 print("Terminating the trusted storage owner withdrew the real runner and its listener.")
                 return grants[-1], epoch.instance
