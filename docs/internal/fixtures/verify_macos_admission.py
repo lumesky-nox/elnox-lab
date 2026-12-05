@@ -1,7 +1,7 @@
 """Exercise Darwin receipt admission and listener custody on a disposable native host."""
 
 import argparse
-from contextlib import ExitStack, chdir
+from contextlib import ExitStack, chdir, closing
 import ctypes
 import errno
 import json
@@ -214,7 +214,7 @@ def _verify_abrupt_listener(prefix):
                 raise RuntimeError("macOS supervisor did not transfer its listener")
             offer = json.loads(supervisor.stdout.readline(512))
             address = LOOPBACK, offer["port"]
-            with select.kqueue() as watch:
+            with closing(select.kqueue()) as watch:
                 worker_exit = select.kevent(offer["pid"], filter=select.KQ_FILTER_PROC,
                                             flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                                             fflags=select.KQ_NOTE_EXIT)
