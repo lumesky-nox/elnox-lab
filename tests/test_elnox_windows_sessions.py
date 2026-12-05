@@ -8,6 +8,7 @@ import sqlite3
 
 import pytest
 
+from docs.internal.fixtures.windows_canonical_store import seed_local_receipt
 from elnox_windows_epoch import EpochOffer
 from elnox_windows_session_owner import SessionOwner, recover_storage
 from elnox_windows_session_wire import (
@@ -15,6 +16,7 @@ from elnox_windows_session_wire import (
 )
 from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
+from persistence.core.errors import AuthorityRefusal
 from persistence.core.identity import SessionId
 from persistence_assembly import open_persistence, profile_scope
 
@@ -131,3 +133,36 @@ def test_recovery_clears_only_unknown_fenko_markers_in_the_owned_scope(enrolled_
                                                  active_turn_started_at=None)
     assert owned[queued] == foreign[queued]
     assert json.loads(foreign[interrupted])["active_turn_token"] == "original"
+
+
+def test_recovery_adopts_owned_local_receipts_and_preserves_invalid_ones(enrolled_store):
+    store, epoch, database = enrolled_store
+    home = database.parent
+    sid, child = seed_local_receipt(store, epoch.epoch, home)
+    refused, _ = seed_local_receipt(store, epoch.epoch, home, request_id="invalid", valid=False)
+    original = store.bindings.receipt(refused)
+    next_epoch = store.runtime.begin_epoch(instance_id="restart")
+    verdict = recover_storage(store, next_epoch, routing_scope=str(home / "sessions"))
+    assert (verdict["local_receipts_recovered"], verdict["local_receipts_refused"],
+            verdict["local_compressions_adopted"]) == (1, 1, 1)
+    assert store.bindings.receipt(sid).lineage == (sid, child)
+    assert store.bindings.receipt(refused) == original
+    assert recover_storage(store, next_epoch, routing_scope=str(home / "sessions"))["local_compressions_adopted"] == 0
+
+
+def test_recovery_releases_a_handed_off_receipt_for_an_enrolled_lane(enrolled_store):
+    store, epoch, database = enrolled_store
+    home = database.parent
+    known, _ = seed_local_receipt(store, epoch.epoch, home, request_id="telegram")
+    unknown, _ = seed_local_receipt(store, epoch.epoch, home, request_id="third-party")
+    with closing(sqlite3.connect(database)) as connection, connection:
+        for sid, lane in ((known, "telegram"), (unknown, "third-party")):
+            connection.execute("UPDATE sessions SET source = ?, session_key = ?, chat_id = ? WHERE id = ?",
+                               (lane, f"agent:main:{lane}:dm:42", "42", sid))
+    next_epoch = store.runtime.begin_epoch(instance_id="restart")
+    verdict = recover_storage(store, next_epoch, routing_scope=str(home / "sessions"))
+    assert verdict["handed_off_receipts"] == 1
+    with pytest.raises(AuthorityRefusal, match="storage_unavailable"):
+        store.bindings.receipt(known)
+    assert store.sessions.get(known).source == "telegram"
+    assert store.bindings.receipt(unknown).session_id == unknown

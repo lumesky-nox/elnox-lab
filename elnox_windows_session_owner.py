@@ -17,6 +17,36 @@ _SESSION_ID = re.compile(rb"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _TRANSCRIPT_ROWS = 256
 
 
+def _recover_local_receipts(store, epoch):
+    from gateway.session import build_session_key
+    from gateway.session_local_recovery import check_local_receipt, standalone_local_source
+    from gateway.session_policy import restore_policy
+
+    restored = refused = adopted = 0
+    for sid in store.bindings.boot_session_ids():
+        try:
+            receipt = store.bindings.receipt(sid)
+            check_local_receipt(store, sid, receipt, standalone_local_source, build_session_key)
+            restore_policy(receipt.policy)
+            target = store.bindings.restorable(receipt)
+            if any((row := store.sessions.get(member)) is None or row.profile_name != "fenko"
+                   for member in target.lineage):
+                raise ValueError("Windows local receipt crosses profiles")
+            if target != receipt:
+                check_local_receipt(store, sid, target, standalone_local_source, build_session_key)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # Preserve invalid receipts and never publish their routes or policy.
+            refused += 1
+            continue
+        if target != receipt:
+            store.bindings.adopt_untracked_compression(epoch=epoch, session_id=sid, expected=receipt)
+            if store.bindings.receipt(sid) != target:
+                raise RuntimeError("Windows local receipt did not retain its adopted target")
+            adopted += 1
+        restored += 1
+    return restored, refused, adopted
+
+
 def _release_interrupted_markers(store, routing_scope):
     from gateway.session_authorities import stored_admission_owner
 
@@ -60,9 +90,12 @@ def recover_storage(store, epoch, *, routing_scope):
     # unknown lanes for later review instead of guessing their ownership contract.
     lanes = frozenset(platform.value for platform in Platform if _messaging_platform(platform.value) is not None)
     handed_off = store.bindings.release_handed_off_receipts(epoch=epoch, lanes=lanes)
+    local, refused, adopted = _recover_local_receipts(store, epoch)
     markers = _release_interrupted_markers(store, routing_scope)
     return {"owners_backfilled": owners, "compression_sources_backfilled": compression,
-            "handed_off_receipts": len(handed_off), "interrupted_markers": markers}
+            "handed_off_receipts": len(handed_off), "local_receipts_recovered": local,
+            "local_receipts_refused": refused, "local_compressions_adopted": adopted,
+            "interrupted_markers": markers}
 
 
 def _session_metadata(row):

@@ -2,6 +2,8 @@
 
 import argparse
 from contextlib import ExitStack, contextmanager, redirect_stdout
+from dataclasses import asdict
+from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
@@ -17,6 +19,8 @@ _RECOVERY_FOLLOWER = "queued-before-owner-loss"
 _RECOVERY_ROUTE = "agent:main:local:elnox-epoch-recovery-fixture"
 _RECOVERY_MARKER = {"session_key": _RECOVERY_ROUTE, "active_turn_token": "interrupted-turn",
                     "active_turn_started_at": "2026-01-01T00:00:00+00:00"}
+_LOCAL_PRINCIPAL = "elnox-local-recovery-fixture"
+_LOCAL_REQUEST = "before-owner-loss"
 
 
 def _write(windows, database, session_id):
@@ -111,6 +115,34 @@ def _seed_recovery(store, session_id, epoch, recovered, routing_scope):
     store.routing.upsert_routing_entry(_RECOVERY_ROUTE, json.dumps(route), routing_scope=routing_scope)
 
 
+def seed_local_receipt(store, epoch, home, *, request_id=_LOCAL_REQUEST, valid=True):
+    from gateway.session import SessionEntry, build_session_key
+    from gateway.session_local_recovery import standalone_local_source
+    from gateway.session_policy import LocalSessionPolicy
+    from persistence import SessionId
+    from persistence.authority.bindings import NewSessionBinding, local_session_id
+    from persistence.conversation.sessions import NewSession
+
+    sid = local_session_id(str(home), _LOCAL_PRINCIPAL, request_id)
+    source = standalone_local_source(sid, _LOCAL_PRINCIPAL)
+    route = build_session_key(source)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    entry = SessionEntry(route, sid, now, now, origin=source, platform=source.platform)
+    terminal = json.dumps({"TERMINAL_CWD": str(home)})
+    policy = LocalSessionPolicy("gui", "desktop", str(home), None, (), "{}", "{}", terminal)
+    fields = asdict(policy)
+    if not valid:
+        fields["cwd"] = "relative"
+    store.bindings.reserve(epoch=epoch, owner=None, binding=NewSessionBinding(
+        str(home), _LOCAL_PRINCIPAL, request_id, sid, route, entry.to_dict(), fields, "desktop"))
+    # Model an older writer that opened the next compression segment without advancing its receipt.
+    child = SessionId(f"{sid}-child")
+    store.sessions.create(NewSession(child, "local", parent_session_id=sid, profile_name="fenko",
+                                     session_key=route, chat_id=sid, user_id=_LOCAL_PRINCIPAL))
+    store.sessions.end(sid, "compression")
+    return sid, child
+
+
 @contextmanager
 def _require_recovery_refusal(reason):
     from persistence.core.errors import AuthorityRefusal
@@ -184,8 +216,15 @@ def _authority(windows, database, installation, generation, offer_output, recove
         recovery_session = SessionId(f"elnox-epoch-recovery-{installation}")
         if recovery == "seed":
             _seed_recovery(store, recovery_session, epoch, recovered, routing_scope)
+            seed_local_receipt(store, epoch, home)
         elif recovery == "verify":
             _verify_recovery(store, recovery_session, epoch, recovered, routing_scope, verdict)
+            from persistence.authority.bindings import local_session_id
+
+            sid = local_session_id(str(home), _LOCAL_PRINCIPAL, _LOCAL_REQUEST)
+            if (verdict["local_receipts_recovered"], verdict["local_compressions_adopted"],
+                    store.bindings.receipt(sid).current_target) != (1, 1, f"{sid}-child"):
+                raise RuntimeError("Windows recovery did not advance the owned local receipt to its compression target")
         offer = EpochOffer(installation, generation, instance, epoch, recovered)
         owner = SessionOwner(store, offer, verdict)
         offer_output.write(offer.encode())

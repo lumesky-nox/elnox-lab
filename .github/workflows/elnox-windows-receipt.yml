@@ -127,7 +127,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the locked HTTP runtime inputs.' }
           $canonicalDigest = (Get-FileHash -Algorithm SHA256 $canonical).Hash.ToLowerInvariant()
           $storageArchive = Join-Path $env:RUNNER_TEMP 'canonical-storage.zip'
-          git archive --format=zip "--output=$storageArchive" HEAD -- persistence persistence_assembly.py hermes_platform hermes_cli agent pm session_rules utils hermes_constants.py hermes_dir_acl.py hermes_scope.py hermes_startup_watchdog.py hermes_yaml.py process_identity.py session_retention.py sqlite_support.py storage_errors.py storage_user_copy.py elnox_windows_epoch.py elnox_windows_session_owner.py elnox_windows_session_wire.py gateway
+          git archive --format=zip "--output=$storageArchive" HEAD -- persistence persistence_assembly.py hermes_platform hermes_cli agent pm session_rules utils hermes_constants.py hermes_dir_acl.py hermes_scope.py hermes_startup_watchdog.py hermes_yaml.py process_identity.py session_keys.py session_retention.py sqlite_support.py storage_errors.py storage_user_copy.py elnox_windows_epoch.py elnox_windows_session_owner.py elnox_windows_session_wire.py gateway
           if ($LASTEXITCODE -ne 0) { throw 'Could not stage the canonical persistence sources.' }
           $yamlArchive = Join-Path $env:RUNNER_TEMP 'canonical-storage-yaml.zip'
           Invoke-WebRequest 'https://files.pythonhosted.org/packages/0f/73/bb1bc2529f852e7bf64a2dec885e89ff9f5cc7bbf6c9340eed30ff2c69c5/ruamel.yaml-0.18.16-py3-none-any.whl' -OutFile $yamlArchive
