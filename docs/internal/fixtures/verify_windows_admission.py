@@ -482,16 +482,23 @@ def _verify_canonical_store(prefix, source):
     identity = "elnox-windows-" + uuid4().hex
     script = Path(__file__).resolve().with_name("windows_canonical_store.py")
     command = [sys.executable, "-I", "-S", "-B", script, prefix, source.resolve(strict=True)]
-    expectations = {
-        "write": {"session_id": identity, "rows": 2, "pinned_sidecars": ["state.db-wal", "state.db-shm"]},
-        "restore": {"session_id": identity, "profile": "fenko", "rows": 2},
-    }
-    for mode, expected in expectations.items():
+    expected = {"session_id": identity, "rows": 2}
+    sidecars = None
+    for mode in ("write", "restore"):
         result = subprocess.run([*command, mode, identity], cwd=prefix, env=_environment(),
                                 capture_output=True, text=True, timeout=35, check=False)
-        if result.returncode or json.loads(result.stdout) != expected:
+        if result.returncode:
             raise RuntimeError(f"trusted Windows canonical store {mode} failed: {result.stderr.strip()}")
-    print("Trusted Windows canonical writer pinned WAL/SHM through commit; a fresh process restored Fenko's exact transcript.")
+        reply = json.loads(result.stdout)
+        identities = reply.pop("sidecars")
+        if mode == "write":
+            sidecars = identities
+            if set(sidecars) != {"state.db-wal", "state.db-shm"} or reply != expected:
+                raise RuntimeError("Windows canonical writer did not record the expected committed transcript and pair")
+        elif identities != sidecars or reply != {**expected, "profile": "fenko"}:
+            raise RuntimeError("Windows canonical reopen changed the retained transcript or sidecar identities")
+    print("Trusted Windows canonical writer retained WAL/SHM identities through PASSIVE checkpoint with an active reader, "
+          "orderly close and transcript restoration in a fresh process.")
 
 
 def _verify_confinement(prefix, native_assets, foreign, canonical, storage_source):

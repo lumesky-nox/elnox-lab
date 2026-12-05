@@ -180,12 +180,20 @@ def _check_header(windows, handle):
         raise ValueError("Windows retained session database header is invalid")
 
 
+def _check_pinned_sidecars(windows, expected):
+    for path, expected_id in expected.items():
+        with windows.checked(path, directory=False, share_write=True) as (_, identity):
+            if identity != expected_id:
+                raise ValueError(f"Windows canonical {path.name} identity changed during SQLite use")
+
+
 @contextmanager
-def pin_canonical_wal(windows, database, initialize):
+def pin_canonical_wal(windows, database, initialize, *, close=None):
     """Pin sidecars before SQLite can read the WAL or map the SHM.
 
-    The caller owns a dedicated SQLite process, holds the store lease, and closes
-    SQLite after these pins are released. The VFS guard scopes the initial open.
+    The caller owns a dedicated SQLite process and holds the store lease.
+    The trusted writer supplies its close callback so checkpoints and SQLite
+    shutdown run with the same native guard and pins as startup.
     """
     journal, wal, shm = (database.with_name(database.name + suffix) for suffix in ("-journal", "-wal", "-shm"))
     if journal.exists() or journal.is_symlink():
@@ -199,14 +207,17 @@ def pin_canonical_wal(windows, database, initialize):
         for path in existing:
             _, expected[path] = pins.enter_context(windows.checked(path, directory=False, share_write=True))
         with _guard_sidecar_opens(windows, expected, pins) as guard:
-            initialize(existing)
-            if guard.opened != set(sidecars):
-                raise ValueError("Windows SQLite did not use the guarded opens for both canonical sidecars")
-        for path in sidecars:
-            with windows.checked(path, directory=False, share_write=True) as (_, identity):
-                if identity != expected[path]:
-                    raise ValueError("Windows canonical sidecar identity changed during SQLite open")
-        yield sidecars
+            try:
+                initialize(existing)
+                if guard.refusal is not None or guard.opened != set(sidecars):
+                    raise ValueError("Windows SQLite did not use the guarded opens for both canonical sidecars")
+                _check_pinned_sidecars(windows, expected)
+                yield sidecars
+            finally:
+                if close is not None:
+                    close()
+            if close is not None:
+                _check_pinned_sidecars(windows, expected)
 
 
 @contextmanager

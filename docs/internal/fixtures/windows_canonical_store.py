@@ -2,7 +2,7 @@
 
 import argparse
 import asyncio
-from contextlib import ExitStack, contextmanager, redirect_stdout
+from contextlib import ExitStack, closing, contextmanager, redirect_stdout
 from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sqlite3
 import subprocess
 import sys
 from uuid import uuid4
@@ -41,10 +42,38 @@ def _write(windows, database, session_id, pin_wal):
     from persistence_assembly import open_persistence, profile_scope
 
     with open_persistence(profile_scope(home=database.parent)) as store:
-        with pin_wal(windows, database, lambda _: store.ready()) as sidecars:
+        with pin_wal(windows, database, lambda _: store.ready(), close=store.close) as sidecars:
             _assert_replacement_refused(sidecars)
+            identities = _sidecar_identities(windows, database)
+            _checkpoint_with_reader(store, database, session_id)
+            if _sidecar_identities(windows, database) != identities:
+                raise RuntimeError("Windows changed a pinned sidecar during PASSIVE checkpoint")
+    return {"session_id": session_id, "rows": len(CONVERSATION), "sidecars": identities}
+
+
+def _sidecar_identities(windows, database):
+    identities = {}
+    for suffix in ("-wal", "-shm"):
+        path = database.with_name(database.name + suffix)
+        with windows.checked(path, directory=False, share_write=True) as (_, identity):
+            identities[path.name] = list(identity)
+    return identities
+
+
+def _checkpoint_with_reader(store, database, session_id):
+    uri = database.as_uri()
+    checkpoint = "PRAGMA wal_checkpoint(PASSIVE)"
+    with closing(sqlite3.connect(f"{uri}?mode=rw", uri=True)) as writer:
+        with closing(sqlite3.connect(f"{uri}?mode=ro", uri=True)) as reader:
+            reader.execute("BEGIN")
+            before = reader.execute("SELECT COUNT(*) FROM messages").fetchone()
             _write_transcript(store, session_id)
-    return {"session_id": session_id, "rows": len(CONVERSATION), "pinned_sidecars": [path.name for path in sidecars]}
+            busy, logged, copied = writer.execute(checkpoint).fetchone()
+            if busy or not 0 <= copied < logged or reader.execute("SELECT COUNT(*) FROM messages").fetchone() != before:
+                raise RuntimeError("Windows PASSIVE checkpoint did not stop at the active reader's snapshot")
+        busy, logged, copied = writer.execute(checkpoint).fetchone()
+        if busy or not 0 < logged == copied:
+            raise RuntimeError("Windows PASSIVE checkpoint did not finish after the reader closed")
 
 
 def _write_transcript(store, session_id, *, subject=None):
@@ -247,7 +276,7 @@ def _authority(windows, database, installation, generation, offer_output, pin_wa
             _assert_replacement_refused(existing)
             store.ready()
 
-        sidecars = pins.enter_context(pin_wal(windows, database, initialize))
+        sidecars = pins.enter_context(pin_wal(windows, database, initialize, close=store.close))
         _assert_replacement_refused(sidecars)
         epoch = store.runtime.begin_epoch(instance_id=instance)
         recovered = store.admissions.recover(epoch=epoch)
@@ -342,7 +371,11 @@ def verify(prefix, source, mode, identity, *, offer_output=None, recovery=None, 
             _authority(windows, database, installation, identity, offer_output, pin_wal, recovery, provider)
             return
         session_id = SessionId(identity)
-        result = _write(windows, database, session_id, pin_wal) if mode == "write" else _restore(database, session_id)
+        if mode == "write":
+            result = _write(windows, database, session_id, pin_wal)
+        else:
+            result = _restore(database, session_id)
+            result["sidecars"] = _sidecar_identities(windows, database)
     print(json.dumps(result), flush=True)
 
 
