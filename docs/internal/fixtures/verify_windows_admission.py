@@ -421,6 +421,34 @@ def _verify_session_store(prefix):
         _verify_initial_sidecar_collision(store, windows, prefix / "runtime", suffix)
         _verify_initial_sidecar_collision(store, windows, prefix / "runtime", suffix, hard_link=True)
     print("Windows refused SQLite's initial WAL and SHM opens at occupied names, including hard links.")
+    _verify_canonical_rollback_refusal(store, windows, prefix / "runtime")
+
+
+def _verify_canonical_rollback_refusal(store, windows, parent):
+    with TemporaryDirectory(prefix="canonical-journal-", dir=parent) as stage:
+        database = Path(stage) / "state.db"
+        journal = database.with_name("state.db-journal")
+        uri = database.as_uri()
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("CREATE TABLE fixture (value TEXT)")
+            connection.execute("INSERT INTO fixture VALUES ('retained')")
+        original = database.read_bytes()
+
+        def initialize(_existing):
+            with closing(sqlite3.connect(f"{uri}?mode=rw", uri=True)) as connection:
+                if connection.execute("PRAGMA journal_mode").fetchone() != ("delete",):
+                    raise RuntimeError("Windows journal fixture was not in rollback mode")
+                connection.execute("INSERT INTO fixture VALUES ('refused')")
+
+        try:
+            with store["pin_canonical_wal"](windows, database, initialize):
+                raise RuntimeError("Windows admitted a rollback journal to the canonical store")
+        except ValueError as exc:
+            if "Windows canonical store refused a rollback journal open" not in str(exc):
+                raise
+        if database.read_bytes() != original or journal.exists():
+            raise RuntimeError("Windows changed database bytes or left a rollback journal on refusal")
+    print("Native canonical SQLite refused rollback journal creation and preserved the existing database bytes.")
 
 
 def _verify_store_hard_link(prefix, database, arguments):

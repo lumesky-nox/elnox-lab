@@ -58,10 +58,11 @@ def _windows_vfs(kernel):
 
 
 class _SidecarOpens:
-    def __init__(self, windows, expected, pins, kernel, original):
+    def __init__(self, windows, expected, pins, kernel, original, *, forbidden):
         self.windows = windows
         self.expected = expected
         self.paths = {PureWindowsPath(path): path for path in expected}
+        self.forbidden = PureWindowsPath(forbidden) if forbidden is not None else None
         self.pins = pins
         self.original = original
         self.opened = set()
@@ -74,12 +75,16 @@ class _SidecarOpens:
         self.duplicate.restype = w.BOOL
 
     def create(self, name, access, sharing, security, disposition, flags, template):
-        path = self.paths.get(PureWindowsPath(name.removeprefix("\\\\?\\"))) if name else None
-        if path is None:
+        requested = PureWindowsPath(name.removeprefix("\\\\?\\")) if name else None
+        path = self.paths.get(requested)
+        rollback_journal = requested is not None and requested == self.forbidden
+        if path is None and not rollback_journal:
             return self.original(name, access, sharing, security, disposition, flags, template)
         with self.lock:
             if self.refusal is None:
                 try:
+                    if rollback_journal:
+                        raise ValueError("Windows canonical store refused a rollback journal open")
                     return self._verified_open(path, access, sharing, security, flags, template)
                 except BaseException as exc:  # health: allow BLE001 -- re-raised after returning from the C callback
                     # ctypes cannot propagate an exception through SQLite's C frame.
@@ -90,7 +95,7 @@ class _SidecarOpens:
     def _verified_open(self, path, access, sharing, security, flags, template):
         expected = self.expected[path]
         if sharing & 4 or flags & 0x04000000:  # FILE_SHARE_DELETE | FILE_FLAG_DELETE_ON_CLOSE
-            raise ValueError("SQLite requested delete sharing or delete-on-close for a Windows sidecar")
+            raise ValueError("SQLite requested delete sharing or delete-on-close for the Windows canonical store")
         handle = self.original(str(path), access, sharing, security, _CREATE_NEW if expected is None else _OPEN_EXISTING,
                                flags | _OPEN_REPARSE_POINT, template)
         if handle in {None, _INVALID_HANDLE}:
@@ -113,7 +118,7 @@ class _SidecarOpens:
 
 
 @contextmanager
-def _guard_sidecar_opens(windows, expected, pins):
+def _guard_sidecar_opens(windows, expected, pins, *, forbidden=None):
     global _VFS_CALLBACK
     with _VFS_LOCK:
         if _VFS_CALLBACK is not None:
@@ -127,7 +132,7 @@ def _guard_sidecar_opens(windows, expected, pins):
             raise ValueError("Windows SQLite VFS does not expose CreateFileW")
         signature = c.WINFUNCTYPE(w.HANDLE, w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE,
                                   use_last_error=True)
-        guard = _SidecarOpens(windows, expected, pins, kernel, signature(previous))
+        guard = _SidecarOpens(windows, expected, pins, kernel, signature(previous), forbidden=forbidden)
         callback = signature(guard.create)
         if set_call(vfs, _CREATE_FILE, c.cast(callback, c.c_void_p)):
             raise ValueError("Windows SQLite VFS refused to guard CreateFileW")
@@ -180,7 +185,7 @@ def _check_header(windows, handle):
         raise ValueError("Windows retained session database header is invalid")
 
 
-def _check_pinned_sidecars(windows, expected):
+def _check_pinned_files(windows, expected):
     for path, expected_id in expected.items():
         with windows.checked(path, directory=False, share_write=True) as (_, identity):
             if identity != expected_id:
@@ -189,7 +194,7 @@ def _check_pinned_sidecars(windows, expected):
 
 @contextmanager
 def pin_canonical_wal(windows, database, initialize, *, close=None):
-    """Pin sidecars before SQLite can read the WAL or map the SHM.
+    """Check the opened database, WAL and SHM handles before SQLite uses them.
 
     The caller owns a dedicated SQLite process and holds the store lease.
     The trusted writer supplies its close callback so checkpoints and SQLite
@@ -203,21 +208,22 @@ def pin_canonical_wal(windows, database, initialize, *, close=None):
     if len(existing) == 1:
         raise ValueError("Windows canonical authority requires a complete crash-left WAL pair")
     with ExitStack() as pins:
-        expected = dict.fromkeys(sidecars)
+        _, database_id = pins.enter_context(windows.checked(database, directory=False, share_write=True))
+        expected = {database: database_id, wal: None, shm: None}
         for path in existing:
             _, expected[path] = pins.enter_context(windows.checked(path, directory=False, share_write=True))
-        with _guard_sidecar_opens(windows, expected, pins) as guard:
+        with _guard_sidecar_opens(windows, expected, pins, forbidden=journal) as guard:
             try:
                 initialize(existing)
-                if guard.refusal is not None or guard.opened != set(sidecars):
-                    raise ValueError("Windows SQLite did not use the guarded opens for both canonical sidecars")
-                _check_pinned_sidecars(windows, expected)
+                if guard.refusal is not None or guard.opened != set(expected):
+                    raise ValueError("Windows SQLite did not use guarded opens for the canonical database and sidecars")
+                _check_pinned_files(windows, expected)
                 yield sidecars
             finally:
                 if close is not None:
                     close()
             if close is not None:
-                _check_pinned_sidecars(windows, expected)
+                _check_pinned_files(windows, expected)
 
 
 @contextmanager
