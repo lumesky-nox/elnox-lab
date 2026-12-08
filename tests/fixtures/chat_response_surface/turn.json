@@ -1,0 +1,677 @@
+[
+  {
+    "id": "turn.plain",
+    "inventoryIds": [
+      "TXT-03",
+      "TXT-07"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "The summary is ready.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "started",
+        "completed"
+      ],
+      "visible": [
+        "The summary is ready."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "replyText": [
+          "The summary is ready."
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:137-198,265-309",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146-299,414-522"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "turn.stream",
+    "inventoryIds": [
+      "TXT-01",
+      "TXT-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "A short ",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "answer.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 8
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "A short answer.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "started",
+        "streaming",
+        "completed"
+      ],
+      "visible": [
+        "A short answer."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "replyText": [
+          "A short answer."
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:137-198,265-309",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146-299,414-522"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "turn.interim-final",
+    "inventoryIds": [
+      "TXT-02",
+      "TXT-03",
+      "TOL-02"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Checking the report.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.interim",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Checking the report.",
+              "already_streamed": true,
+              "turn_id": "turn-1",
+              "segment": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "read_file",
+              "tool_call_id": "call-1",
+              "tool_name": "read_file",
+              "context": "",
+              "args": {
+                "path": "sample.txt"
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "read_file",
+              "tool_call_id": "call-1",
+              "tool_name": "read_file",
+              "context": "",
+              "args": {},
+              "result": "{\"content\":\"Sample.\"}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "The report agrees.",
+              "turn_id": "turn-1",
+              "segment": 1,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "The report agrees.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 7,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "started",
+        "interim sealed",
+        "tool started",
+        "tool completed",
+        "reply settled"
+      ],
+      "visible": [
+        "Checking the report.",
+        "The report agrees."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "replyText": [
+          "Checking the report.",
+          "The report agrees."
+        ],
+        "toolIds": [
+          "call-1"
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:137-198,265-309",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146-299,414-522",
+      "tui_gateway/contracts/events.py:421-456",
+      "gateway/run_turn_progress.py:97-124",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/tools.ts:74-220",
+      "apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts:663-747,1519-1524"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "turn.stop-partial",
+    "inventoryIds": [
+      "USR-03",
+      "TXT-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "A partial answer.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "A partial answer.",
+              "status": "interrupted",
+              "partial": true
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "started",
+        "partial content",
+        "interrupted"
+      ],
+      "visible": [
+        "A partial answer.",
+        "Stopped state"
+      ],
+      "interactions": [],
+      "terminal": "interrupted",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "replyText": [
+          "A partial answer."
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:137-198,265-309",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146-299,414-522"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "turn.persisted-receipt",
+    "inventoryIds": [
+      "TXT-03",
+      "USR-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.delta",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Saved.",
+              "turn_id": "turn-1",
+              "segment": 0,
+              "offset": 0
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Saved.",
+              "status": "complete",
+              "persisted_turn": {
+                "row_ids": [
+                  11,
+                  12
+                ],
+                "complete": true,
+                "user_row_id": 11,
+                "final_assistant_row_id": 12,
+                "user_row_ids": [
+                  11
+                ],
+                "submission_id": "submission-1"
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "running",
+        "durable settlement"
+      ],
+      "visible": [
+        "Saved."
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:137-198,265-309",
+      "apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts:146-299,414-522"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": null
+    }
+  }
+]

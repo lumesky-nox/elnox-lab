@@ -1,0 +1,801 @@
+[
+  {
+    "id": "child.parallel-progress",
+    "inventoryIds": [
+      "CHD-01",
+      "CHD-02",
+      "CHD-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "delegate_task",
+              "tool_call_id": "call-1",
+              "tool_name": "delegate_task",
+              "context": "",
+              "args": {
+                "tasks": [
+                  {
+                    "goal": "Check sample 1"
+                  },
+                  {
+                    "goal": "Check sample 2"
+                  }
+                ]
+              }
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.spawn_requested",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "queued"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.spawn_requested",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 2",
+              "task_count": 2,
+              "task_index": 1,
+              "subagent_id": "child-2",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "queued"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "running",
+              "model": "fixture-model",
+              "child_session_id": "stored-child-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 5,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000005
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 2",
+              "task_count": 2,
+              "task_index": 1,
+              "subagent_id": "child-2",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "running",
+              "model": "fixture-model",
+              "child_session_id": "stored-child-2"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 6,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000006
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.thinking",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "text": "Checking sample 1."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 7,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000007
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.tool",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 2",
+              "task_count": 2,
+              "task_index": 1,
+              "subagent_id": "child-2",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "tool_name": "read_file",
+              "tool_preview": "sample-2.txt"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 8,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000008
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.progress",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 2",
+              "task_count": 2,
+              "task_index": 1,
+              "subagent_id": "child-2",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "text": "Reading sample 2."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 9,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000009
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 2",
+              "task_count": 2,
+              "task_index": 1,
+              "subagent_id": "child-2",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "completed",
+              "summary": "Sample 2 done."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 10,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000010
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "completed",
+              "summary": "Sample 1 done."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 11,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000011
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "tool.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "tool_id": "call-1",
+              "name": "delegate_task",
+              "tool_call_id": "call-1",
+              "tool_name": "delegate_task",
+              "context": "",
+              "args": {},
+              "result": "{\"results\":[]}",
+              "is_error": false
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 12,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000012
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Two samples checked.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 13,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000013
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "dispatch",
+        "two live children",
+        "interleaved activity",
+        "completed out of start order",
+        "parent settles"
+      ],
+      "visible": [
+        "Two independent child rows",
+        "Child-specific reasoning and tool activity",
+        "Both children settle"
+      ],
+      "interactions": [
+        "Open live details",
+        "Steer or Stop eligible child"
+      ],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "childStates": [
+          "child-1:completed",
+          "child-2:completed"
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:663-701",
+      "agent/subagents/progress.py:321-456",
+      "gateway/local_viewer_events.py:90-137",
+      "apps/desktop/src/store/subagents.ts:149-240,333-420"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "child.failed",
+    "inventoryIds": [
+      "CHD-01",
+      "CHD-03"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "running"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "failed",
+              "summary": "Fixture could not be read."
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "One sample failed.",
+              "status": "complete"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "started",
+        "child failed",
+        "parent settles"
+      ],
+      "visible": [
+        "Failed child and its summary"
+      ],
+      "interactions": [],
+      "terminal": "complete",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "childStates": [
+          "child-1:failed"
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:663-701",
+      "agent/subagents/progress.py:321-456",
+      "gateway/local_viewer_events.py:90-137",
+      "apps/desktop/src/store/subagents.ts:149-240,333-420"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "child.interrupted-after-parent",
+    "inventoryIds": [
+      "CHD-03",
+      "ASY-01"
+    ],
+    "surfaces": [
+      "Desktop",
+      "Desktop webapp"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "turn_id": "turn-1"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 1,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.start",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "running"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 2,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "message.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "text": "Stopped parent.",
+              "status": "interrupted"
+            },
+            "authority_epoch": 1,
+            "execution_generation": 1,
+            "admission_id": "admission-1",
+            "seq": 3,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "event",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "event",
+          "params": {
+            "type": "subagent.complete",
+            "session_id": "fixture-parent",
+            "payload": {
+              "goal": "Check sample 1",
+              "task_count": 2,
+              "task_index": 0,
+              "subagent_id": "child-1",
+              "delegation_id": "delegate-1",
+              "depth": 1,
+              "status": "interrupted",
+              "summary": "Child stopped."
+            },
+            "seq": 4,
+            "replay_epoch": "fixture-epoch"
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "child starts",
+        "parent interrupted",
+        "known descendant retires"
+      ],
+      "visible": [
+        "Parent interruption",
+        "Child interruption on known child"
+      ],
+      "interactions": [],
+      "terminal": "interrupted",
+      "persistence": "Replay recent frames; authoritative history controls saved content.",
+      "desktop": {
+        "childStates": [
+          "child-1:interrupted"
+        ]
+      }
+    },
+    "evidence": [
+      "tui_gateway/contracts/events.py:663-701",
+      "agent/subagents/progress.py:321-456",
+      "gateway/local_viewer_events.py:90-137",
+      "apps/desktop/src/store/subagents.ts:149-240,333-420"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "desktop-hook",
+      "limitation": null
+    }
+  },
+  {
+    "id": "child.saved-transcript",
+    "inventoryIds": [
+      "CHD-05"
+    ],
+    "surfaces": [
+      "Canonical API consumer"
+    ],
+    "transport": "canonical",
+    "initial": {
+      "sessionId": "fixture-parent",
+      "profile": "fixture-profile",
+      "state": "idle",
+      "watermark": 0
+    },
+    "sequence": [
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "session.transcript",
+          "id": "child-read",
+          "params": {
+            "session_id": "fixture-parent",
+            "subagent_id": "child-1",
+            "order": "oldest"
+          }
+        },
+        "at": 1760000001
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "child-read",
+          "result": {
+            "session_id": "fixture-parent",
+            "subagent_id": "child-1",
+            "available": true,
+            "running": false,
+            "child_session_id": "stored-child-1",
+            "reset": true,
+            "next_cursor": "child-cursor-1",
+            "rows": [
+              {
+                "row_kind": "message",
+                "role": "assistant",
+                "row_id": 101,
+                "text": "Child result."
+              }
+            ]
+          }
+        },
+        "at": 1760000002
+      },
+      {
+        "kind": "rpc",
+        "frame": {
+          "jsonrpc": "2.0",
+          "method": "session.transcript",
+          "id": "foreign-child-read",
+          "params": {
+            "session_id": "fixture-parent",
+            "subagent_id": "foreign-child"
+          }
+        },
+        "at": 1760000003
+      },
+      {
+        "kind": "rpc_result",
+        "frame": {
+          "jsonrpc": "2.0",
+          "id": "foreign-child-read",
+          "result": {
+            "session_id": "fixture-parent",
+            "subagent_id": "foreign-child",
+            "available": false,
+            "running": false,
+            "child_session_id": null,
+            "reset": true,
+            "next_cursor": null,
+            "rows": []
+          }
+        },
+        "at": 1760000004
+      }
+    ],
+    "expected": {
+      "transitions": [
+        "read known child",
+        "found terminal transcript",
+        "read unrelated child",
+        "unavailable"
+      ],
+      "visible": [
+        "Stored child result for authorized reader",
+        "Empty unavailable response for unrelated child"
+      ],
+      "interactions": [
+        "Read the saved child through its parent RPC"
+      ],
+      "terminal": "transcript read",
+      "persistence": "Replay recent frames; authoritative history controls saved content."
+    },
+    "evidence": [
+      "tui_gateway/contracts/canonical_stored_reads.py:15-56",
+      "gateway/session_transcript_subagent.py:19-67"
+    ],
+    "provenance": {
+      "origin": "source-derived",
+      "verification": "source-contract",
+      "limitation": "Backend only. Desktop has no verified saved-child navigation in this revision."
+    }
+  }
+]
