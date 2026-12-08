@@ -6,8 +6,8 @@ import json
 
 # Keep this list aligned with the Desktop bundle banner and channel decoder.
 _ALLOWED = frozenset({
-    "HERMES_HOME", "HERMES_DATA_DIR_SUFFIX", "HERMES_DESKTOP_USER_DATA_DIR",
-    "HERMES_SHARED_AUTH_DIR", "HERMES_PREVIEW_FULL_CONNECTORS",
+    "ELNOX_HOME", "ELNOX_DATA_DIR_SUFFIX", "ELNOX_DESKTOP_USER_DATA_DIR",
+    "ELNOX_SHARED_AUTH_DIR", "ELNOX_PREVIEW_FULL_CONNECTORS",
 })
 
 

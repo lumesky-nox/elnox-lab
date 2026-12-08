@@ -11,10 +11,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import hermes_yaml as yaml
+import elnox_yaml as yaml
 import pytest
 
-from hermes_cli.plugin_catalog import load_catalog
+from elnox_cli.plugin_catalog import load_catalog
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "validate_plugin_catalog.py"

@@ -2,11 +2,11 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
 import * as sessionsApi from '@/api/sessions'
-import type * as Hermes from '@/hermes'
-import type { SessionInfo } from '@/types/hermes'
+import type * as elnox from '@/elnox'
+import type { SessionInfo } from '@/types/elnox'
 
-vi.mock('@/hermes', async importOriginal => ({
-  ...(await importOriginal<typeof Hermes>()),
+vi.mock('@/elnox', async importOriginal => ({
+  ...(await importOriginal<typeof elnox>()),
   setSessionPinnedRemote: () => Promise.resolve({ ok: true })
 }))
 
@@ -24,7 +24,7 @@ const row = (id: string, pinned: boolean, extra: Partial<SessionInfo> = {}): Ses
 const flush = () => Promise.resolve()
 
 beforeAll(() => {
-  ;(window as unknown as { hermesDesktop: unknown }).hermesDesktop = {}
+  ;(window as unknown as { elnoxDesktop: unknown }).elnoxDesktop = {}
   // Module state is process-global: attach the listeners once.
   watchSessionPins()
 })

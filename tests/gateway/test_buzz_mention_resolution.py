@@ -168,9 +168,9 @@ class TestMentionTokenMatching:
     @pytest.mark.asyncio
     async def test_longest_name_wins_and_consumes_span(self):
         result = await self._resolve(
-            "@Hermes Matt please review",
+            "@elnox Matt please review",
             members=[FIZZ_PUBKEY, BUZZ_PUBKEY],
-            profiles={FIZZ_PUBKEY: "Hermes Matt", BUZZ_PUBKEY: "Hermes"},
+            profiles={FIZZ_PUBKEY: "elnox Matt", BUZZ_PUBKEY: "elnox"},
         )
         assert result == [FIZZ_PUBKEY]
 

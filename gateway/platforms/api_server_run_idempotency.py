@@ -69,8 +69,8 @@ class RunIdempotencyStore:
     def __init__(self, db_path: str | None = None):
         if db_path is None:
             try:
-                from hermes_cli.config import get_hermes_home
-                db_path = str(get_hermes_home() / "runs_idempotency.db")
+                from elnox_cli.config import get_elnox_home
+                db_path = str(get_elnox_home() / "runs_idempotency.db")
             except Exception:
                 db_path = ":memory:"
         self._db_path = None if db_path == ":memory:" else db_path

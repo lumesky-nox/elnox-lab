@@ -145,7 +145,7 @@ function shellSections(
     : renderActionItem(kit, {
         icon: 'cloud-download',
         key: 'shell-update',
-        label: t.commandCenter.updateHermes,
+        label: t.commandCenter.updateElnox,
         onSelect: requestActiveUpdate
       })
 

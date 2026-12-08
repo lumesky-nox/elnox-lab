@@ -44,7 +44,7 @@ export interface EditorState {
   label: string
   host: string
   keyPath: string
-  remoteHermesPath: string
+  remoteElnoxPath: string
   // ssh remote profile, hydrated on edit so the duplicate key matches the
   // main-process one (user@host:port + profile); the editor doesn't expose it.
   remoteProfile: string
@@ -68,7 +68,7 @@ function editorFromConnection(conn: DesktopRegistryConnection): EditorState {
     // would silently resurrect the old values.
     host: conn.host ? `${conn.user ? `${conn.user}@` : ''}${conn.host}${conn.port ? `:${conn.port}` : ''}` : '',
     keyPath: conn.keyPath || '',
-    remoteHermesPath: conn.remoteHermesPath || '',
+    remoteElnoxPath: conn.remoteElnoxPath || '',
     remoteProfile: conn.remoteProfile || '',
     headers: (conn.headerNames || []).map(name => ({ name, stored: true, value: '' }))
   }
@@ -81,7 +81,7 @@ function emptyEditor(kind: DesktopConnectionKind): EditorState {
     label: '',
     host: '',
     keyPath: '',
-    remoteHermesPath: '',
+    remoteElnoxPath: '',
     remoteProfile: '',
     headers: []
   }
@@ -187,7 +187,7 @@ function scrollableAncestor(element: HTMLElement): HTMLElement | null {
  * registry repair changed the list: show it without a spinner or closing an open editor.
  */
 function useRegistryChanges(
-  bridge: Window['hermesDesktop']['connections'],
+  bridge: Window['elnoxDesktop']['connections'],
   publish: (next: DesktopConnectionsRegistry) => void
 ): void {
   useEffect(
@@ -322,7 +322,7 @@ export function ConnectionsRegistrySection({
 
   remoteAuthModeRef.current = remote.credentials.authMode
 
-  const bridge = window.hermesDesktop?.connections
+  const bridge = window.elnoxDesktop?.connections
   const cloud = useCloudRegistryWiring(editor, s.removeConfirmDesc, registry?.connections)
   const hasLocal = Boolean(registry?.connections.some(c => c.kind === 'local'))
 
@@ -426,7 +426,7 @@ export function ConnectionsRegistrySection({
           // of truth — never send separate user/port (see editorFromConnection).
           payload.host = editor.host
           payload.keyPath = editor.keyPath || undefined
-          payload.remoteHermesPath = editor.remoteHermesPath.trim()
+          payload.remoteElnoxPath = editor.remoteElnoxPath.trim()
         }
 
         const result = await bridge.save(payload)
@@ -570,9 +570,9 @@ export function ConnectionsRegistrySection({
     [s]
   )
 
-  // Fan out `hermes update` to every eligible source; per-connection results
+  // Fan out `elnox update` to every eligible source; per-connection results
   // land as individual toasts so one dead box doesn't hide the others. Every
-  // listed machine updates and restarts, so ask first and name them; Hermes
+  // listed machine updates and restarts, so ask first and name them; elnox
   // Cloud updates its own agents and is skipped by the fan-out.
   const updateAll = useCallback(async () => {
     if (!bridge?.updateAll) {

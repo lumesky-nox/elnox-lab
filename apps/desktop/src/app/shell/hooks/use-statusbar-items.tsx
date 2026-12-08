@@ -1,4 +1,4 @@
-import { gaugeTitle } from '@hermes/shared'
+import { gaugeTitle } from '@elnox/shared'
 import { useStore } from '@nanostores/react'
 import { useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router'
@@ -86,7 +86,7 @@ import {
   openUpdateOverlayFor,
   versionScopeKey
 } from '@/store/updates'
-import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
+import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/elnox'
 
 import { CRON_ROUTE, SETTINGS_ROUTE, WEBHOOKS_ROUTE } from '../../routes'
 import { STATUSBAR_WAITING, type StatusbarItem } from '../statusbar-controls'
@@ -240,7 +240,7 @@ export function useStatusbarItems({
   const sessionsShowing = useStore($paneVisible('sessions'))
   const profileRailVisible = useStore($profileRailVisible)
   const simplifiedAgents = usePortalShell()
-  const botsShowing = useStore($paneVisible('hermes-bots:pane'))
+  const botsShowing = useStore($paneVisible('elnox-bots:pane'))
   const primaryBusy = useStore($busy)
   // Draft / primary composer atom — used only while the focused surface is the
   // primary (or a draft with no runtime slice yet). A focused TILE keeps its

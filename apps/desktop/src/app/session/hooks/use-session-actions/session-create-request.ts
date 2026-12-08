@@ -17,7 +17,7 @@ import {
   getComposerModelSelection,
   getComposerSelectionScope
 } from '@/store/session'
-import type { SessionCreateResponse } from '@/types/hermes'
+import type { SessionCreateResponse } from '@/types/elnox'
 
 type RequestGateway = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 

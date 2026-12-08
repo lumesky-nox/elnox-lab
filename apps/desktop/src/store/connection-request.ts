@@ -17,7 +17,7 @@ import type {
   ConnectionTargetState,
   ConnectionUpdatePayload,
   InstallPhase
-} from '@hermes/shared'
+} from '@elnox/shared'
 import { atom, computed } from 'nanostores'
 
 import { resolveSessionOwner } from '@/app/session/hooks/use-session-actions/utils'
@@ -60,7 +60,7 @@ export interface CatalogEntry {
   sha: string | null
   subdir: string | null
   scan: CatalogScan | null
-  /** The Hermes version range the plugin needs; its env vars are the target's `requiredEnv`. */
+  /** The elnox version range the plugin needs; its env vars are the target's `requiredEnv`. */
   requiresHermes: string | null
   hasDesktopHalf: boolean
   /** The profile the row installs into; null when the chat's home is no named profile. */
@@ -148,7 +148,7 @@ const $keptConnectionRequests = atom<Record<string, ConnectionRequest[]>>({})
 
 /** The key a tool row's args carry its operation id under, written when `connection.request` arrives.
  *  Models reuse call ids (`call_0` on every turn), so the op id, not the call id, names a row's card. */
-export const CONNECTION_OP_ARG = 'hermes_connection_op'
+export const CONNECTION_OP_ARG = 'elnox_connection_op'
 
 export const connectionOpOf = (args: ToolCallMessagePart['args']): null | string =>
   connectorText(args[CONNECTION_OP_ARG]) || null

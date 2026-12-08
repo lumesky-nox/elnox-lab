@@ -60,7 +60,7 @@ interface ConnectionActions {
 }
 
 interface ConnectionRowProps extends ConnectionActions {
-  /** The Hermes Cloud account and machine behind a connection Hermes saved automatically. */
+  /** The Hermes Cloud account and machine behind a connection elnox saved automatically. */
   cloudOrigin?: CloudConnectionOrigin
   isCurrent: boolean
   kindMeta: ConnectionKindMeta

@@ -11,8 +11,8 @@ const ORIGIN = 'http://10.0.0.7:9119'
 const HTTPS_ORIGIN = 'https://hermes.example.test'
 const TICKET_PATH = '/api/auth/ws-ticket'
 const TICKET_URL = `${ORIGIN}${TICKET_PATH}`
-const PARTITION = 'persist:hermes-remote-oauth-conn-a'
-const OTHER_PARTITION = 'persist:hermes-remote-oauth'
+const PARTITION = 'persist:elnox-remote-oauth-conn-a'
+const OTHER_PARTITION = 'persist:elnox-remote-oauth'
 const GATEWAY = '0123456789abcdef'
 
 interface FakeCookie {
@@ -25,7 +25,7 @@ interface FakeCookie {
 
 const cookie = (name: string, value: string): FakeCookie => ({ domain: '10.0.0.7', name, path: '/', secure: false, value })
 
-const secureCookie = (name: string, value: string): FakeCookie => ({ ...cookie(name, value), domain: 'hermes.example.test', secure: true })
+const secureCookie = (name: string, value: string): FakeCookie => ({ ...cookie(name, value), domain: 'elnox.example.test', secure: true })
 
 /** The gate's own 401, as a gateway mounted at `mount` (`''` is the root path) answers it. */
 const refusal = (reason: string, mount = '') =>
@@ -208,20 +208,20 @@ const jarNames = (app: ReturnType<typeof desktop>) => app.jar.cookies.map(c => c
 test('cookies from the backend this address used to serve are deleted once the gateway refuses them', async () => {
   // The old backend set the bare names; the gateway that took over the address reads only its own.
   const app = desktop({
-    jar: [cookie('hermes_session_at', 'old-at'), cookie('hermes_session_rt', 'old-rt'), cookie('hermes_session_provider', 'basic')],
+    jar: [cookie('hermes_session_at', 'old-at'), cookie('hermes_session_rt', 'old-rt'), cookie('elnox_session_provider', 'basic')],
     slowJar: true,
     readsCookie: name => name.endsWith(`_${GATEWAY}`)
   })
 
   await expect(app.mintTicket()).rejects.toMatchObject({ statusCode: 401 })
 
-  expect(jarNames(app)).toEqual(['hermes_session_provider'])
+  expect(jarNames(app)).toEqual(['elnox_session_provider'])
   // The retry showed the gateway the old cookies explicitly, and it still answered no_cookie.
   expect(app.sentCookieHeaders).toEqual([
     null,
-    'hermes_session_at=old-at; hermes_session_rt=old-rt; hermes_session_provider=basic'
+    'hermes_session_at=old-at; hermes_session_rt=old-rt; elnox_session_provider=basic'
   ])
-  expect(app.mirror.cookieHeaderFor(PARTITION, TICKET_URL)).toBe('hermes_session_provider=basic')
+  expect(app.mirror.cookieHeaderFor(PARTITION, TICKET_URL)).toBe('elnox_session_provider=basic')
   // The next "Sign in" no longer sees a session, so its window stays open until the gateway sets its own cookies.
   expect(await app.hasSessionCookie()).toBe(false)
 
@@ -233,7 +233,7 @@ test('cookies from the backend this address used to serve are deleted once the g
 })
 
 test('an address that never signs in with cookies gets its 401 back without a login window', async () => {
-  const names = [`hermes_session_at_${GATEWAY}`, `hermes_session_rt_${GATEWAY}`]
+  const names = [`elnox_session_at_${GATEWAY}`, `elnox_session_rt_${GATEWAY}`]
 
   const app = desktop({
     cookieLoginAllowed: false,
@@ -249,7 +249,7 @@ test('an address that never signs in with cookies gets its 401 back without a lo
 })
 
 test('a valid cookie the network did not attach still recovers through the re-login, and nothing is deleted', async () => {
-  const names = [`hermes_session_at_${GATEWAY}`, `hermes_session_rt_${GATEWAY}`]
+  const names = [`elnox_session_at_${GATEWAY}`, `elnox_session_rt_${GATEWAY}`]
 
   const app = desktop({
     jar: [cookie(names[0], 'live-at'), cookie(names[1], 'live-rt')],
@@ -299,11 +299,11 @@ test('a refused request that joins a running sign-in deletes nothing under it', 
 })
 
 test('a cookie another mount on the same host set is kept when a gateway under a path prefix refuses it', async () => {
-  // The server at the root path set a `__Host-` cookie with Path=/; the gateway under /hermes is
+  // The server at the root path set a `__Host-` cookie with Path=/; the gateway under /elnox is
   // sent it too, reads only its own `__Secure-` names and answers no_cookie.
   const app = desktop({
     jar: [secureCookie('__Host-hermes_session_rt', 'root-rt')],
-    mount: '/hermes',
+    mount: '/elnox',
     origin: HTTPS_ORIGIN,
     readsCookie: name => name.startsWith('__Secure-')
   })
@@ -357,7 +357,7 @@ test('refused cookies are deleted from the jar that sent them, not from the one 
 test('cookies of another gateway on a host the jar shares are kept when this gateway refuses them', async () => {
   // Gateway A (another port of this host, same legacy jar) is signed in under its own suffix. The
   // jar ignores the port, so gateway B is sent A's cookies too, reads only its own and answers no_cookie.
-  const names = [`hermes_session_at_${GATEWAY}`, `hermes_session_rt_${GATEWAY}`]
+  const names = [`elnox_session_at_${GATEWAY}`, `elnox_session_rt_${GATEWAY}`]
 
   const app = desktop({
     hostShared: true,
@@ -373,7 +373,7 @@ test('cookies of another gateway on a host the jar shares are kept when this gat
 })
 
 test('a sign-in that landed in another partition is retried with that partition\'s cookies', async () => {
-  const fresh = [`hermes_session_at_${GATEWAY}`, `hermes_session_rt_${GATEWAY}`]
+  const fresh = [`elnox_session_at_${GATEWAY}`, `elnox_session_rt_${GATEWAY}`]
   // While the first attempt is pending the connection list changes: this address now rides
   // another partition, and the sign-in for the refusal lands there.
   const next = fakeJar([cookie(fresh[0], 'new-at'), cookie(fresh[1], 'new-rt')])

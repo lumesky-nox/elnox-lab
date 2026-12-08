@@ -228,8 +228,8 @@ def test_the_idle_window_is_the_resolver_offline_for_every_route(tmp_path, monke
     from agent.model_metadata import get_model_context_length, save_context_length
     from gateway.session_mutation_compress import _configured_context_length
     from gateway.session_tui_reads import _idle_lookup, _idle_route
-    from hermes_cli.config import get_compatible_custom_providers, load_config_readonly
-    from hermes_constants import OPENROUTER_BASE_URL
+    from elnox_cli.config import get_compatible_custom_providers, load_config_readonly
+    from elnox_constants import OPENROUTER_BASE_URL
 
     attempts = []
 
@@ -260,7 +260,7 @@ def test_the_idle_window_is_the_resolver_offline_for_every_route(tmp_path, monke
             continue  # a named endpoint exists only where config declares it
         home = tmp_path / f'home{index}'
         (home / 'cache').mkdir(parents=True)
-        monkeypatch.setenv('HERMES_HOME', str(home))
+        monkeypatch.setenv('ELNOX_HOME', str(home))
         (home / 'config.yaml').write_text(json.dumps({'model': {
             'default': model, 'provider': provider, **({'base_url': loop} if provider == 'custom' else {})}, **extra}))
         (home / 'models_dev_cache.json').write_text(catalog)
@@ -298,7 +298,7 @@ def test_an_idle_read_reaches_no_credential_or_cloud_api_and_keeps_a_measured_re
     from agent import bedrock_adapter
     from agent.usage_anchor import anchored_reading, capture_usage_anchor
     from gateway.session_tui_reads import _idle_gauge, _idle_lookup
-    from hermes_cli import runtime_provider
+    from elnox_cli import runtime_provider
 
     calls = []
     monkeypatch.setattr(runtime_provider, 'resolve_runtime_provider', lambda **kw: calls.append(('runtime', kw)) or {})
@@ -307,7 +307,7 @@ def test_an_idle_read_reaches_no_credential_or_cloud_api_and_keeps_a_measured_re
     arn = 'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123'
     (tmp_path / 'config.yaml').write_text(_json.dumps({'moa': {'presets': {'team': {'aggregator': {
         'provider': 'openai-codex', 'model': 'gpt-5.5'}}}}}))
-    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    monkeypatch.setenv('ELNOX_HOME', str(tmp_path))
     routes = [({'model': {'default': 'team', 'provider': 'moa'}}, 'team'),
               ({'model': {'default': arn, 'provider': 'bedrock',
                           'base_url': 'https://bedrock-runtime.us-east-1.amazonaws.com'}}, arn)]

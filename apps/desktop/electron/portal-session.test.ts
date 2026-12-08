@@ -1,5 +1,5 @@
 /**
- * Behaviour tests for the desktop's portal session (client `hermes-desktop`):
+ * Behaviour tests for the desktop's portal session (client `elnox-desktop`):
  * system-browser login, single-flight refresh with rotation persisted before
  * use, invalid_grant = signed out, and the §5 agent token exchange. All I/O is
  * injected — no Electron, no sockets, no live portal.

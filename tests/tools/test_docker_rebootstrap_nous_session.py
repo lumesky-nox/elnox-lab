@@ -142,7 +142,7 @@ def test_stale_temp_from_a_killed_prior_run_does_not_block_reseed(tmp_path):
 
 
 def test_declines_while_another_process_holds_the_auth_store_lock(tmp_path, monkeypatch):
-    """The gateway rotates refresh tokens through hermes_cli.auth under auth.lock. An unlocked
+    """The gateway rotates refresh tokens through elnox_cli.auth under auth.lock. An unlocked
     read-modify-replace here reverts a rotation that landed after our read, so a re-seed that
     cannot take the lock must decline and leave auth.json exactly as it found it."""
     # Per-test, not module level: the rest of this file is platform-independent and must keep
@@ -168,7 +168,7 @@ def test_declines_while_another_process_holds_the_auth_store_lock(tmp_path, monk
 
 @pytest.mark.platforms("posix")  # a reseed takes the store lock, which is flock
 def test_existing_lock_uncontended_still_reseeds(tmp_path):
-    """A store some Hermes process already locked keeps its auth.lock; with nobody holding it the
+    """A store some elnox process already locked keeps its auth.lock; with nobody holding it the
     re-seed takes it and proceeds."""
     auth = _write_auth(tmp_path, {"nous": _terminal_nous_state()})
     Path(auth).with_suffix(".lock").write_text("")
@@ -176,18 +176,18 @@ def test_existing_lock_uncontended_still_reseeds(tmp_path):
     assert json.loads(Path(auth).read_text())["providers"]["nous"]["refresh_token"] == "FRESH-rt"
 
 
-def test_declines_against_the_real_hermes_cli_auth_lock(tmp_path, monkeypatch):
+def test_declines_against_the_real_elnox_cli_auth_lock(tmp_path, monkeypatch):
     """The interop contract proved from BOTH sides.
 
     The other tests hold a raw ``flock`` on the path this module chose, which pins the path and
-    the primitive but not that ``hermes_cli.auth`` still uses them. Here the lock is taken by the
+    the primitive but not that ``elnox_cli.auth`` still uses them. Here the lock is taken by the
     real ``_auth_store_lock`` — so if auth.py ever changes its lock file or primitive, the two
     writers stop excluding each other and this test fails, which is the whole point of the fix.
 
     Imported inside the test: the module under test is stdlib-only by design and this file loads
     it by path, so the package import must not become a module-level requirement.
     """
-    auth_mod = pytest.importorskip("hermes_cli.auth")
+    auth_mod = pytest.importorskip("elnox_cli.auth")
     pytest.importorskip("fcntl")
 
     monkeypatch.setattr(mod, "LOCK_TIMEOUT_SECONDS", 0.2)
@@ -212,7 +212,7 @@ def test_uncontended_reseed_is_unchanged(tmp_path):
 
 
 # The re-seed child stops right before its os.replace until the parent drops a "go" file; the writer
-# child is a real hermes_cli.auth load-modify-save under _auth_store_lock.
+# child is a real elnox_cli.auth load-modify-save under _auth_store_lock.
 _PAUSED_RESEED = """
 import importlib.util, os, sys
 from tests.waiting import wait_until
@@ -228,8 +228,8 @@ os.replace = paused_replace
 print(rb.reseed_if_terminal(sys.argv[2], os.environ["SEED"]))
 """
 
-_HERMES_WRITER = """
-from hermes_cli import auth
+_ELNOX_WRITER = """
+from elnox_cli import auth
 with auth._auth_store_lock():
     store = auth._load_auth_store()
     store["providers"]["other"] = {"api_key": "writer-row"}
@@ -239,9 +239,9 @@ print("committed")
 
 
 @pytest.mark.platforms("posix")  # the lock primitive under test is flock
-def test_first_writer_race_keeps_the_concurrent_hermes_write(tmp_path):
+def test_first_writer_race_keeps_the_concurrent_elnox_write(tmp_path):
     """No auth.lock exists yet (nothing has locked this store). The re-seed must still create and take
-    the store lock before reading: a Hermes writer that commits between the re-seed's read and its
+    the store lock before reading: a elnox writer that commits between the re-seed's read and its
     replace must either wait for it or be read by it, never have its row erased."""
     import subprocess
     import sys
@@ -253,8 +253,8 @@ def test_first_writer_race_keeps_the_concurrent_hermes_write(tmp_path):
     auth = _write_auth(home, {"nous": _terminal_nous_state()})
     assert not (home / "auth.lock").exists()
     sync = str(tmp_path / "sync")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("HERMES_")}
-    env.update(HERMES_HOME=str(home), SEED=_FRESH_SEED, PYTHONPATH=str(_SCRIPT.parents[1]))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ELNOX_")}
+    env.update(ELNOX_HOME=str(home), SEED=_FRESH_SEED, PYTHONPATH=str(_SCRIPT.parents[1]))
 
     reseed = subprocess.Popen(
         [sys.executable, "-c", _PAUSED_RESEED, str(_SCRIPT), auth, sync],
@@ -262,7 +262,7 @@ def test_first_writer_race_keeps_the_concurrent_hermes_write(tmp_path):
     wait_until(lambda: os.path.exists(sync + ".ready") or reseed.poll() is not None, timeout=20,
                what="re-seed reaching its replace")
     assert reseed.poll() is None, "re-seed exited before its replace"
-    writer = subprocess.Popen([sys.executable, "-c", _HERMES_WRITER], env=env, stdout=subprocess.PIPE, text=True)
+    writer = subprocess.Popen([sys.executable, "-c", _ELNOX_WRITER], env=env, stdout=subprocess.PIPE, text=True)
     try:
         writer.wait(timeout=3)  # unlocked re-seed: the writer commits now; locked: it waits on us
     except subprocess.TimeoutExpired:
@@ -320,9 +320,9 @@ def test_symlinked_home_reseed_writes_the_shared_store_and_keeps_the_link(tmp_pa
 
 
 def test_symlinked_home_takes_the_lock_another_home_holds(tmp_path, monkeypatch):
-    """hermes_cli locks beside the symlink target (auth_store_paths.store_lock_path), so a re-seed
+    """elnox_cli locks beside the symlink target (auth_store_paths.store_lock_path), so a re-seed
     in one home must wait on a transaction another home sharing the store is running."""
-    auth_mod = pytest.importorskip("hermes_cli.auth")
+    auth_mod = pytest.importorskip("elnox_cli.auth")
     pytest.importorskip("fcntl")
     monkeypatch.setattr(mod, "LOCK_TIMEOUT_SECONDS", 0.2)
     store, (home_a, home_b) = _symlinked_homes(tmp_path)

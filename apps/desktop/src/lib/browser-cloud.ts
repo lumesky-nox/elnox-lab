@@ -2,13 +2,13 @@ import type {
   DesktopCloudAgentSignInResult,
   DesktopCloudDiscoverResult,
   DesktopCloudStatus,
-  HermesApiRequest
+  ElnoxApiRequest
 } from '@/global'
 import { signInSavedConnection } from '@/lib/browser-saved-connection-oauth'
 import type { BrowserSavedConnections } from '@/lib/browser-saved-connections'
 import { createCloudMachinesClient } from '@/lib/cloud-machines-client'
 
-type Api = <T>(request: HermesApiRequest) => Promise<T>
+type Api = <T>(request: ElnoxApiRequest) => Promise<T>
 
 /**
  * Hermes Cloud for the Webapp. Native Desktop lists cloud agents through its own portal browser
@@ -23,7 +23,7 @@ export function createBrowserCloudBridge({
 }: {
   api: Api
   relays: BrowserSavedConnections | null
-}): Window['hermesDesktop']['cloud'] {
+}): Window['elnoxDesktop']['cloud'] {
   const status = async (): Promise<DesktopCloudStatus> => {
     const portal = await api<{ logged_in?: boolean; portal_url?: string }>({ path: '/api/portal' })
 

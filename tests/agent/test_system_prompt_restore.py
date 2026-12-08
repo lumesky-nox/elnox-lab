@@ -314,7 +314,7 @@ class TestStoredPromptReuse:
             assert json.loads(session_row(db, "test-session-id")["tool_names"])["tools"] == pinned
 
     def test_a_swept_pin_row_is_re_pinned_on_the_next_turn(self, tmp_path):
-        """``hermes sessions recover`` from an older build deleted pin rows it did not know about,
+        """``elnox sessions recover`` from an older build deleted pin rows it did not know about,
         leaving ``tool_names`` a hash that resolves to itself. The next turn must pin what it sends,
         or every later surface hop re-derives tools[] for the rest of the session."""
         from persistence_assembly import open_persistence, profile_scope
@@ -565,7 +565,7 @@ class TestReconstructStaticPrefixMemoization:
 class TestPerResponseSessionWritePath:
     """The write path under an embedding host's per-response session (#96570).
 
-    Hermes Studio group chat pre-creates the SQLite row and pre-persists the
+    elnox Studio group chat pre-creates the SQLite row and pre-persists the
     user message BEFORE ``run_conversation()``, then runs one turn under a
     session id it destroys afterwards. The row therefore starts with a null
     system prompt and a non-empty history on its own genuine FIRST turn, which

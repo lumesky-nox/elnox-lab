@@ -10,11 +10,11 @@ import type { BrowserWindow, IpcMain } from 'electron'
  * window (`CLOUD_SIGNIN_SIGNED_IN`): each retires its stale prompts, and one whose own machine is a
  * Cloud row parked on the refusal redials it, the pop-out that asked included.
  */
-export const CLOUD_SIGNIN_REQUEST = 'hermes:cloud-signin:request'
-export const CLOUD_SIGNIN_START = 'hermes:cloud-signin:start'
-export const CLOUD_SIGNIN_TAKE = 'hermes:cloud-signin:take'
-export const CLOUD_SIGNIN_DONE = 'hermes:cloud-signin:done'
-export const CLOUD_SIGNIN_SIGNED_IN = 'hermes:cloud-signin:signed-in'
+export const CLOUD_SIGNIN_REQUEST = 'elnox:cloud-signin:request'
+export const CLOUD_SIGNIN_START = 'elnox:cloud-signin:start'
+export const CLOUD_SIGNIN_TAKE = 'elnox:cloud-signin:take'
+export const CLOUD_SIGNIN_DONE = 'elnox:cloud-signin:done'
+export const CLOUD_SIGNIN_SIGNED_IN = 'elnox:cloud-signin:signed-in'
 
 export function routeCloudSignInToMainWindow(
   ipc: Pick<IpcMain, 'handle' | 'on'>,

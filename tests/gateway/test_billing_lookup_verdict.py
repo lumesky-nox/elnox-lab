@@ -92,17 +92,17 @@ def test_every_billing_command_reads_one_lookup_verdict(case, command, tmp_path,
     spec = _CASES[case]
     expired, token_answer, endpoint_answer = spec or (False, None, None)
     portal = _Portal(token_answer, endpoint_answer)
-    home = tmp_path / "hermes"
+    home = tmp_path / "elnox"
     home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setenv("HERMES_PORTAL_BASE_URL", portal.origin)
+    monkeypatch.setenv("ELNOX_HOME", str(home))
+    monkeypatch.setenv("ELNOX_PORTAL_BASE_URL", portal.origin)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    monkeypatch.delenv("HERMES_DEV_SUBSCRIPTION_FIXTURE", raising=False)
-    monkeypatch.delenv("HERMES_DEV_BILLING_FIXTURE", raising=False)
-    (home / ".env").write_text(f"HERMES_PORTAL_BASE_URL={portal.origin}\n")
+    monkeypatch.delenv("ELNOX_DEV_SUBSCRIPTION_FIXTURE", raising=False)
+    monkeypatch.delenv("ELNOX_DEV_BILLING_FIXTURE", raising=False)
+    (home / ".env").write_text(f"ELNOX_PORTAL_BASE_URL={portal.origin}\n")
     if spec is not None:
         _write_auth(home, portal.origin, expired=expired)
-    from hermes_cli import nous_account, nous_billing
+    from elnox_cli import nous_account, nous_billing
     nous_account.reset_nous_portal_account_info_cache()
     nous_billing._token_cache.clear()
     try:

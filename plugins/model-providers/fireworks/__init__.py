@@ -3,13 +3,13 @@
 
 from typing import Any
 
-from hermes_cli.version_info import hermes_user_agent
+from elnox_cli.version_info import elnox_user_agent
 from providers import register_provider
 from providers.base import LazyHeaders, ProviderProfile
 
 
 class FireworksProfile(ProviderProfile):
-    """Map Hermes reasoning controls onto Fireworks' OpenAI-compatible wire."""
+    """Map elnox reasoning controls onto Fireworks' OpenAI-compatible wire."""
 
     def build_api_kwargs_extras(
         self, *, reasoning_config: dict | None = None, **context: Any
@@ -35,8 +35,8 @@ fireworks = FireworksProfile(
     # survive switch_model and credential rotation.
     default_headers=LazyHeaders({
         "HTTP-Referer": "https://hermes-agent.nousresearch.com",
-        "X-Title": "Hermes Agent",
-        "User-Agent": lambda: hermes_user_agent("HermesAgent"),
+        "X-Title": "elnox agent",
+        "User-Agent": lambda: elnox_user_agent("ElnoxAgent"),
     }),
     default_aux_model="accounts/fireworks/models/glm-5p2",
     # Picker safety net when the live catalog fetch fails.

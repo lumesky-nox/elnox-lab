@@ -1,7 +1,7 @@
 /**
  * portal-oauth.ts
  *
- * Pure, electron-free wire helpers for Hermes Desktop as the portal's public
+ * Pure, electron-free wire helpers for elnox desktop as the portal's public
  * OAuth client `hermes-desktop` (RFC 8252 loopback + PKCE S256). Every literal
  * here is fixed by the desktop ⇄ portal wire contract:
  *

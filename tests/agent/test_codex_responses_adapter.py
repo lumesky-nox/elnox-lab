@@ -427,8 +427,8 @@ _FOREIGN_ITEM_ID = "123e4567-e89b-12d3-a456-426614174000"
 
 
 # The codex app-server overflows the Responses 64-char call_id limit for
-# MCP-routed tools, e.g. codex_mcp__hermes-tools__web_search_exec-<uuid> (#73492).
-_OVERSIZED_CALL_ID = "codex_mcp__hermes-tools__web_search_exec-" + "0" * 43
+# MCP-routed tools, e.g. codex_mcp__elnox-tools__web_search_exec-<uuid> (#73492).
+_OVERSIZED_CALL_ID = "codex_mcp__elnox-tools__web_search_exec-" + "0" * 43
 
 
 def test_chat_messages_to_responses_input_clamps_oversized_call_id():
@@ -1022,7 +1022,7 @@ def _xai_reasoning_only_response(reasoning_text):
 def test_codex_preflight_passes_text_verbosity_through():
     """The preflight whitelist must let the Responses ``text`` block reach the wire (#20203).
 
-    Before it was allowed, ``text.verbosity`` died inside Hermes with
+    Before it was allowed, ``text.verbosity`` died inside elnox with
     "unsupported field(s): text" before the request ever left the process.
     """
     kwargs = {

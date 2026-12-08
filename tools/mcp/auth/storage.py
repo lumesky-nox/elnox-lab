@@ -26,8 +26,8 @@ try:
 except ImportError:
     msvcrt = None
 
-from hermes_cli.auth_store_read import read_store_text
-from hermes_constants import secure_parent_dir
+from elnox_cli.auth_store_read import read_store_text
+from elnox_constants import secure_parent_dir
 from utils.files import atomic_json_write, atomic_write_bytes
 
 if TYPE_CHECKING:
@@ -88,9 +88,9 @@ async def acquire_refresh_fence(path: Path, *, timeout: float = _REFRESH_FENCE_T
     """
     lock_path = _refresh_lock_path(path)
     try:
-        from hermes_constants import mkdir_under_hermes_home
+        from elnox_constants import mkdir_under_elnox_home
 
-        mkdir_under_hermes_home(lock_path.parent)
+        mkdir_under_elnox_home(lock_path.parent)
         secure_parent_dir(lock_path)
         fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     except OSError as exc:
@@ -159,18 +159,18 @@ def _sdk_class(name: str) -> Any:
             logger.debug("MCP OAuth types not available -- OAuth MCP auth disabled")
     return _SDK_CLASSES.get(name)
 
-def _get_token_dir(hermes_home: str | Path | None = None) -> Path:
-    """``HERMES_HOME/mcp-tokens/`` — per-profile token directory."""
-    from hermes_constants import get_hermes_home
+def _get_token_dir(elnox_home: str | Path | None = None) -> Path:
+    """``ELNOX_HOME/mcp-tokens/`` — per-profile token directory."""
+    from elnox_constants import get_elnox_home
 
-    return Path(hermes_home if hermes_home is not None else get_hermes_home()) / "mcp-tokens"
+    return Path(elnox_home if elnox_home is not None else get_elnox_home()) / "mcp-tokens"
 
 
 def _safe_filename(name: str) -> str:
     """Sanitize a server name for use as a filename (no path separators)."""
     return re.sub(r"[^\w\-]", "_", name).strip("_")[:128] or "default"
 
-def _cached_client_info(storage: HermesTokenStorage | None) -> dict | None:
+def _cached_client_info(storage: ElnoxTokenStorage | None) -> dict | None:
     """The on-disk client registration for *storage*, or None."""
     try:
         info = _read_json(storage._client_info_path()) if storage is not None else None
@@ -179,7 +179,7 @@ def _cached_client_info(storage: HermesTokenStorage | None) -> dict | None:
     return info if isinstance(info, dict) else None
 
 
-def _cached_redirect(storage: HermesTokenStorage | None) -> tuple[str | None, int | None]:
+def _cached_redirect(storage: ElnoxTokenStorage | None) -> tuple[str | None, int | None]:
     """``(https proxy URI, loopback callback port)`` from the cached client registration (None when
     absent): a DCR ``client_id`` is bound to its registered redirect URI, so a new random port under
     it gets ``redirect_uri does not match any registered URIs``."""
@@ -217,9 +217,9 @@ def _read_json(path: Path) -> dict | None:
 def _write_json(path: Path, data: dict) -> None:
     """OAuth tokens/client info at 0600 from creation, parent tightened to 0700 (``secure_parent_dir``
     refuses ``/``, top-level dirs and the install tree — #25821, #93050)."""
-    from hermes_constants import mkdir_under_hermes_home
+    from elnox_constants import mkdir_under_elnox_home
 
-    mkdir_under_hermes_home(path.parent)
+    mkdir_under_elnox_home(path.parent)
     secure_parent_dir(path)
     atomic_json_write(path, data, mode=0o600, default=str)
 
@@ -240,18 +240,18 @@ def _model_json(model: Any) -> dict:
     return model.model_dump(mode="json", exclude_none=True)
 
 
-class HermesTokenStorage:
-    """Persist OAuth state as ``HERMES_HOME/mcp-tokens/<server_name>`` + ``.json`` (tokens),
+class ElnoxTokenStorage:
+    """Persist OAuth state as ``ELNOX_HOME/mcp-tokens/<server_name>`` + ``.json`` (tokens),
     ``.client.json`` (client info), ``.meta.json`` (server metadata), ``.cimd-off`` (CIMD refused)."""
 
-    def __init__(self, server_name: str, *, hermes_home: str | Path | None = None):
+    def __init__(self, server_name: str, *, elnox_home: str | Path | None = None):
         self._server_name = _safe_filename(server_name)
-        self._hermes_home = Path(hermes_home) if hermes_home is not None else None
+        self._elnox_home = Path(elnox_home) if elnox_home is not None else None
         self.loaded_issuer: str | None = None
         self._bound_issuer: str | None = None
 
     def _path(self, suffix: str) -> Path:
-        return _get_token_dir(self._hermes_home) / f"{self._server_name}{suffix}"
+        return _get_token_dir(self._elnox_home) / f"{self._server_name}{suffix}"
 
     _tokens_path = partialmethod(_path, ".json")
     _client_info_path = partialmethod(_path, ".client.json")
@@ -305,8 +305,8 @@ class HermesTokenStorage:
                 data["expires_in"] = _remaining_seconds(self._tokens_path().stat().st_mtime + int(data["expires_in"]))
 
     def _fixup_loaded_tokens(self, data: dict) -> None:
-        # ``hermes_issuer`` is Hermes bookkeeping, not an SDK OAuthToken field: pop before validation.
-        self.loaded_issuer = data.pop("hermes_issuer", None)
+        # ``elnox_issuer`` is elnox bookkeeping, not an SDK OAuthToken field: pop before validation.
+        self.loaded_issuer = data.pop("elnox_issuer", None)
         self._rebase_expires_in(data)
 
     async def get_tokens(self) -> OAuthToken | None:
@@ -319,7 +319,7 @@ class HermesTokenStorage:
             with contextlib.suppress(TypeError, ValueError, OverflowError):
                 payload["expires_at"] = time.time() + int(payload["expires_in"])
         if self._bound_issuer:
-            payload["hermes_issuer"] = self._bound_issuer
+            payload["elnox_issuer"] = self._bound_issuer
             self.loaded_issuer = self._bound_issuer
         _write_json(self._tokens_path(), payload)
         logger.debug("OAuth tokens saved for %s", self._server_name)
@@ -329,13 +329,13 @@ class HermesTokenStorage:
         self._bound_issuer = str(issuer) if issuer else None
 
     def stamp_issuer(self, issuer: str) -> None:
-        """Backfill ``hermes_issuer`` onto a pre-binding token file: adopt the currently discovered
+        """Backfill ``elnox_issuer`` onto a pre-binding token file: adopt the currently discovered
         issuer once instead of forcing a re-login, so the *next* read is protected."""
         try:
             data = _read_json(self._tokens_path())
-            if data is None or data.get("hermes_issuer"):
+            if data is None or data.get("elnox_issuer"):
                 return
-            data["hermes_issuer"] = str(issuer)
+            data["elnox_issuer"] = str(issuer)
             _write_json(self._tokens_path(), data)
         except OSError as exc:
             logger.debug("Could not stamp issuer on tokens for %s: %s", self._server_name, exc)
@@ -351,7 +351,7 @@ class HermesTokenStorage:
             if data is None or not data.get("refresh_token"):
                 return
             data.pop("refresh_token", None)
-            data.pop("hermes_issuer", None)
+            data.pop("elnox_issuer", None)
             self.loaded_issuer = None
             _write_json(self._tokens_path(), data)
         except OSError as exc:
@@ -405,9 +405,9 @@ class HermesTokenStorage:
         the refused client_id. Cleared by ``remove()`` so a fixed document gets a retry."""
         path = self._cimd_rejected_path()
         try:
-            from hermes_constants import mkdir_under_hermes_home
+            from elnox_constants import mkdir_under_elnox_home
 
-            mkdir_under_hermes_home(path.parent)
+            mkdir_under_elnox_home(path.parent)
             path.touch()
         except OSError as exc:
             logger.debug("Could not record CIMD rejection at %s: %s", path, exc)
@@ -443,10 +443,10 @@ class HermesTokenStorage:
         self.remove()
         if not snapshot:
             return
-        token_dir = _get_token_dir(self._hermes_home)
-        from hermes_constants import mkdir_under_hermes_home
+        token_dir = _get_token_dir(self._elnox_home)
+        from elnox_constants import mkdir_under_elnox_home
 
-        mkdir_under_hermes_home(token_dir)
+        mkdir_under_elnox_home(token_dir)
         for fname, data in snapshot.items():
             try:
                 fd = os.open(str(token_dir / fname), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, stat.S_IRUSR | stat.S_IWUSR)
@@ -491,7 +491,7 @@ class HermesTokenStorage:
                 stamp.append((st.st_mtime_ns, st.st_size, st.st_ino))
         return tuple(stamp)
 
-def remove_oauth_tokens(server_name: str, *, hermes_home: str | Path | None = None) -> None:
+def remove_oauth_tokens(server_name: str, *, elnox_home: str | Path | None = None) -> None:
     """Delete stored OAuth tokens and client info for a server."""
-    HermesTokenStorage(server_name, hermes_home=hermes_home).remove()
+    ElnoxTokenStorage(server_name, elnox_home=elnox_home).remove()
     logger.info("OAuth tokens removed for '%s'", server_name)

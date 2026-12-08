@@ -4,18 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DirectiveContent } from './directive-content'
 
-const desktopWindow = window as unknown as { hermesDesktop?: Window['hermesDesktop'] }
+const desktopWindow = window as unknown as { elnoxDesktop?: Window['elnoxDesktop'] }
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 
 afterEach(() => {
   cleanup()
-  delete desktopWindow.hermesDesktop
+  delete desktopWindow.elnoxDesktop
 })
 
 function installBridge(readFileDataUrl: (path: string) => Promise<unknown>) {
   const openExternal = vi.fn().mockResolvedValue(undefined)
 
-  desktopWindow.hermesDesktop = { openExternal, readFileDataUrl } as unknown as Window['hermesDesktop']
+  desktopWindow.elnoxDesktop = { openExternal, readFileDataUrl } as unknown as Window['elnoxDesktop']
 
   return openExternal
 }

@@ -16,7 +16,7 @@ import { CLOUD_WAKE_TIMEOUT_MS } from '@/lib/with-timeout'
  * request the user made, so a sleeping machine wakes on it (INTENT: user requests wake, background
  * never does). It is an ordinary request through the relay, so it waits as long as the machine's
  * cold start takes (bounded by CLOUD_WAKE_TIMEOUT_MS) instead of the socket's 15 s open budget, and
- * a pass the portal refuses to this Hermes's Nous login comes back typed (409
+ * a pass the portal refuses to this elnox's Nous login comes back typed (409
  * `cloud_signin_required`, `CloudSignInRequiredError`), which a socket refused before its handshake
  * cannot carry.
  */

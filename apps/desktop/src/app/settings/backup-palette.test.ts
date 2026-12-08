@@ -6,7 +6,7 @@ import { backupPaletteEntries, backupSettingsHrefForLegacy } from './backup-pale
 
 const host = vi.hoisted(() => ({ cloud: false }))
 
-vi.mock('@/lib/hermes-cloud-host', () => ({ servedByHermesCloud: () => host.cloud }))
+vi.mock('@/lib/elnox-cloud-host', () => ({ servedByElnoxCloud: () => host.cloud }))
 
 afterEach(() => {
   host.cloud = false

@@ -2,7 +2,7 @@ import {
   type CloudSignInIpcFacts,
   type CloudSignInIpcSentinel,
   cloudSignInIpcSentinel,
-  type HermesIpcResult,
+  type ElnoxIpcResult,
   ipcNotFound,
   ipcOk
 } from '../../shared/src/cloud-signin-ipc'
@@ -62,7 +62,7 @@ export function cloudLoginRequiredError(message: string, cause?: unknown): Cloud
 }
 
 /**
- * The local gateway will not mint a Cloud machine's pass for this Hermes's Nous login (a login made
+ * The local gateway will not mint a Cloud machine's pass for this elnox's Nous login (a login made
  * before the Cloud consent, an expired one, one without a team): only a new Nous sign-in helps. It
  * stays a needsCloudLogin verdict for main's classifiers and carries its facts (`cloudSignIn`: the
  * row's id, the portal's `reason`); IPC handlers resolve it as the structured sentinel
@@ -221,7 +221,7 @@ export function isCloudDiscoveryUnavailable(error: unknown): boolean {
  *  reads only the variant, so remote data inside `ok` is never mistaken for either. */
 export function withCloudSignInSentinel<A extends unknown[], R>(
   handler: (...args: A) => Promise<R>
-): (...args: A) => Promise<HermesIpcResult<R>> {
+): (...args: A) => Promise<ElnoxIpcResult<R>> {
   return async (...args: A) => {
     try {
       return ipcOk(await handler(...args))

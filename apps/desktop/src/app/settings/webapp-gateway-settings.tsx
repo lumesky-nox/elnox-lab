@@ -52,7 +52,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
   useEffect(() => {
     let cancelled = false
 
-    void window.hermesDesktop
+    void window.elnoxDesktop
       .getConnectionConfig(null)
       .then(config => {
         if (!cancelled) {
@@ -70,7 +70,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
   // An edit in native Desktop or another tab shows here while the page is open (the read publishes
   // what changed, which the section and the gateway switcher follow).
   useEffect(() => {
-    const list = window.hermesDesktop?.connections?.list
+    const list = window.elnoxDesktop?.connections?.list
 
     if (!list) {
       return
@@ -86,7 +86,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
     setSigningOut(true)
 
     try {
-      await window.hermesDesktop.oauthLogoutConnectionConfig(url)
+      await window.elnoxDesktop.oauthLogoutConnectionConfig(url)
       // The signed-out account's chats must not paint on the next launch.
       clearAllSidebarSnapshots()
     } catch (err) {

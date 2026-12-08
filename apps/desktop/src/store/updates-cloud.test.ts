@@ -3,16 +3,16 @@
 // toast or flow left anywhere can start an update Hermes Cloud owns.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { HermesConnection } from '@/global'
+import type { ElnoxConnection } from '@/global'
 
-const checkHermesUpdateSpy = vi.fn()
-const updateHermesSpy = vi.fn()
+const checkElnoxUpdateSpy = vi.fn()
+const updateElnoxSpy = vi.fn()
 
-vi.mock('@/hermes', async importOriginal => ({
+vi.mock('@/elnox', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  checkHermesUpdate: (...args: unknown[]) => checkHermesUpdateSpy(...args),
+  checkElnoxUpdate: (...args: unknown[]) => checkElnoxUpdateSpy(...args),
   getActionStatus: vi.fn(),
-  updateHermes: (...args: unknown[]) => updateHermesSpy(...args)
+  updateElnox: (...args: unknown[]) => updateElnoxSpy(...args)
 }))
 const notifySpy = vi.fn()
 
@@ -24,7 +24,7 @@ const { setConnection } = await import('./session')
 const clientCheck = vi.fn().mockResolvedValue({ supported: true, behind: 2, targetSha: 'a' })
 const clientApply = vi.fn().mockResolvedValue({ ok: true })
 
-const remote = (baseUrl: string): HermesConnection => ({
+const remote = (baseUrl: string): ElnoxConnection => ({
   baseUrl,
   isFullscreen: false,
   logs: [],
@@ -38,20 +38,20 @@ const remote = (baseUrl: string): HermesConnection => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  checkHermesUpdateSpy.mockResolvedValue({ behind: 1, can_apply: true, current_version: '1', update_available: true })
-  updateHermesSpy.mockResolvedValue({ ok: true, name: 'hermes-update' })
-  window.hermesDesktop = { updates: { apply: clientApply, check: clientCheck, onProgress: () => () => {} } } as never
+  checkElnoxUpdateSpy.mockResolvedValue({ behind: 1, can_apply: true, current_version: '1', update_available: true })
+  updateElnoxSpy.mockResolvedValue({ ok: true, name: 'elnox-update' })
+  window.elnoxDesktop = { updates: { apply: clientApply, check: clientCheck, onProgress: () => () => {} } } as never
   updates.$updateOverlayOpen.set(false)
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  document.documentElement.removeAttribute('data-hermes-desktop-host')
+  document.documentElement.removeAttribute('data-elnox-desktop-host')
 })
 
 describe('update entry points under Hermes Cloud', () => {
   it('a Webapp tab served by a Cloud agent checks, applies and opens nothing', async () => {
-    document.documentElement.dataset.hermesDesktopHost = 'browser'
+    document.documentElement.dataset.elnoxDesktopHost = 'browser'
     vi.stubGlobal('location', new URL('https://lab--app.agents.nousresearch.com/'))
     setConnection(remote('https://lab--app.agents.nousresearch.com'))
 
@@ -65,8 +65,8 @@ describe('update entry points under Hermes Cloud', () => {
 
     expect(clientCheck).not.toHaveBeenCalled()
     expect(clientApply).not.toHaveBeenCalled()
-    expect(checkHermesUpdateSpy).not.toHaveBeenCalled()
-    expect(updateHermesSpy).not.toHaveBeenCalled()
+    expect(checkElnoxUpdateSpy).not.toHaveBeenCalled()
+    expect(updateElnoxSpy).not.toHaveBeenCalled()
     expect(updates.$updateOverlayOpen.get()).toBe(false)
   })
 
@@ -75,8 +75,8 @@ describe('update entry points under Hermes Cloud', () => {
 
     await updates.checkBackendUpdates({ force: true })
     expect(await updates.applyBackendUpdate()).toMatchObject({ ok: false, error: 'cloud-managed' })
-    expect(checkHermesUpdateSpy).not.toHaveBeenCalled()
-    expect(updateHermesSpy).not.toHaveBeenCalled()
+    expect(checkElnoxUpdateSpy).not.toHaveBeenCalled()
+    expect(updateElnoxSpy).not.toHaveBeenCalled()
 
     await updates.checkUpdates({ force: true })
     expect(clientCheck).toHaveBeenCalled()
@@ -92,11 +92,11 @@ describe('update entry points under Hermes Cloud', () => {
 
     await vi.waitFor(() => expect(clientApply).toHaveBeenCalled())
     expect(updates.$updateOverlayTarget.get()).toBe('client')
-    expect(updateHermesSpy).not.toHaveBeenCalled()
+    expect(updateElnoxSpy).not.toHaveBeenCalled()
   })
 
   it('a Cloud-served tab running older code than its agent offers Reload, not an updater', () => {
-    document.documentElement.dataset.hermesDesktopHost = 'browser'
+    document.documentElement.dataset.elnoxDesktopHost = 'browser'
     const reload = vi.fn()
     vi.stubGlobal('location', Object.assign(new URL('https://lab--app.agents.nousresearch.com/'), { reload }))
 

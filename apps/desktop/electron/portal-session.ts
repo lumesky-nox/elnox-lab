@@ -1,7 +1,7 @@
 /**
  * portal-session.ts
  *
- * Hermes Desktop's own session with the Nous portal, as the public OAuth
+ * elnox desktop's own session with the Nous portal, as the public OAuth
  * client `hermes-desktop` (see portal-oauth.ts for the wire shapes).
  *
  *   - Sign-in opens the user's DEFAULT BROWSER (RFC 8252 loopback + PKCE);
@@ -14,7 +14,7 @@
  *     concurrent callers share one refresh flight, the rotated refresh token
  *     is persisted BEFORE the new access token is handed out, and a rejected
  *     refresh (400 invalid_grant) clears the store — i.e. signed out.
- *   - exchangeForAgent() turns the desktop token into a bearer for one Hermes
+ *   - exchangeForAgent() turns the desktop token into a bearer for one elnox
  *     Cloud agent (RFC 8693, §5). It issues no refresh token; callers renew by
  *     exchanging again.
  *
@@ -95,12 +95,12 @@ function isRefreshRejection(error: unknown): boolean {
 }
 
 // Canonical Nous portal base URL, overridable for staging/dev. Mirrors the CLI
-// convention (hermes_cli/auth.py DEFAULT_NOUS_PORTAL_URL + the same env names)
-// so a single override flips every Hermes surface to the same portal.
+// convention (elnox_cli/auth.py DEFAULT_NOUS_PORTAL_URL + the same env names)
+// so a single override flips every elnox surface to the same portal.
 const DEFAULT_NOUS_PORTAL_URL = 'https://portal.nousresearch.com'
 
 export function resolvePortalBaseUrl() {
-  const raw = process.env.HERMES_PORTAL_BASE_URL || process.env.NOUS_PORTAL_BASE_URL || DEFAULT_NOUS_PORTAL_URL
+  const raw = process.env.ELNOX_PORTAL_BASE_URL || process.env.NOUS_PORTAL_BASE_URL || DEFAULT_NOUS_PORTAL_URL
 
   return String(raw).trim().replace(/\/+$/, '')
 }

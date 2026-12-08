@@ -168,7 +168,7 @@ test('buildNativeAuthorizeUrl omits provider when not given and preserves prefix
 
   const parsed = new URL(url)
 
-  assert.equal(parsed.pathname, '/hermes/auth/native/authorize')
+  assert.equal(parsed.pathname, '/elnox/auth/native/authorize')
   assert.equal(parsed.searchParams.get('provider'), null)
 })
 
@@ -238,7 +238,7 @@ test('parseTokenResponse never lets a gateway claim a desktop-reserved provider 
   // A remote gateway is untrusted: `hermes-cloud-agent` would route its token
   // set into the Hermes Cloud re-exchange, `hermes-desktop` is the portal
   // session's marker. Neither may be minted by a gateway response.
-  for (const provider of ['hermes-cloud-agent', 'hermes-desktop']) {
+  for (const provider of ['hermes-cloud-agent', 'elnox-desktop']) {
     const t = parseTokenResponse({ access_token: 'AT', provider, user_id: 'victim-agent' })
 
     assert.equal(t.provider, '')

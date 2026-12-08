@@ -18,11 +18,11 @@ from pathlib import Path
 import pytest
 
 @pytest.fixture
-def fake_hermes(tmp_path, monkeypatch):
-    """Build a two-profile Hermes layout and point HERMES_HOME at
+def fake_elnox(tmp_path, monkeypatch):
+    """Build a two-profile elnox layout and point ELNOX_HOME at
     the hermes-security profile (matching the original-incident shape).
     """
-    root = tmp_path / "fake-hermes"
+    root = tmp_path / "fake-elnox"
     (root / "skills" / "shared-skill").mkdir(parents=True)
     (root / "skills" / "shared-skill" / "SKILL.md").write_text(
         "---\nname: shared-skill\ndescription: default copy.\n---\n"
@@ -34,14 +34,14 @@ def fake_hermes(tmp_path, monkeypatch):
     coder_home = root / "profiles" / "coder"
     (coder_home / "skills").mkdir(parents=True)
 
-    monkeypatch.setenv("HERMES_HOME", str(sec_home))
+    monkeypatch.setenv("ELNOX_HOME", str(sec_home))
 
-    import hermes_constants
-    monkeypatch.setattr(hermes_constants, "get_default_hermes_root", lambda: root)
+    import elnox_constants
+    monkeypatch.setattr(elnox_constants, "get_default_elnox_root", lambda: root)
 
     import agent.file_safety as fs
-    monkeypatch.setattr(fs, "_hermes_home_path", lambda: sec_home)
-    monkeypatch.setattr(fs, "_hermes_root_path", lambda: root)
+    monkeypatch.setattr(fs, "_elnox_home_path", lambda: sec_home)
+    monkeypatch.setattr(fs, "_elnox_root_path", lambda: root)
 
     return {
         "root": root,
@@ -55,13 +55,13 @@ def fake_hermes(tmp_path, monkeypatch):
 
 class TestWriteFileCrossProfileGuard:
 
-    def test_cross_profile_write_allowed_guard_retired(self, fake_hermes):
+    def test_cross_profile_write_allowed_guard_retired(self, fake_elnox):
         """Guard RETIRED (maintainer decision): profiles are not isolated —
         the same OS user owns every profile dir and the terminal tool
         always could write them. Cross-profile writes now succeed; the
         system prompt's profile hint is the only steering."""
         from tools.file_tools import read_file_tool, write_file_tool
-        target = fake_hermes["root"] / "skills" / "shared-skill" / "SKILL.md"
+        target = fake_elnox["root"] / "skills" / "shared-skill" / "SKILL.md"
         assert not json.loads(read_file_tool(str(target))).get("error")
         result_json = write_file_tool(str(target), "cross-profile write, allowed")
         result = json.loads(result_json)
@@ -74,9 +74,9 @@ class TestWriteFileCrossProfileGuard:
 
 class TestPatchCrossProfileGuard:
 
-    def test_cross_profile_patch_bypass(self, fake_hermes):
+    def test_cross_profile_patch_bypass(self, fake_elnox):
         from tools.file_tools import patch_tool
-        target = fake_hermes["root"] / "skills" / "shared-skill" / "SKILL.md"
+        target = fake_elnox["root"] / "skills" / "shared-skill" / "SKILL.md"
         result_json = patch_tool(
             mode="replace",
             path=str(target),
@@ -88,13 +88,13 @@ class TestPatchCrossProfileGuard:
         assert not result.get("error"), f"cross_profile still handler-accepted (compat): {result}"
         assert "user-directed update." in target.read_text()
 
-    def test_v4a_patch_writes_through_guard_retired(self, fake_hermes):
+    def test_v4a_patch_writes_through_guard_retired(self, fake_elnox):
         """V4A patch to a cross-profile path succeeds (guard retired).
         V4A patches embed target paths in the patch body; path extraction
         for the surviving mirror guards still runs, but cross-profile
         targets are no longer refused."""
         from tools.file_tools import patch_tool
-        target = fake_hermes["root"] / "skills" / "shared-skill" / "SKILL.md"
+        target = fake_elnox["root"] / "skills" / "shared-skill" / "SKILL.md"
         v4a = (
             "*** Begin Patch\n"
             f"*** Update File: {target}\n"
@@ -121,13 +121,13 @@ class TestSkillManageCrossProfileErrorUX:
         )
 
     def test_error_names_other_profile_when_skill_lives_there(
-        self, fake_hermes, monkeypatch
+        self, fake_elnox, monkeypatch
     ):
         """The original incident shape — model expects 'foo' in active
         profile, but 'foo' lives in default. Error must point at default."""
-        self._make_skill_in_profile(fake_hermes["root"], "default-only-skill")
+        self._make_skill_in_profile(fake_elnox["root"], "default-only-skill")
 
-        # Re-import the module so SKILLS_DIR picks up HERMES_HOME (set in
+        # Re-import the module so SKILLS_DIR picks up ELNOX_HOME (set in
         # the fixture). Skill_manager_tool computes SKILLS_DIR at import.
         import importlib
         import tools.skill_manager_tool
@@ -139,7 +139,7 @@ class TestSkillManageCrossProfileErrorUX:
         assert "default" in err
 
     def test_genuinely_missing_skill_keeps_helpful_hint(
-        self, fake_hermes, monkeypatch
+        self, fake_elnox, monkeypatch
     ):
         """When no profile has the skill, error falls back to skills_list hint."""
         import importlib

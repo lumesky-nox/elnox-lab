@@ -23,7 +23,7 @@ export interface CloudBootCascadeCandidate {
 }
 
 /**
- * True when a failed `waitForHermes` for `remote` should be followed by one
+ * True when a failed `waitForElnox` for `remote` should be followed by one
  * silent per-agent sign-in and a single retry, rather than surfacing the
  * reauth error immediately. Requires all of:
  *

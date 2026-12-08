@@ -89,8 +89,8 @@ export interface CloudAccount {
   org: CloudOrg
   /** True when the sign-in granted `agents:write` (create and start machines). */
   canCreate: boolean
-  /** Which sign-in this account is: `install` = the Hermes install's own Nous login (the
-   *  model-provider sign-in the gateway holds; removed only with `hermes auth logout nous`). */
+  /** Which sign-in this account is: `install` = the elnox install's own Nous login (the
+   *  model-provider sign-in the gateway holds; removed only with `elnox auth logout nous`). */
   source: 'install'
   /** False while the portal cannot mint machine tokens for this account's sign-in (no Cloud
    *  scope, or an older portal answering `unauthorized_client` to the exchange). */

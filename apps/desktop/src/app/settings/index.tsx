@@ -12,7 +12,7 @@ import { type Translations, useI18n } from '@/i18n'
 import { DOCS_URL } from '@/lib/docs'
 import { openExternalLink } from '@/lib/external-link'
 import { triggerHaptic } from '@/lib/haptics'
-import { servedByHermesCloud } from '@/lib/hermes-cloud-host'
+import { servedByElnoxCloud } from '@/lib/elnox-cloud-host'
 import {
   Activity,
   Archive,
@@ -675,9 +675,9 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
           // On a Webapp Hermes Cloud serves, the page is backup only: that tab IS a cloud agent.
           {
             active: activeView === 'backup',
-            icon: servedByHermesCloud() ? Archive : CloudUpload,
+            icon: servedByElnoxCloud() ? Archive : CloudUpload,
             id: 'backup',
-            label: servedByHermesCloud() ? t.settings.nav.backupOnly : t.settings.nav.backup,
+            label: servedByElnoxCloud() ? t.settings.nav.backupOnly : t.settings.nav.backup,
             onSelect: () => setActiveView('backup')
           },
           {

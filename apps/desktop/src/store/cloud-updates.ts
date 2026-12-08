@@ -8,28 +8,28 @@
  *   the Desktop app on this machine still updates itself.
  */
 
-import { isHermesCloudUrl } from '@hermes/shared'
+import { isElnoxCloudUrl } from '@elnox/shared'
 import { computed } from 'nanostores'
 
-import type { HermesConnection } from '@/global'
-import { servedByHermesCloud } from '@/lib/hermes-cloud-host'
+import type { ElnoxConnection } from '@/global'
+import { servedByElnoxCloud } from '@/lib/elnox-cloud-host'
 import type { UpdateTarget } from '@/lib/update-copy'
 import { $connection } from '@/store/session'
 
-function connectedToHermesCloud(connection: HermesConnection | null): boolean {
-  return connection?.mode === 'remote' && (connection.remoteKind === 'cloud' || isHermesCloudUrl(connection.baseUrl))
+function connectedToElnoxCloud(connection: ElnoxConnection | null): boolean {
+  return connection?.mode === 'remote' && (connection.remoteKind === 'cloud' || isElnoxCloudUrl(connection.baseUrl))
 }
 
 /** Whether Hermes Cloud owns updates for `target` under `connection`. */
-export function cloudOwnsUpdates(target: UpdateTarget, connection: HermesConnection | null = $connection.get()): boolean {
-  return servedByHermesCloud() || (target === 'backend' && connectedToHermesCloud(connection))
+export function cloudOwnsUpdates(target: UpdateTarget, connection: ElnoxConnection | null = $connection.get()): boolean {
+  return servedByElnoxCloud() || (target === 'backend' && connectedToElnoxCloud(connection))
 }
 
 /**
- * The target a generic "Update Hermes" command acts on: the connected backend
+ * The target a generic "Update elnox" command acts on: the connected backend
  * in remote mode, unless Hermes Cloud owns it — then this machine's own app.
  */
-export function updateTargetFor(connection: HermesConnection | null): UpdateTarget {
+export function updateTargetFor(connection: ElnoxConnection | null): UpdateTarget {
   return connection?.mode === 'remote' && !cloudOwnsUpdates('backend', connection) ? 'backend' : 'client'
 }
 

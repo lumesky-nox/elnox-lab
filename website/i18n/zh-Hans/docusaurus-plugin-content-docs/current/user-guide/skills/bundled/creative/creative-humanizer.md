@@ -17,7 +17,7 @@ description: "人性化文本：去除 AI 腔调，注入真实声音"
 | 来源 | 内置（默认安装） |
 | 路径 | `skills/creative/humanizer` |
 | 版本 | `2.5.1` |
-| 作者 | Siqi Chen (@blader, https://github.com/blader/humanizer)，由 Hermes Agent 移植 |
+| 作者 | Siqi Chen (@blader, https://github.com/blader/humanizer)，由 elnox agent 移植 |
 | 许可证 | MIT |
 | 平台 | linux, macos, windows |
 | 标签 | `writing`, `editing`, `humanize`, `anti-ai-slop`, `voice`, `prose`, `text` |
@@ -26,7 +26,7 @@ description: "人性化文本：去除 AI 腔调，注入真实声音"
 ## 参考：完整 SKILL.md
 
 :::info
-以下是 Hermes 在触发此 skill 时加载的完整 skill 定义。这是 agent 在 skill 激活时所看到的指令内容。
+以下是 elnox 在触发此 skill 时加载的完整 skill 定义。这是 agent 在 skill 激活时所看到的指令内容。
 :::
 
 # Humanizer：去除 AI 写作模式
@@ -44,9 +44,9 @@ description: "人性化文本：去除 AI 腔调，注入真实声音"
 - 在用户正在创作的写作中匹配其声音风格
 - 在发布前检查文本是否有 AI 特征
 
-同样，在撰写面向用户的散文时，也将此 skill 应用于**你自己的**输出——发布说明、PR 描述、文档、长篇解释、摘要。Hermes 的基础声音已经去除了大部分这些特征，但专项检查可以捕捉漏网之鱼。
+同样，在撰写面向用户的散文时，也将此 skill 应用于**你自己的**输出——发布说明、PR 描述、文档、长篇解释、摘要。elnox 的基础声音已经去除了大部分这些特征，但专项检查可以捕捉漏网之鱼。
 
-## 如何在 Hermes 中使用
+## 如何在 elnox 中使用
 
 文本通常以以下三种方式之一到达：
 1. **内联** — 用户直接将文本粘贴到消息中。就地处理，回复重写版本。

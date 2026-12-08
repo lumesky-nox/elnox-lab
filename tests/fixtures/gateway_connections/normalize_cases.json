@@ -83,7 +83,7 @@
           "label": "Box",
           "host": "ssh alice@box.lan:2222",
           "keyPath": " ~/.ssh/id ",
-          "remoteHermesPath": "/opt/hermes",
+          "remoteElnoxPath": "/opt/elnox",
           "remoteProfile": "coder",
           "token": {
             "encoding": "plain",
@@ -256,9 +256,9 @@
           "label": "This device"
         },
         {
-          "id": "hermes-1",
+          "id": "elnox-1",
           "kind": "cloud",
-          "label": "Hermes 1",
+          "label": "elnox 1",
           "url": "https://a1.agents.nousresearch.com",
           "authMode": "oauth",
           "org": "team-a",
@@ -608,7 +608,7 @@
           "user": "alice",
           "port": 2222,
           "keyPath": "~/.ssh/id",
-          "remoteHermesPath": "/opt/hermes",
+          "remoteElnoxPath": "/opt/elnox",
           "remoteProfile": "coder",
           "token": {
             "encoding": "plain",
@@ -807,9 +807,9 @@
           "label": "This device"
         },
         {
-          "id": "hermes-1",
+          "id": "elnox-1",
           "kind": "cloud",
-          "label": "Hermes 1",
+          "label": "elnox 1",
           "url": "https://a1.agents.nousresearch.com",
           "authMode": "oauth",
           "org": "team-a",

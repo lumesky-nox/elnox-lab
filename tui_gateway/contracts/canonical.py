@@ -1,4 +1,4 @@
-"""Canonical ``hermes-gateway-v1`` methods that only the session authority serves.
+"""Canonical ``elnox-gateway-v1`` methods that only the session authority serves.
 
 ``gateway/session_controls.py::AuthorityConnection.dispatch`` answers these on the authenticated
 native socket; the TUI sidecar (``server._methods``) never registers them, so they live in
@@ -115,7 +115,7 @@ canonical_method("session.mutate", params=SessionMutateParams, result=SessionMut
 
 class SessionPruneParams(Params):
     """Exactly one of ``filters`` (``older_than_days``, ``source`` and ``PruneCriteria`` fields, as
-    ``hermes sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the
+    ``elnox sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the
     dashboard's bulk delete: hand-picked rows, compression chains whole) or ``empty`` (the dashboard's
     delete-empty sweep)."""
 
@@ -134,7 +134,7 @@ class SessionPruneResult(Result):
 
 
 canonical_method("session.prune", params=SessionPruneParams, result=SessionPruneResult,
-                 doc="Local operator only: the owner deletes the ended sessions `hermes sessions prune` "
+                 doc="Local operator only: the owner deletes the ended sessions `elnox sessions prune` "
                      "selected, skipping busy sessions and retained reset owners; or the dashboard's "
                      "bulk delete of named sessions, or its sweep of empty ones.")
 

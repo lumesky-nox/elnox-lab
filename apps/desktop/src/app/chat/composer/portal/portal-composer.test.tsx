@@ -51,17 +51,17 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   $composerAttachments.set([])
-  Reflect.deleteProperty(window, 'hermesDesktop')
+  Reflect.deleteProperty(window, 'elnoxDesktop')
   vi.restoreAllMocks()
 })
 
 describe('simplified composer (HADESK-378)', () => {
   it('renders the placeholder as an aria-hidden visual overlay', () => {
-    const view = wrap(<PortalPlaceholder animated leaving={null} phrase="Ask Hermes anything" />)
+    const view = wrap(<PortalPlaceholder animated leaving={null} phrase="Ask elnox anything" />)
     const overlay = view.container.querySelector('[data-slot="portal-composer-placeholder"]')
 
     expect(overlay?.getAttribute('aria-hidden')).toBe('true')
-    expect(overlay?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ask Hermes anything')
+    expect(overlay?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ask elnox anything')
   })
 
   it('offers only files/photos + link and the paste hint in Simple', async () => {
@@ -104,7 +104,7 @@ describe('simplified composer (HADESK-378)', () => {
     const selectPaths = vi.fn(async () => ['/client/photo.png', '/workspace/readme.md'])
     const readFileDataUrl = vi.fn(async () => 'data:image/png;base64,cGhvdG8=')
 
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'elnoxDesktop', {
       configurable: true,
       value: { readFileDataUrl, selectPaths }
     })

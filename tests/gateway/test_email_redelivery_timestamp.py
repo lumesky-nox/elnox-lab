@@ -38,7 +38,7 @@ async def test_refetched_email_after_restart_is_its_committed_admission(tmp_path
     from gateway.run import GatewayRunner
     from gateway.session_authority import SessionAuthority, initialize_session_authority
     from gateway.session_ingress_context import native_callback
-    from hermes_constants import get_hermes_home
+    from elnox_constants import get_elnox_home
     from persistence.core.errors import AuthorityRefusal
     from plugins.platforms.email.adapter import EmailAdapter
     monkeypatch.setattr(SessionAuthority, '_schedule', lambda self, ref: None)
@@ -50,7 +50,7 @@ async def test_refetched_email_after_restart_is_its_committed_admission(tmp_path
         runner._wire_adapter_handlers(adapter)
 
         async def admit(event):
-            with native_callback(runner, event, get_hermes_home()):
+            with native_callback(runner, event, get_elnox_home()):
                 return await authority.admit_native(event)
         try:
             first = await admit(await _fetch(adapter, _mail()))

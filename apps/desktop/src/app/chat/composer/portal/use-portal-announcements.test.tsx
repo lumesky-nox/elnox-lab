@@ -88,19 +88,19 @@ describe('usePortalAnnouncements', () => {
     const view = mount()
 
     view.rerender(<Probe conversationActive />)
-    expect(lastAnnouncement()).toBe('Hermes is listening')
+    expect(lastAnnouncement()).toBe('elnox is listening')
 
     view.rerender(<Probe conversationActive conversationMuted conversationStatus="listening" />)
-    expect(lastAnnouncement()).toBe('Hermes is muted')
+    expect(lastAnnouncement()).toBe('elnox is muted')
 
     view.rerender(<Probe conversationActive conversationMuted={false} conversationStatus="listening" />)
-    expect(lastAnnouncement()).toBe('Hermes is listening')
+    expect(lastAnnouncement()).toBe('elnox is listening')
 
     view.rerender(<Probe conversationActive conversationMuted={false} conversationStatus="speaking" />)
-    expect(lastAnnouncement()).toBe('Hermes is talking')
+    expect(lastAnnouncement()).toBe('elnox is talking')
 
     view.rerender(<Probe conversationActive conversationMuted={false} conversationStatus="listening" />)
-    expect(lastAnnouncement()).toBe('Hermes is listening')
+    expect(lastAnnouncement()).toBe('elnox is listening')
   })
 
   it('announces the end of a voice conversation', () => {

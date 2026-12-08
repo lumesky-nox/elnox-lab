@@ -2,7 +2,7 @@
 
 tests/install/e2e-assets/verify-plugin-preservation.py is the standalone
 hook the release E2E drivers call before and after a real upgrade. These
-tests exercise it against a real temp HERMES_HOME (real files, real
+tests exercise it against a real temp ELNOX_HOME (real files, real
 symlinks) — no source-reading, no mocks of the filesystem.
 
 The verifier must be read-only against the scanned home and must catch
@@ -53,13 +53,13 @@ def _remove_link(link):
 
 @pytest.fixture()
 def home(tmp_path):
-    """A controlled temp HERMES_HOME with a non-dependency directory wrapper
+    """A controlled temp ELNOX_HOME with a non-dependency directory wrapper
     plugin: marker + payload + a symlink to an external runtime whose witness
     file lives OUTSIDE the home (externally-owned), plus a second plugin in a
     profile tree. No pyproject anywhere in the scanned root — the fixture is
     directory-only, so the scanner cannot recurse into a dependency graph and
     the test needs no network/Torch."""
-    h = tmp_path / "hermes-home"
+    h = tmp_path / "elnox-home"
     if os.name != "nt":
         vpp.seed_fixtures(h, tmp_path / "external-mnemosyne-runtime")
         (h / "profiles/e2e-preserve").rename(h / "profiles/work")
@@ -222,7 +222,7 @@ def _write_catalog_sidecar(plugin_dir, *, catalog_name="hermes-mobile-app-connec
     }
     if extra:
         payload.update(extra)
-    (plugin_dir / ".hermes-catalog.json").write_text(
+    (plugin_dir / ".elnox-catalog.json").write_text(
         json.dumps(payload, indent=2) + "\n", encoding="utf-8"
     )
 
@@ -330,10 +330,10 @@ def test_staging_dirs_and_transient_root_files_ignored_while_user_paths_protecte
 
 
 @pytest.mark.parametrize("marker_name", [
-    "default-plugins.installing-hermes-mobile-app-connector",
-    "default-plugins.placed-hermes-mobile-app-connector",
-    "left-core.installing-hermes-mobile-app-connector",
-    "left-core.placed-hermes-mobile-app-connector",
+    "default-plugins.installing-elnox-mobile-app-connector",
+    "default-plugins.placed-elnox-mobile-app-connector",
+    "left-core.installing-elnox-mobile-app-connector",
+    "left-core.placed-elnox-mobile-app-connector",
 ])
 def test_in_flight_auto_plugin_install_excluded_while_sibling_user_plugins_protected(home, marker_name):
     profile = home / "profiles" / "e2e-second"
@@ -412,7 +412,7 @@ def test_in_flight_marker_maps_catalog_name_to_different_directory_and_never_hid
     }), encoding="utf-8")
     cache = profile / "cache"
     cache.mkdir(parents=True)
-    marker = cache / "default-plugins.installing-hermes-mobile-app-connector"
+    marker = cache / "default-plugins.installing-elnox-mobile-app-connector"
     marker.write_text("", encoding="utf-8")
 
     snap = vpp.snapshot_home(str(home))
@@ -456,7 +456,7 @@ def test_catalog_sidecar_timestamp_only_refresh_tolerated_but_semantic_tampering
     _write_catalog_sidecar(plugin, installed_at="2026-12-07T21:23:27Z")
 
     snap = vpp.snapshot_home(str(home))
-    key = "profiles/work/plugins/hermes-mobile-app-connector/.hermes-catalog.json"
+    key = "profiles/work/plugins/hermes-mobile-app-connector/.elnox-catalog.json"
     assert key in snap["entries"]
 
     _write_catalog_sidecar(plugin, installed_at="2026-12-07T21:26:59Z")
@@ -470,8 +470,8 @@ def test_catalog_sidecar_timestamp_only_refresh_tolerated_but_semantic_tampering
         lambda: _write_catalog_sidecar(plugin, tier="community", installed_at="2026-12-07T21:26:59Z"),
         lambda: _write_catalog_sidecar(plugin, repo="https://evil.example/repo", installed_at="2026-12-07T21:26:59Z"),
         lambda: _write_catalog_sidecar(plugin, extra={"injected": True}, installed_at="2026-12-07T21:26:59Z"),
-        lambda: (plugin / ".hermes-catalog.json").write_text("{not-json", encoding="utf-8"),
-        lambda: (plugin / ".hermes-catalog.json").write_text(json.dumps({
+        lambda: (plugin / ".elnox-catalog.json").write_text("{not-json", encoding="utf-8"),
+        lambda: (plugin / ".elnox-catalog.json").write_text(json.dumps({
             "catalog_name": "hermes-mobile-app-connector",
             "repo": "https://github.com/NousResearch/hermes-official-plugins",
             "sha": "4dd02de3c380f04ec8980f18dd3df14fbfb4028c",
@@ -483,18 +483,18 @@ def test_catalog_sidecar_timestamp_only_refresh_tolerated_but_semantic_tampering
         assert not bad["ok"]
         assert key in bad["modified"]
 
-    (plugin / ".hermes-catalog.json").unlink()
+    (plugin / ".elnox-catalog.json").unlink()
     deleted = vpp.verify_home(str(home), snap)
     assert not deleted["ok"]
     assert key in deleted["deleted"]
 
 
 def test_metadata_tolerances_stay_strict_for_nested_non_catalog_and_symlink_files(home, tmp_path):
-    nested_sidecar = home / "plugins" / "mnemosyne-wrapper" / "sub" / ".hermes-catalog.json"
+    nested_sidecar = home / "plugins" / "mnemosyne-wrapper" / "sub" / ".elnox-catalog.json"
     nested_sidecar.parent.mkdir(parents=True)
     _write_catalog_sidecar(nested_sidecar.parent, installed_at="2026-12-07T21:00:00Z")
 
-    non_catalog_sidecar = home / "plugins" / "mnemosyne-wrapper" / ".hermes-catalog.json"
+    non_catalog_sidecar = home / "plugins" / "mnemosyne-wrapper" / ".elnox-catalog.json"
     non_catalog_sidecar.write_text(json.dumps({"custom": 1, "installed_at": "t1"}), encoding="utf-8")
 
     nested_meta = home / "plugins" / "mnemosyne-wrapper" / ".install-metadata.json"
@@ -509,8 +509,8 @@ def test_metadata_tolerances_stay_strict_for_nested_non_catalog_and_symlink_file
 
     bad = vpp.verify_home(str(home), snap)
     assert not bad["ok"]
-    assert "plugins/mnemosyne-wrapper/sub/.hermes-catalog.json" in bad["modified"]
-    assert "plugins/mnemosyne-wrapper/.hermes-catalog.json" in bad["modified"]
+    assert "plugins/mnemosyne-wrapper/sub/.elnox-catalog.json" in bad["modified"]
+    assert "plugins/mnemosyne-wrapper/.elnox-catalog.json" in bad["modified"]
     assert "plugins/mnemosyne-wrapper/.install-metadata.json" in bad["modified"]
     assert bad["tolerated_modified"] == []
 
@@ -528,8 +528,8 @@ def test_symlink_replacement_of_catalog_sidecar_or_install_metadata_fails(home, 
     ext = tmp_path / "external-json"
     ext.mkdir()
     _write_catalog_sidecar(ext, installed_at="2026-12-07T21:26:59Z")
-    (plugin / ".hermes-catalog.json").unlink()
-    (plugin / ".hermes-catalog.json").symlink_to(ext / ".hermes-catalog.json")
+    (plugin / ".elnox-catalog.json").unlink()
+    (plugin / ".elnox-catalog.json").symlink_to(ext / ".elnox-catalog.json")
 
     (ext / ".install-metadata.json").write_text(
         json.dumps({"user-plugin": {"revision": "a" * 40}, "extra": {"revision": "b" * 40}}),
@@ -540,7 +540,7 @@ def test_symlink_replacement_of_catalog_sidecar_or_install_metadata_fails(home, 
 
     bad = vpp.verify_home(str(home), snap)
     assert not bad["ok"]
-    assert "plugins/hermes-mobile-app-connector/.hermes-catalog.json" in bad["modified"]
+    assert "plugins/hermes-mobile-app-connector/.elnox-catalog.json" in bad["modified"]
     assert "plugins/.install-metadata.json" in bad["modified"]
     assert bad["tolerated_modified"] == []
 
@@ -555,7 +555,7 @@ def test_external_profiles_dir_honors_staging_and_in_flight_rules(home, tmp_path
     (p_home / "plugins" / "user-ext").mkdir(parents=True)
     (p_home / "plugins" / "user-ext" / "keep.txt").write_text("keep\n", encoding="utf-8")
     (p_home / "cache").mkdir(parents=True)
-    marker = p_home / "cache" / "default-plugins.installing-hermes-mobile-app-connector"
+    marker = p_home / "cache" / "default-plugins.installing-elnox-mobile-app-connector"
     marker.write_text("", encoding="utf-8")
 
     snap = vpp.snapshot_home(str(home), str(ext_profiles))
@@ -612,7 +612,7 @@ def test_external_profiles_dir_honors_staging_and_in_flight_rules(home, tmp_path
             "name: weixin-custom\n",
         ),
         (
-            "default-plugins.installing-hermes-mobile-app-connector",
+            "default-plugins.installing-elnox-mobile-app-connector",
             "_default_plugins_installed:\n  - hermes-mobile-app-connector\n",
             "hermes-mobile-app-connector",
             "name: hermes-mobile-app-connector\n",
@@ -734,7 +734,7 @@ def test_manifest_apostrophe_and_malformed_manifest_protect_plugin_and_metadata(
         encoding="utf-8",
     )
     (profile / "cache").mkdir(parents=True)
-    (profile / "cache" / "default-plugins.installing-hermes-mobile-app-connector").write_text("", encoding="utf-8")
+    (profile / "cache" / "default-plugins.installing-elnox-mobile-app-connector").write_text("", encoding="utf-8")
     (profile / "config.yaml").write_text("plugins:\n  disabled:\n    - mobile-custom\n", encoding="utf-8")
 
     snap = vpp.snapshot_home(str(home))
@@ -762,7 +762,7 @@ def test_unrelated_indentless_sequence_in_config_yaml_still_allows_in_flight_exc
     connector.mkdir(parents=True)
     (connector / "plugin.yaml").write_text("name: hermes-mobile-app-connector\n", encoding="utf-8")
     (profile / "cache").mkdir(parents=True)
-    (profile / "cache" / "default-plugins.installing-hermes-mobile-app-connector").write_text("", encoding="utf-8")
+    (profile / "cache" / "default-plugins.installing-elnox-mobile-app-connector").write_text("", encoding="utf-8")
     (profile / "config.yaml").write_text(
         "toolsets:\n- terminal\n- file\nmodel: anthropic/claude\n",
         encoding="utf-8",
@@ -872,7 +872,7 @@ def test_metadata_comparison_rejects_json_type_coercions_like_bool_to_int(home):
         _write_catalog_sidecar(plugin, installed_at="2026-12-07T21:26:59Z", extra=mutated_extra)
         bad = vpp.verify_home(str(home), snap)
         assert not bad["ok"], mutated_extra
-        assert "plugins/hermes-mobile-app-connector/.hermes-catalog.json" in bad["modified"]
+        assert "plugins/hermes-mobile-app-connector/.elnox-catalog.json" in bad["modified"]
 
 
 def test_cli_survives_default_plugin_background_install_and_sidecar_timestamp_refresh(home, tmp_path):

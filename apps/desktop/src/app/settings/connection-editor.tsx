@@ -177,13 +177,13 @@ function ConnectionEditorForm({
           <ListRow
             action={
               <Input
-                onChange={e => onEditorChange({ ...editor, remoteHermesPath: e.target.value })}
-                placeholder={t.settings.gateway.sshHermesPathPlaceholder}
-                value={editor.remoteHermesPath}
+                onChange={e => onEditorChange({ ...editor, remoteElnoxPath: e.target.value })}
+                placeholder={t.settings.gateway.sshElnoxPathPlaceholder}
+                value={editor.remoteElnoxPath}
               />
             }
-            description={t.settings.gateway.sshHermesPathDesc}
-            title={t.settings.gateway.sshHermesPathTitle}
+            description={t.settings.gateway.sshElnoxPathDesc}
+            title={t.settings.gateway.sshElnoxPathTitle}
           />
         </>
       )}
@@ -202,7 +202,7 @@ function ConnectionEditorForm({
   )
 }
 
-/** The Cloud tab of the add editor: machines of this Hermes's Nous sign-in are saved by the
+/** The Cloud tab of the add editor: machines of this elnox's Nous sign-in are saved by the
  *  gateway itself, so there is nothing to enter; it says where they are, or how to sign in. */
 function CloudEditorNotice({ load, onCancel }: { load: CloudMachinesLoad; onCancel: () => void }) {
   const { t } = useI18n()

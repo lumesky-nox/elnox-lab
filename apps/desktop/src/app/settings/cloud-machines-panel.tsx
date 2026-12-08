@@ -108,7 +108,7 @@ export function UseMachineAction({
 }
 
 /**
- * The Machines page's Hermes Cloud section: how to sign in with no account, else this Hermes's own
+ * The Machines page's Hermes Cloud section: how to sign in with no account, else this elnox's own
  * Nous account (a person in a team) with its machines. The gateway saves the machines as connections.
  */
 export function CloudMachinesSection({ bridge, load, publish, retry, use }: CloudMachinesSectionProps) {

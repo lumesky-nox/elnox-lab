@@ -22,12 +22,12 @@ def server():
     with patch.dict(
         "sys.modules",
         {
-            "hermes_constants": MagicMock(
-                get_hermes_home=MagicMock(return_value="/tmp/hermes_test_child_mirror")
+            "elnox_constants": MagicMock(
+                get_elnox_home=MagicMock(return_value="/tmp/elnox_test_child_mirror")
             ),
-            "hermes_cli.env_loader": MagicMock(),
-            "hermes_cli.banner": MagicMock(),
-            "hermes_state": MagicMock(),
+            "elnox_cli.env_loader": MagicMock(),
+            "elnox_cli.banner": MagicMock(),
+            "elnox_state": MagicMock(),
         },
     ):
         import importlib

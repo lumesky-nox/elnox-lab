@@ -15,7 +15,7 @@ import type {
 
 import type { CloudMachinesCopy } from './cloud-machines-copy'
 
-let native: null | { api: Window['hermesDesktop']['api']; bridge: CloudMachinesBridge } = null
+let native: null | { api: Window['elnoxDesktop']['api']; bridge: CloudMachinesBridge } = null
 
 /**
  * The one Hermes Cloud machines bridge: the renderer's REST client over the attached gateway.
@@ -24,7 +24,7 @@ let native: null | { api: Window['hermesDesktop']['api']; bridge: CloudMachinesB
  * Nous login; `toLocalGateway`).
  */
 export function cloudMachinesBridge(): CloudMachinesBridge | undefined {
-  const desktop = window.hermesDesktop
+  const desktop = window.elnoxDesktop
 
   if (!hostHas('gatewayManagement')) {
     return desktop?.cloud?.machines
@@ -49,7 +49,7 @@ export type CloudMachinesLoad =
   | { snapshot: CloudMachinesSnapshot; state: 'ready' }
 
 /** A failed first read, by code: no gateway at all, or one too old to have `/api/cloud/machines`
- *  (Desktop and its Hermes update separately; a Retry cannot add the route). */
+ *  (Desktop and its elnox update separately; a Retry cannot add the route). */
 const FAILED_STATES: Record<string, Exclude<CloudMachinesLoad['state'], 'loading' | 'ready'>> = {
   [NO_GATEWAY_CODE]: 'unreachable',
   [ROUTE_MISSING_CODE]: 'tooOld'
@@ -147,7 +147,7 @@ export function isSelfMachine(
   return machine.self || (snapshot.self.machineId !== null && machine.id === snapshot.self.machineId)
 }
 
-/** Which account and machine a saved connection came from, when Hermes saved it automatically. */
+/** Which account and machine a saved connection came from, when elnox saved it automatically. */
 export interface CloudConnectionOrigin {
   account: CloudAccountSnapshot['account']
   machine: CloudMachine

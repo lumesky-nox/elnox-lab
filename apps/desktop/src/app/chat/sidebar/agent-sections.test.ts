@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { botMetaKey } from '@/plugins/hermes-bots/data'
-import { resolveBotConnectionRoute } from '@/plugins/hermes-bots/routing'
-import type { RosterRow } from '@/plugins/hermes-bots/types'
+import { botMetaKey } from '@/plugins/elnox-bots/data'
+import { resolveBotConnectionRoute } from '@/plugins/elnox-bots/routing'
+import type { RosterRow } from '@/plugins/elnox-bots/types'
 
 import { agentRosterRow } from './agent-sections'
 import type { SimplifiedAgent } from './use-simplified-agents'

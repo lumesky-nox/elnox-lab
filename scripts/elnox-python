@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run Python in this checkout's environment: `scripts/elnox-python ARGS...`.
+#
+# A GitHub Actions job runs the interpreter setup-pm exported as ELNOX_PYTHON,
+# so a recipe never re-runs setup on a runner. Anywhere else ELNOX_PYTHON may
+# be inherited from a wrapped `elnox` (a release venv without the dev tools),
+# so scripts/run-in-elnox-env applies (and if stale, syncs) the environment
+# `source ./activate` gives a shell.
+set -euo pipefail
+
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${__ELNOX_ACTIVATED:-}" ] && [ -n "${ELNOX_PYTHON:-}" ] \
+    && [ -x "$ELNOX_PYTHON" ]; then
+    exec "$ELNOX_PYTHON" "$@"
+fi
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-in-elnox-env" python "$@"

@@ -1,15 +1,15 @@
-#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-hermes-env" python3 "$0" "$@"'
+#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-elnox-env" python3 "$0" "$@"'
 """Standalone structural validator for plugin-catalog entry files.
 
 Validates ``plugin-catalog/*.yaml`` catalog entries and
 ``plugin-catalog/removed.yaml`` against the catalog contract schema, using
 only stdlib + ruamel.yaml so the admission CI (and third-party repos) can run it
-WITHOUT installing hermes-agent.
+WITHOUT installing elnox-agent.
 
 NOTE: this script intentionally duplicates the schema rules instead of
-importing ``hermes_cli`` — the whole point is the no-install requirement for
+importing ``elnox_cli`` — the whole point is the no-install requirement for
 cheap cross-repo CI use. The runtime twin of this schema lives in
-``hermes_cli/plugin_catalog.py``; if the contract changes there, update the
+``elnox_cli/plugin_catalog.py``; if the contract changes there, update the
 rules here in lockstep.
 
 Usage:
@@ -268,17 +268,17 @@ def validate_entry(data: object) -> tuple[list[str], list[str]]:
 
 
 def _check_default(data: dict, errors: list[str]) -> None:
-    """``default: true`` installs the entry in every home (``default: ">=X"``: every home on Hermes X or
+    """``default: true`` installs the entry in every home (``default: ">=X"``: every home on elnox X or
     newer), so only an entry Nous or the vendor stands behind (tier official or verified) may carry it."""
     default = data.get("default")
     if default is None:
         return
     if isinstance(default, str):
         if not default.strip() or not all(_COMPARATOR_RE.match(c.strip()) for c in default.split(",")):
-            errors.append(f"default must be true, false or a Hermes version spec like '>=0.23.6', got {default!r}")
+            errors.append(f"default must be true, false or a elnox version spec like '>=0.23.6', got {default!r}")
             return
     elif not isinstance(default, bool):
-        errors.append(f"default must be true, false or a Hermes version spec like '>=0.23.6', got {default!r}")
+        errors.append(f"default must be true, false or a elnox version spec like '>=0.23.6', got {default!r}")
         return
     if default and data.get("tier", "community") not in DEFAULT_TIERS:
         errors.append(f"default is only allowed on tier {' or '.join(DEFAULT_TIERS)} entries")

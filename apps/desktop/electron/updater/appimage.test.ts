@@ -13,7 +13,7 @@ function fixture(overrides: Partial<AppImageStrategyDeps> = {}) {
 
   const info = {
     version: '0.99.1',
-    files: [{ url: 'Hermes-0.99.1-linux-arm64.AppImage', sha512: 'x' }],
+    files: [{ url: 'elnox-0.99.1-linux-arm64.AppImage', sha512: 'x' }],
     releaseDate: '',
     path: '',
     sha512: ''
@@ -39,7 +39,7 @@ function fixture(overrides: Partial<AppImageStrategyDeps> = {}) {
     },
     channel: 'canary',
     appVersion: '0.99.0',
-    appImage: '/home/u/Applications/Hermes-0.99.0-linux-arm64.AppImage',
+    appImage: '/home/u/Applications/elnox-0.99.0-linux-arm64.AppImage',
     feedUrl: 'https://updates.example/releases/linux/canary/',
     canReplace: () => true,
     beforeInstall: vi.fn(async () => {
@@ -148,7 +148,7 @@ describe('appImageReplaceable', () => {
     const dir: string = fs.mkdtempSync(path.join(os.tmpdir(), 'appimage-dir-'))
 
     try {
-      const image: string = path.join(dir, 'Hermes.AppImage')
+      const image: string = path.join(dir, 'elnox.AppImage')
       fs.writeFileSync(image, '')
       fs.chmodSync(image, 0o555)
       expect(appImageReplaceable(image)).toBe(true)

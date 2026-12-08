@@ -13,13 +13,13 @@ FOREIGN = "claude-opus-4-6"
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    root = tmp_path / "hermes-root"
+    root = tmp_path / "elnox-root"
     root.mkdir()
     (tmp_path / "fakehome").mkdir()
     monkeypatch.setenv("HOME", str(tmp_path / "fakehome"))
-    monkeypatch.setenv("HERMES_HOME", str(root))
-    import hermes_constants
-    hermes_constants._default_hermes_root_memo = None  # type: ignore[attr-defined]
+    monkeypatch.setenv("ELNOX_HOME", str(root))
+    import elnox_constants
+    elnox_constants._default_elnox_root_memo = None  # type: ignore[attr-defined]
     return root
 
 
