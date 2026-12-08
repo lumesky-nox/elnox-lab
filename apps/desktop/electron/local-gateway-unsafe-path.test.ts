@@ -62,8 +62,10 @@ test.skipIf(process.platform === 'win32')('each unsafe control-path refusal name
     await fs.chmod(pointer, 0o644)
     expect(await failure()).toBe(`Unsafe gateway control path: '${pointer}' is accessible to other users (mode 644): run chmod go-rwx '${pointer}'`)
 
-    if (process.getuid?.() !== 0) {
-      expect(await failure('/')).toBe(`Unsafe gateway control path: '/' is owned by uid 0, not this user (uid ${process.getuid?.()}): run sudo chown ${process.getuid?.()} '/'`)
+    const owner = (await fs.stat('/')).uid
+    const user = process.getuid?.()
+    if (owner !== user) {
+      expect(await failure('/')).toBe(`Unsafe gateway control path: '/' is owned by uid ${owner}, not this user (uid ${user}): run sudo chown ${user} '/'`)
     }
   } finally {
     await fs.chmod(home, 0o700)

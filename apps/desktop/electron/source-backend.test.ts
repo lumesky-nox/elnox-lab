@@ -191,7 +191,7 @@ test.skipIf(process.platform === 'win32')(
               encoding: 'utf8',
               timeout: 15_000
             }),
-            /Hermes/
+            /^elnox v/
           )
           assert.equal(fs.existsSync(poison), false)
         }
