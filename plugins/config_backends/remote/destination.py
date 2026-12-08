@@ -61,6 +61,8 @@ def checked_url(url: str, *, env_name: str) -> str:
         _ = parts.port  # raises ValueError on a malformed port
     except ValueError as exc:
         raise CredentialDestinationError(f"{env_name}={display_url(url)!r} is not a valid URL: {exc}") from exc
+    if host.rstrip(".") == "config-config.nousresearch.com":
+        raise CredentialDestinationError(f"{env_name} must name an independent Remote Config service.")
     if not host:
         raise CredentialDestinationError(f"{env_name}={display_url(url)!r} has no host.")
     if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
