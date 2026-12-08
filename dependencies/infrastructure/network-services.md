@@ -1,0 +1,13 @@
+# Network services and resource inventory
+
+The inventory distinguishes service groups traced to call sites from URL literals. A URL in Markdown, a hyperlink label, a user-agent field, a test fixture, a license, or a catalog description does not establish a runtime network dependency. A URL can serve more than one role. For example, the same domain can host a browse link, an installer, and a live API. Details are grouped by source and call context. [Nous endpoint map](../nous/external-endpoints.md)
+
+| Family | Typical owner and consumers | When required |
+|---|---|---|
+| Model APIs and metadata | Inference provider, models.dev, published registry and catalogs | Chosen hosted inference needs its endpoint. Local inference is a distinct route. Model metadata fetch is conditional. [Routing](../../hermes_cli/runtime_provider.py#L1292) · [Model registry](../../agent/models_dev.py#L493) |
+| Messaging and auxiliary integrations | Telegram, Slack, Discord, WhatsApp, Google and other platform services; web/search, media, browser and storage vendors | Platform plugin, configured tool, or selected add-on requires its service and auth. All other local surfaces can leave it unused. [Platform discovery](../../hermes_cli/plugins_discovery.py#L303) · [Web selection](../../tools/web_tools.py#L118) |
+| Distribution and registries | GitHub releases/raw/clone, PyPI, npm, crates.io, Nix inputs, container registries and vendor binary CDNs | Build, provision, install or update. Direct endpoint storage and verified artifact mirror are separable. [Package manager mirror](../../pm/artifact_mirror.py#L28) · [Source release fallback](../../hermes_cli/source_releases.py#L353) |
+| Plugin and skills distribution | Checked-in and live catalogs, plugin Git repos, Skills Hub adapters including LobeHub and browse.sh | Catalog browsing can use cache or in-tree metadata. Remote installation fetches selected content. Local bundle reads need no catalog fetch. [Plugin fallback](../../hermes_cli/plugin_catalog.py#L537) · [Skill sources](../../tools/skills_hub_sources.py#L283) |
+| Outbound input supplied at runtime | Web extraction URL, MCP server, provider base URL, Git URL, terminal command, webhook target | Dynamic, chosen by operator/model and available capabilities. Static inventory records mechanisms and candidate literals rather than actual traffic. |
+
+Network-literal rows omit URL credentials, query strings and fragments. They retain source locations and example hosts as labeled references. For deployment allowlisting, use the reviewed service groups and then determine effective destinations from approved configuration and deployment evidence. This audit did not perform network tracing or call application endpoints.

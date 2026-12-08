@@ -1,0 +1,10 @@
+# Optional plugins, skills and dynamic discovery
+
+| Source | Resolution and activation | Dependency consequence |
+|---|---|---|
+| User and project plugin roots | Directory or portable manifests are discovered in scope. `plugins.enabled` and `plugins.disabled` control applicable kinds. | User/project content and secrets cannot be inferred from the checkout. [Discovery scope](../../hermes_cli/plugins_discovery.py#L187) |
+| Python entry points | Installed package metadata supplies `hermes_agent.plugins` and companion capability declarations. Source discovery classifies kinds before import. | The resolved environment supplies a set of packages that can differ from the static manifest and locks. [Entry-point scan](../../hermes_cli/plugins_discovery.py#L66) |
+| Optional skills | The repository ships a separate optional root. The bundled sync and skill resolver populate or expose local references under profile scope. Skills Hub source adapters can discover remote content. | Instructions can require local executables, credentials, services, or vendor SDKs. A tracked skill is a declaration of availability. [Roots](../../tools/skills_sync.py#L76) · [Source adapters](../../tools/skills_hub_sources.py#L166) |
+| Catalog and explicit Git install | A user selects a catalog entry or repository. Packaging can include native Python, portable MCP/skills, or plugin metadata and dependency installation. Activation is a separate step. | Treat plugin code, repository ref, effective credentials, environment and sandbox policy as independently scoped supply-chain inputs. [Git source parsing](../../hermes_cli/plugins_cmd.py#L312) · [Manifest handling](../../hermes_cli/plugins_cmd.py#L872) · [Loader](../../hermes_cli/plugins_loader.py#L642) |
+
+The inventory records all checked-in skill and catalog manifests that declare an installable entry. Unknown remote versions and fetched/plugin-provided tools require an instance and scope to enumerate. The live directory, local profiles, installed environments, and mode-specific choices were outside static verification.
