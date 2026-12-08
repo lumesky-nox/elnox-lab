@@ -95,8 +95,8 @@ def test_collection_schema_and_unique_ids():
     assert len(BY_ID) == len(FIXTURES)
 
 
-SENSITIVE_KEY = re.compile(r"^(api[_-]?key|authorization|password|access[_-]?token|refresh[_-]?token|client[_-]?secret|credential)$", re.I)
-SENSITIVE_VALUE = re.compile(r"\b(bearer [a-z0-9._-]{12,}|sk-[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{20,})\b|/(?:home|Users)/", re.I)
+SENSITIVE_KEY = re.compile(r"^(api[_-]?key|authorization|password|access[_-]?token|refresh[_-]?token|client[_-]?secret|credential)$", re.IGNORECASE)
+SENSITIVE_VALUE = re.compile(r"\b(bearer [a-z0-9._-]{12,}|sk-[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{20,})\b|/(?:home|Users)/", re.IGNORECASE)
 
 
 def check_examples(data):
@@ -115,6 +115,30 @@ def check_examples(data):
             except json.JSONDecodeError:
                 return
             check_examples(parsed)
+
+
+def check_tool_lifecycle(event, payload, open_tools, fixture_id):
+    if event["type"] == "tool.start":
+        assert payload["tool_id"] not in open_tools
+        open_tools[payload["tool_id"]] = payload["name"]
+    if event["type"] == "tool.complete":
+        starting_name = open_tools.pop(payload["tool_id"], None)
+        assert starting_name == payload["name"] or fixture_id in {
+            "tool.missing-start", "ask.reconnect-locks",
+        }
+
+
+def check_controls(event, payload, known_controls, open_questions):
+    name = event["type"]
+    if name in {"approval.request", "clarify.request"}:
+        assert payload["prompt_id"] not in known_controls
+        known_controls[payload["prompt_id"]] = (payload["kind"], payload["execution_generation"])
+    if name in {"approval.settled", "clarify.settled"}:
+        assert known_controls.pop(payload["prompt_id"]) == (
+            name.split(".")[0], payload["execution_generation"]
+        )
+    if name == "request.cancel":
+        assert open_questions.pop(payload["id"])[0] == payload["method"]
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=BY_ID)
@@ -147,22 +171,8 @@ def test_wire_shapes_order_and_request_correlation(fixture):
                 assert event["seq"] == sequence + 1
                 sequence = event["seq"]
             payload = event["payload"]
-            if event["type"] == "tool.start":
-                assert payload["tool_id"] not in open_tools
-                open_tools[payload["tool_id"]] = payload["name"]
-            elif event["type"] == "tool.complete":
-                starting_name = open_tools.pop(payload["tool_id"], None)
-                assert starting_name == payload["name"] or fixture["id"] in {
-                    "tool.missing-start", "ask.reconnect-locks",
-                }
-            elif event["type"] in {"approval.request", "clarify.request"}:
-                assert payload["prompt_id"] not in known_controls
-                known_controls[payload["prompt_id"]] = (payload["kind"], payload["execution_generation"])
-            elif event["type"] in {"approval.settled", "clarify.settled"}:
-                assert known_controls.pop(payload["prompt_id"]) == (
-                    event["type"].split(".")[0], payload["execution_generation"])
-            elif event["type"] == "request.cancel":
-                assert open_questions.pop(payload["id"])[0] == payload["method"]
+            check_tool_lifecycle(event, payload, open_tools, fixture["id"])
+            check_controls(event, payload, known_controls, open_questions)
         elif kind in {"rpc", "server_request"}:
             method = frame["method"]
             if kind == "server_request":
