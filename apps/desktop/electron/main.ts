@@ -465,7 +465,7 @@ import { joinPrimaryBoot, primaryBootRequest, primaryDialClaimKey, primaryProfil
 import { rehomePrimaryConnection } from './primary-connection-rehome'
 import { PrimaryProfilePin, resolveLaunchProfile } from './primary-profile-pin'
 import { connectPrimaryRemote } from './primary-remote-startup'
-import { applyDesktopIdentity, desktopPresentationName, PRODUCT_IDENTITY } from './product-identity'
+import { applyDesktopIdentity, desktopNames, PRODUCT_IDENTITY } from './product-identity'
 import { registerProfileBackendIpc } from './profile-backend-ipc'
 import {
   assertLocalProfileCanStart,
@@ -1407,9 +1407,7 @@ const BOOT_FAKE_STEP_MS = (() => {
   return Math.max(120, raw)
 })()
 
-const APP_NAME: string = IDENTITY_APP_NAME || process.env.HERMES_DESKTOP_APP_NAME || 'Hermes'
-const APP_PRESENTATION_NAME =
-  (!IDENTITY_APP_NAME && process.env.HERMES_DESKTOP_APP_NAME) || desktopPresentationName()
+const [APP_NAME, APP_PRESENTATION_NAME] = desktopNames(IDENTITY_APP_NAME, process.env.HERMES_DESKTOP_APP_NAME)
 const HUD_WINDOW_TITLE = `${APP_NAME} HUD`
 const TITLEBAR_HEIGHT = 34
 const MACOS_TRAFFIC_LIGHTS_HEIGHT = 14

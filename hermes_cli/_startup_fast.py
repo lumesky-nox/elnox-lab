@@ -24,6 +24,7 @@ toward the slow path, which then does the authoritative parse).
 
 from __future__ import annotations
 
+from itertools import pairwise
 import os
 import sys
 
@@ -33,6 +34,7 @@ __all__ = [
     "ensure_project_root_on_path",
     "is_container_startup_environment",
     "is_desktop_ssh_backend_argv",
+    "is_gateway_run_argv",
     "is_global_fast_version_argv",
     "normalize_hermes_home_env",
     "print_fast_version_info",
@@ -50,6 +52,11 @@ def _read_text(path: str) -> str | None:
             return handle.read()
     except (OSError, UnicodeDecodeError):
         return None
+
+
+def is_gateway_run_argv(argv: list[str]) -> bool:
+    """Match the adjacent gateway run subcommand even after global flags."""
+    return any(a == "gateway" and b == "run" for a, b in pairwise(argv))
 
 
 def project_root_str() -> str:

@@ -32,6 +32,12 @@ export function desktopPresentationName(identity: Readonly<ProductIdentity> = PR
   return identity.displayName.replace(/^Hermes(?: Agent)?(?= |$)/, 'elnox')
 }
 
+export function desktopNames(installedName: string | null, override?: string): [string, string] {
+  const developmentName = installedName ? undefined : override
+
+  return [installedName || developmentName || 'Hermes', developmentName || desktopPresentationName()]
+}
+
 /** Pin before the first userData lookup and single-instance lock. Electron's
  * later display-name changes must not redirect an installed build's state.
  * Stable keeps its historical userData and runtime naming behavior.

@@ -94,7 +94,7 @@ test('built-in variants have an elnox presentation name without changing their i
   const canary = await identityForVariant('bundled')
   process.env.HERMES_BUILD_COMMIT = 'abcdef1234567890abcdef1234567890abcdef12'
   const commit = await identityForVariant('bundled')
-  const { desktopPresentationName } = await import('./product-identity')
+  const { desktopNames, desktopPresentationName } = await import('./product-identity')
 
   assert.equal(desktopPresentationName(stable), 'elnox')
   assert.equal(desktopPresentationName(light), 'elnox Light')
@@ -104,6 +104,9 @@ test('built-in variants have an elnox presentation name without changing their i
   assert.equal(desktopPresentationName({ ...stable, token: 'preview', displayName: 'Hermes Preview' }), 'Hermes Preview')
   assert.equal(stable.appId, 'com.nousresearch.hermes')
   assert.equal(stable.displayName, 'Hermes')
+  assert.deepEqual(desktopNames(null, 'Development'), ['Development', 'Development'])
+  assert.deepEqual(desktopNames(null, ''), ['Hermes', desktopPresentationName()])
+  assert.deepEqual(desktopNames('Registered', 'Development'), ['Registered', desktopPresentationName()])
 })
 
 test('nonstable runtime pins userData before the app name can change', async (): Promise<void> => {
