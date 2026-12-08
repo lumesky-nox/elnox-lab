@@ -31,16 +31,14 @@ def test_staged_package_integrity(harness, tmp_path, change):
     inventory.write_bytes(raw)
     digest = hashlib.sha256(raw).hexdigest()
     harness._verify_inventory(tmp_path, digest)
-    if change == "file":
-        original.write_text("changed fixture", encoding="utf-8")
-    elif change == "mode":
-        original.chmod(original.stat().st_mode ^ 0o100)
-    elif change == "add":
-        (tmp_path / "unexpected").touch()
-    elif change == "remove":
-        original.unlink()
-    else:
-        inventory.write_bytes(raw + b" ")
+    mutations = {
+        "file": lambda: original.write_text("changed fixture", encoding="utf-8"),
+        "mode": lambda: original.chmod(original.stat().st_mode ^ 0o100),
+        "add": (tmp_path / "unexpected").touch,
+        "remove": original.unlink,
+        "inventory": lambda: inventory.write_bytes(raw + b" "),
+    }
+    mutations[change]()
     with pytest.raises(harness.VerificationError, match="inventory"):
         harness._verify_inventory(tmp_path, digest)
 

@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
 import json
+import logging
 from pathlib import Path
 import runpy
 import sqlite3
@@ -88,7 +89,7 @@ class Coexistence:
             self.failure = exc
             self._release_lock()
             self.stock.provider.release.set()
-            print(f"Native Windows live coexistence failed during {label}: {exc}", flush=True)
+            logging.exception("Native Windows live coexistence failed during %s", label)
 
     def before_epoch(self, attempt):
         if attempt == 1:

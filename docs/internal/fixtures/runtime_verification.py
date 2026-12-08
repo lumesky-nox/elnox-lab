@@ -112,14 +112,15 @@ def _verify_inventory(root, expected_digest):
 
 def _export_source(repo, code):
     revision = subprocess.check_output(
-        ["/usr/bin/git", "-C", str(repo), "rev-parse", "HEAD"], text=True, cwd=repo,
+        ["/usr/bin/git", "-C", str(repo), "rev-parse", "HEAD"], encoding="utf-8", cwd=repo, timeout=15,
     ).strip()
     command = ["/usr/bin/git", "-C", str(repo), "archive", revision]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, cwd=repo) as archive:
-        with tarfile.open(fileobj=archive.stdout, mode="r|") as bundle:
-            bundle.extractall(code, filter="data")
-        if archive.wait():
+    with tempfile.TemporaryFile(dir=code.parent) as archive:
+        if subprocess.run(command, stdout=archive, cwd=repo, check=False, timeout=120).returncode:
             raise VerificationError("could not export the committed source")
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as bundle:
+            bundle.extractall(code, filter="data")
     return revision
 
 
@@ -240,15 +241,16 @@ def _worker(surface, digest, host_namespaces):
         raise VerificationError("inherited startup already imported before admission")
     context = _admit(code, surface, None)
     print(f"admitted {surface} profile={context['profile']}", flush=True)
-    os.environ.clear()
-    os.environ.update({
+    environment = {
         "HOME": str(root / "account"), "HERMES_HOME": str(context["profile_home"]),
         "HERMES_RUNTIME_DIR": str(context["runtime_root"]), "TMPDIR": str(root / "tmp"),
         "TMP": str(root / "tmp"), "TEMP": str(root / "tmp"), "PATH": "",
         "HERMES_DISABLE_LAZY_INSTALLS": "1", "HERMES_SKIP_PIP": "1",
-    })
+    }
+    os.environ.clear()
+    os.environ.update(environment)
     if surface == "desktop":
-        os.environ.update({
+        environment.update({
             "XDG_CACHE_HOME": str(root / "desktop-state" / "cache"),
             "XDG_CONFIG_HOME": str(root / "desktop-state" / "config"),
             "TMPDIR": _DESKTOP_GUEST_TMP, "TMP": _DESKTOP_GUEST_TMP, "TEMP": _DESKTOP_GUEST_TMP,
@@ -257,7 +259,7 @@ def _worker(surface, digest, host_namespaces):
             completed = subprocess.run(
                 [str(root / "electron/electron"), "--headless", "--ozone-platform=headless",
                  str(root / "desktop-smoke.cjs"), str(context["desktop_user_data"])],
-                env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
+                env=environment, stdin=subprocess.DEVNULL, capture_output=True,
                 text=True, check=False, timeout=60,
             )
         except subprocess.TimeoutExpired as exc:

@@ -254,5 +254,6 @@ if __name__ == "__main__":
                             electron_dist=args.electron_dist)
         options = ["--launch-probe"] if args.launch_probe else []
         raise SystemExit(subprocess.run(
-            [sys.executable, "-I", "-S", "-B", str(package / "launch.py"), surface, *options], check=False,
+            [sys.executable, "-I", "-S", "-B", str(package / "launch.py"), surface, *options],
+            check=False, timeout=120,
         ).returncode)

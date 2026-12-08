@@ -140,18 +140,20 @@ def _process_info(identity):
 def _run_child(source, action, arguments):
     sys.path.insert(0, str(source))
     home = Path(os.environ["HERMES_HOME"]).resolve(strict=True)
-    if action == "inventory":
-        result = _stock_inventory(source, home)
-    elif action == "identify":
+
+    def identify():
         identity = _stock_control(home, "identify")
-        result = _process_info(identity) if identity and identity["state"] == "ready" else None
-    elif action == "stop":
-        result = _stock_control(home, "pause-for-update")
-    elif action == "turn":
-        result = asyncio.run(_stock_session(home, **json.loads(arguments[0])))
-    else:
+        return _process_info(identity) if identity and identity["state"] == "ready" else None
+
+    operations = {
+        "inventory": lambda: _stock_inventory(source, home),
+        "identify": identify,
+        "stop": lambda: _stock_control(home, "pause-for-update"),
+        "turn": lambda: asyncio.run(_stock_session(home, **json.loads(arguments[0]))),
+    }
+    if action not in operations:
         raise ValueError(action)
-    print(json.dumps(result), flush=True)
+    print(json.dumps(operations[action]()), flush=True)
 
 
 class _Provider(ThreadingHTTPServer):

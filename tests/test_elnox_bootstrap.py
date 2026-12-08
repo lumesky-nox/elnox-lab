@@ -229,18 +229,19 @@ def test_pending_update_is_refused_before_load(installation, marker):
 @pytest.mark.parametrize("kind", ["symlink", "hardlink", "writable", "missing", "fifo"])
 def test_untrusted_receipt(installation, kind):
     base, _, receipt, _, launch = installation
-    if kind == "symlink":
-        original = receipt.rename(base / "receipt")
-        receipt.symlink_to(original)
-    elif kind == "hardlink":
-        os.link(receipt, base / "alias")
-    elif kind == "writable":
-        receipt.chmod(0o666)
-    elif kind == "missing":
-        receipt.unlink()
-    else:
+
+    def replace_with_fifo():
         receipt.unlink()
         os.mkfifo(receipt)
+
+    corruptions = {
+        "symlink": lambda: receipt.symlink_to(receipt.rename(base / "receipt")),
+        "hardlink": lambda: os.link(receipt, base / "alias"),
+        "writable": lambda: receipt.chmod(0o666),
+        "missing": receipt.unlink,
+        "fifo": replace_with_fifo,
+    }
+    corruptions[kind]()
     result = launch("cli")
     assert result.returncode == 1 and "bootstrap refused" in result.stderr
 
