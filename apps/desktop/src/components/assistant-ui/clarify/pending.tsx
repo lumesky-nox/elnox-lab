@@ -193,7 +193,7 @@ export function ClarifyToolPending({
       for (const question of questions) {
         const answer = stagedAnswer(question)
 
-        await requestForOwnedSession<{ remaining?: string[]; status?: string }>(
+        const reply = await requestForOwnedSession<{ remaining?: string[]; status?: string }>(
           request.sessionId,
           gateway.request.bind(gateway) as typeof gateway.request,
           'clarify.lock',
@@ -203,6 +203,16 @@ export function ClarifyToolPending({
             request_id: request.requestId
           }
         )
+
+        if (reply?.status === 'expired') {
+          // The owner will settle the card and supply the transcript outcome.
+          return
+        }
+
+        if (reply?.status === 'ok' && reply.remaining?.length === 0) {
+          // Replayed or concurrent answers can complete the set before the last local lock.
+          break
+        }
       }
 
       forgetServerRequest(request.requestId)

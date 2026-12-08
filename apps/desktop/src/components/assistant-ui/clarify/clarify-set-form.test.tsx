@@ -1,9 +1,9 @@
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '@/i18n'
-import { clearClarifyRequest, setClarifyRequest } from '@/store/clarify'
+import { clearClarifyRequest, sessionClarifyRequest, setClarifyRequest } from '@/store/clarify'
 import { $gateway } from '@/store/gateway'
 import { rememberServerRequest, resetServerRequestsForTests } from '@/store/server-requests'
 import { $activeSessionId } from '@/store/session'
@@ -65,6 +65,32 @@ describe('a multi-question clarify set is one form', () => {
     for (const { question } of QUESTIONS) { expect(screen.getByText(question)).toBeTruthy() }
 
     expect(screen.getAllByRole('button', { name: /Confirm and continue/ })).toHaveLength(1)
+  })
+
+  it('leaves an expired reply for the owner to settle and sends no further locks', async () => {
+    const request = renderSet()
+    request.mockResolvedValue({ status: 'expired' })
+    fireEvent.click(screen.getByRole('button', { name: /staging/ }))
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirm and continue/ }))
+    })
+
+    expect(locks(request)).toEqual([['q0', 'staging']])
+    expect(sessionClarifyRequest('session-1').get()?.requestId).toBe('request-set')
+  })
+
+  it('accepts completion when the owner already has the later answers', async () => {
+    const request = renderSet()
+    request.mockResolvedValueOnce({ status: 'ok', remaining: [] }).mockResolvedValue({ status: 'expired' })
+    fireEvent.click(screen.getByRole('button', { name: /staging/ }))
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirm and continue/ }))
+    })
+
+    expect(locks(request)).toEqual([['q0', 'staging']])
+    expect(sessionClarifyRequest('session-1').get()).toBeNull()
   })
 
   it('plain Enter on an answered earlier question moves on instead of sending the set half answered', async () => {
