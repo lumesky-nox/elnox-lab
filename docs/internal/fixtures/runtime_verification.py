@@ -22,6 +22,7 @@ from tempfile import TemporaryDirectory
 MANIFEST = "runtime-inventory.json"
 ENTRIES = {"cli": "hermes_cli.main", "acp": "acp_adapter.entry", "gateway": "gateway.run"}
 _PROC_CONTROLS = ("/proc/sys", "/proc/irq", "/proc/bus")
+_DESKTOP_GUEST_TMP = "/tmp"  # no-tmp: ok — private tmpfs inside the Linux guest mount namespace.
 
 
 _DESKTOP_SMOKE = """\
@@ -172,7 +173,7 @@ def _sandbox_command(root, args, *, desktop_state=None):
         for path in _PROC_CONTROLS:
             chroot += ["--tmpfs", path, "--remount-ro", path]
         chroot += ["--ro-bind", "/dev/null", "/proc/sysrq-trigger"]
-        chroot += ["--tmpfs", "/tmp", "--tmpfs", "/dev/shm"]
+        chroot += ["--tmpfs", _DESKTOP_GUEST_TMP, "--tmpfs", "/dev/shm"]
     chroot += ["--remount-ro", "/dev"]
     for path in ("/lib", "/lib64", "/usr/lib", "/usr/lib64"):
         if Path(path).is_dir():
@@ -250,7 +251,7 @@ def _worker(surface, digest, host_namespaces):
         os.environ.update({
             "XDG_CACHE_HOME": str(root / "desktop-state" / "cache"),
             "XDG_CONFIG_HOME": str(root / "desktop-state" / "config"),
-            "TMPDIR": "/tmp", "TMP": "/tmp", "TEMP": "/tmp",
+            "TMPDIR": _DESKTOP_GUEST_TMP, "TMP": _DESKTOP_GUEST_TMP, "TEMP": _DESKTOP_GUEST_TMP,
         })
         try:
             completed = subprocess.run(
