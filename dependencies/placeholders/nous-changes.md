@@ -1,5 +1,20 @@
 # Nous change log
 
+## Final removal pass
+
+Application commit: [ce9d6d62c382b4db636e78a97170c9e8e352b1be](https://github.com/lumesky-nox/elnox-lab/commit/ce9d6d62c382b4db636e78a97170c9e8e352b1be).
+
+The continuation changed 24 paths, deleted two additional Nous-exclusive source files and closed 16 integration surfaces, counted as distinct routes or services in the appended registry entries. It added no public placeholders. The two deletions were the hosted agent lifecycle facade and hosted transfer implementation. Every file, hunk and deleted declaration is included in the [change ledger](source-change-ledger.md).
+
+- Portal guest creation and exchange, device authorization, refresh, inference credentials, account and billing transport, and new Webapp client registration now refuse before the relevant Nous request. Existing credential files were left in place.
+- Cloud lifecycle transport and Desktop discovery/sign-in were disconnected. Desktop and Webapp settings no longer mount hosted machine panels. Generic remote and SSH transport remain. Saved Cloud entries and compatibility code can still be present.
+- Hosted connector and managed bearer requests no longer resolve hosted credentials or dispatch through the MCP tool. Existing MCP enable/authorize and direct vendor credential paths remain.
+- Nous recommendations, pricing and upstream local-catalog refresh were withdrawn. The packaged local-model catalog remains. Git sync now uses an explicitly configured non-Nous upstream only.
+
+The [updated service map](services.md) identifies residual dependencies and Phase 4 checks. The [plugin report](plugins.md) records the Google plugin regression and other excluded entries. This pass used static inspection only.
+
+## Original Phase 2 implementation record
+
 Five Nous-exclusive source files were removed. These were `elnox_cli/portal_cli.py`, `elnox_cli/subcommands/cloud.py`, `elnox_cli/cloud_agents/cli.py`, `elnox_cli/web_routers/cloud.py` and `elnox_cli/diagnostics_upload.py`. The registry counts 20 removed or disabled integration surfaces, including separate onboarding, inference, upload and publishing-consumer paths. Some removals are entry-point changes while the shared implementation and stored state still exist.
 
 | Area | Change in the application branch | User effect and remaining work |
