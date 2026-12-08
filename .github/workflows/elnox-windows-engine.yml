@@ -2,7 +2,7 @@ name: elnox Windows x64 engine qualification
 
 on:
   push:
-    branches: [engineering/rebrand-distribution]
+    branches: [elnox-development, engineering/rebrand-distribution]
     paths:
       - '.github/workflows/elnox-windows-engine.yml'
       - 'scripts/elnox_windows_engine.py'
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   windows-full-engine:
-    if: github.repository == 'lumesky-nox/elnox-lab' && github.ref == 'refs/heads/engineering/rebrand-distribution'
+    if: github.repository == 'lumesky-nox/elnox-lab' && (github.ref == 'refs/heads/elnox-development' || github.ref == 'refs/heads/engineering/rebrand-distribution')
     runs-on: windows-2025
     timeout-minutes: 24
     env:

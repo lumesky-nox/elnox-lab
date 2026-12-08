@@ -2,7 +2,7 @@ name: elnox SQLite candidate ABI rehearsal
 
 on:
   push:
-    branches: [engineering/rebrand-distribution]
+    branches: [elnox-development, engineering/rebrand-distribution]
     paths:
       - '.github/workflows/elnox-sqlite-abi.yml'
       - 'scripts/elnox_sqlite*.py'

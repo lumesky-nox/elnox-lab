@@ -2,7 +2,7 @@ name: elnox source distribution rehearsal
 
 on:
   push:
-    branches: [engineering/rebrand-distribution]
+    branches: [elnox-development, engineering/rebrand-distribution]
     paths:
       - '.github/workflows/elnox-source-distribution.yml'
       - 'scripts/elnox_dist/**'

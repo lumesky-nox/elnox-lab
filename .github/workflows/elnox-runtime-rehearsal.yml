@@ -2,7 +2,7 @@ name: elnox native runtime rehearsal
 
 on:
   push:
-    branches: [engineering/rebrand-distribution]
+    branches: [elnox-development, engineering/rebrand-distribution]
     paths:
       - '.github/workflows/elnox-runtime-rehearsal.yml'
       - 'scripts/elnox_dist/**'

@@ -2,7 +2,7 @@ name: elnox Desktop packaging rehearsal
 
 on:
   push:
-    branches: [engineering/rebrand-distribution]
+    branches: [elnox-development, engineering/rebrand-distribution]
     paths:
       - '.github/workflows/elnox-desktop-rehearsal.yml'
       - 'scripts/elnox_desktop_dist/**'

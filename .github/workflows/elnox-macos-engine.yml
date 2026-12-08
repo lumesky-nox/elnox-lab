@@ -2,7 +2,7 @@ name: elnox macOS engine qualification
 
 on:
   push:
-    branches: [engineering/rebrand-distribution]
+    branches: [elnox-development, engineering/rebrand-distribution]
     paths:
       - '.github/workflows/elnox-macos-engine.yml'
       - 'scripts/elnox_macos_engine.py'
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   macos-engine:
-    if: github.repository == 'lumesky-nox/elnox-lab' && github.ref == 'refs/heads/engineering/rebrand-distribution'
+    if: github.repository == 'lumesky-nox/elnox-lab' && (github.ref == 'refs/heads/elnox-development' || github.ref == 'refs/heads/engineering/rebrand-distribution')
     strategy:
       fail-fast: false
       matrix:
