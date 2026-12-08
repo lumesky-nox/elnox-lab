@@ -221,7 +221,7 @@ def scenario(area, order, profile, owns, explicit, stamp):
             replies = [call.result() for call in calls]
         assert sorted(r["posts"] for r in replies) == [0, 1]
         assert all(r["source"] == str(source.relative_to(root)) for r in replies)
-        for path in set([root / "auth.json", home / "auth.json"]):
+        for path in {root / "auth.json", home / "auth.json"}:
             store = read_json(path)
             assert store["active_provider"] == "marker"
             assert store["providers"]["marker"] == {"id": product}
