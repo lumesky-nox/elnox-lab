@@ -4,6 +4,12 @@ All 19 original branches are covered. A branch's Git creation event has no porta
 
 Archive tags are annotated snapshot references. The table below identifies their exact targets and the per-branch details identify the tag object IDs. Five synthetic pull-request merge refs were captured in the bundle together with the five PR head refs.
 
+The continuation refreshed the remote refs and confirmed the 19 annotated
+snapshots. Main and development are still ancestors of the candidate. The only
+post-handoff source changes are verification and Desktop test fixture adjustments
+recorded in the [consolidation handoff](FINAL_REPOSITORY_CONSOLIDATION.md). They
+add no branch imports and leave the replay and preservation records below intact.
+
 | Original branch | Original tip | Commits outside consolidation | Status | Disposition |
 | --- | --- | ---: | --- | --- |
 | `audit/chat-response-surface` | `6a0ed3332679f8bd5e53531ac6b0c847d6c3cbf2` | 1 (0 equivalent) | Preserved | Archive the evidence. Retain the original tag. |

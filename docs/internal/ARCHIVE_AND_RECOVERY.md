@@ -64,3 +64,18 @@ The fifteen ZIPs below matched their GitHub Actions byte counts and SHA-256 dige
 | `qualification/15929760577-elnox-desktop-evidence-linux-arm64.zip` | 15929760577 | [Run 47512718158](https://github.com/lumesky-nox/elnox-lab/actions/runs/47512718158) | `9857bb62d353de5d91e3a62d247fa874a754fadd` | 5310 | `4ef8b6df904e051597a2daff8a6f57b3cfb1e81c30285558dc58fc8f2abf6670` |
 
 The historical Windows x64 engine and the two Windows receipt runs exposed no downloadable artifacts. Their job outcomes remain linked in the consolidation report. The downloaded evidence covers the selected priority and recent qualification runs. Older redundant or expired artifacts remain outside this backup.
+
+## Continuation recovery check
+
+The continuation checked the mounted workspace and its shared download directory.
+The original preservation bundle, the previous session's download collection,
+and the PR exports were unavailable there. Two diagnostic ZIPs from the earlier
+macOS engineering session were present. Both matched the recorded ARM64 and
+Intel digests above. The owner still needs a private durable copy of the complete
+bundle, the 15 artifact ZIPs and the PR exports. The existing GitHub archive and
+annotated tags provide Git recovery independently of that transfer.
+
+All 19 annotated tags and their peeled commit targets remained available. Each
+of the 32 narratives removed from staging had the same Git blob in the archive
+as in the original consolidation. The compressed chat inventory reproduced the
+recorded SHA-256, and the Desktop audit directory matched its reserved tag.

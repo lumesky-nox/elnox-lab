@@ -1,6 +1,6 @@
 # Main audit readiness
 
-## Exact review candidate
+## Original review candidate
 
 The proposed tree is `integration/final-complete-source@437c37402e3e0c6f85c50e294e7a0d6319a3cfc2`. It changes 514 paths from main and 315 from development. The current promotion targets are `main@ab23a91c94db9036ee23adf9c9d1e0f4b465730d` and `elnox-development@1527b04536eaa252f440ee302a81bc7f6ce59211`. Both are ancestors of the candidate. The comparisons below show the complete proposed tree delta for each branch.
 
@@ -27,3 +27,28 @@ The clean candidate moves 32 historical top-level narratives out of its current 
 5. Verify any inaccessible worker state and confirm the owner has an externally verified private copy of the recovery files before considering branch retirement.
 
 No branch is proposed for immediate deletion. The five Dependabot branches retain open PRs. The four Windows engineering branches and the integration candidate remain in native workflow selectors. The distribution branch remains a diagnostic selector alongside development. Independent audit and branding refs can be evaluated for retirement only after archival references, external backup, active worker dependencies and owner approval are confirmed.
+
+## Continuation review boundary
+
+The revised staging candidate is `b1f32f80f817dba4996a54c69905c76eb15ec556`,
+tree `718e2f276360a1b877d3f98d810ad15d81d56389`.
+The three follow-up commits are confined to disposable verification and
+Desktop test fixtures. The archive still contains the 32 removed narratives
+and the exact Desktop audit.
+The main-relative health debt and Windows storage layering require Sol High
+review, alongside the production qualification gates listed above. Desktop SSH
+needs a host that meets the existing short-socket parent contract. The prior
+review-only CI was dispatched for `437c37402e3e0c6f85c50e294e7a0d6319a3cfc2`
+and cannot establish hosted acceptance of the revised SHA.
+
+- [Revised main comparison](https://github.com/lumesky-nox/elnox-lab/compare/ab23a91c94db9036ee23adf9c9d1e0f4b465730d...b1f32f80f817dba4996a54c69905c76eb15ec556)
+- [Revised development comparison](https://github.com/lumesky-nox/elnox-lab/compare/1527b04536eaa252f440ee302a81bc7f6ce59211...b1f32f80f817dba4996a54c69905c76eb15ec556)
+
+After Sol High review, refresh both target refs and confirm ancestry against the
+accepted SHA. Review the exact deltas for each target and run required CI on that
+revision with `release=false`. Resolve or explicitly disposition remaining guards
+under the owner's review policy. Use separate owner-approved PRs under the
+effective branch rules, verifying the final promoted tree and shipped workflow
+selectors. Keep archival refs and gated activation, signing and publishing
+behavior in force. Commission the fresh Astra audit after the approved main
+promotion.
