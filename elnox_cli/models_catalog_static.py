@@ -465,7 +465,7 @@ def listed_canonical_providers() -> list[ProviderEntry]:
     LIST offers. Typed paths (``provider:model``, labels, ``--provider``) keep the full table."""
     from elnox_cli import models  # the binding every list consumer read before this filter existed
     from providers import unlisted_provider_names
-    hidden = unlisted_provider_names()
+    hidden = set(unlisted_provider_names()) | {"nous"}
     return [p for p in models.CANONICAL_PROVIDERS if p.slug not in hidden]
 
 

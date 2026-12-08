@@ -28,26 +28,15 @@ What makes elnox different:
 
 **This skill is a hub.** The body covers identity, quick start, spawning/orchestration, and hard invariants. Everything else lives in reference files — **load the matching reference (below) before answering**; do not answer detail questions from the body alone.
 
-**Docs:** https://hermes-agent.nousresearch.com/docs/
+**Documentation:** [Public documentation placeholder](https://google.com). elnox documentation is pending.
 
 ## Scope & Verification
 
-This skill is a concise operating guide, not the complete source of truth for every elnox feature. If a elnox feature, command, or setting is not mentioned here or in a reference, do not treat that absence as evidence that it does not exist. Check the live repository and official docs before giving a negative answer.
-
-Good verification targets, cheapest first:
-
-- **Every shipped feature, one line each: https://hermes-agent.nousresearch.com/docs/llms.txt.** Start here for any "can elnox do X?" or "how do I do X?" — it indexes the entire documentation set with a link to the page that answers. It is generated from the docs tree on every build, so it is never behind the product. Fetch it with `web_extract`, or `curl -s https://hermes-agent.nousresearch.com/docs/llms.txt` when web tools are off. The whole documentation set in one file is at `/docs/llms-full.txt`.
-- CLI commands: `elnox --help`, `elnox <command> --help`, and `elnox_cli/main.py`
-- Source tree: https://github.com/NousResearch/hermes-agent
-
-Never answer "elnox can't do that" from memory. elnox ships far more than this skill body describes, and the index exists so a negative answer is always checkable.
+Use the matching bundled reference, local source and `elnox --help` or `elnox <command> --help`. If those sources cannot establish whether a feature exists, say so.
 
 ## Quick Start
 
 ```bash
-# Install (shell installer — bootstraps PM, Python, dependencies, and the launcher)
-curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
-
 # Interactive chat (default surface; set display.interface: tui to launch the Ink TUI instead)
 elnox
 
@@ -89,7 +78,6 @@ Profiles use `~/.elnox/profiles/<name>/` with the same layout. When a profile is
 
 | User wants... | Load |
 |---|---|
-| **Anything not listed below — "can elnox do X?", "how do I set up X?"** | **https://hermes-agent.nousresearch.com/docs/llms.txt** |
 | Bot Mode: agents that chat, run routines, share group chats, or message each other (Agents sidebar in Desktop & Webapp; classic Bots tab) | docs: `/user-guide/bot-mode` |
 | CLI commands, subcommands, flags, "how do I run X" | `references/cli-reference.md` |
 | In-session slash commands | `references/slash-commands.md` |
@@ -109,12 +97,7 @@ Profiles use `~/.elnox/profiles/<name>/` with the same layout. When a profile is
 | Debugging: voice, tools missing, gateway, aux models | `references/troubleshooting.md` |
 | Contributing code: adding tools, slash commands, tests | `references/contributor-guide.md` |
 | delegate_task "capped at N" reports | `references/delegate-task-concurrency-diagnosis.md` |
-| "Can app X use my Nous Portal subscription/OAuth?" | `references/portal-auth-for-third-party-apps.md` |
 | Connecting a messaging platform (Telegram, Discord, Slack, WhatsApp, …) | docs: `/user-guide/messaging` |
-
-The reference list above is not the feature list — it is the set of topics that
-need more than their docs page. For everything else elnox ships, fetch
-`llms.txt` and it maps the question to the page that answers it.
 
 Two theming rules that hold even without loading the reference: **you apply skins yourself** (`elnox config set display.skin <name>` — every surface repaints live within ~a second; don't tell the user to run `/skin`), and **to tweak one color, edit the ACTIVE skin** (`elnox skin set <key> <hex>`) — never fork `default`, which drops the palette and resets the background.
 

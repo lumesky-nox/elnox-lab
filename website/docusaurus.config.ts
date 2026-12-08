@@ -184,7 +184,7 @@ const config: Config = {
           label: 'Docs',
         },
         {
-          href: 'https://hermesagent.com/marketplace',
+          href: 'https://google.com',
           label: 'Marketplace',
           position: 'left',
         },

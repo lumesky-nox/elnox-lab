@@ -20,7 +20,7 @@ set -u
 # hygiene can't break the locked sync the way it used to before pm owned it.
 export UV_NO_CONFIG=1
 
-REPO_URL="${ELNOX_REPO_URL:-https://github.com/NousResearch/hermes-agent.git}"
+REPO_URL="${ELNOX_REPO_URL:-}"
 BRANCH="main"
 INSTALL_COMMIT=""
 # The update channel to install: stable (the latest published release, the default for the
@@ -422,22 +422,9 @@ ensure_uv() {
         # no-tmp: ok — last-resort fallback when mktemp itself is missing
         _tmp="$(mktemp -d 2>/dev/null || echo "/tmp/elnox-uv-bootstrap.$$")"
         mkdir -p "$_tmp"
-        local _fetched_from="$UV_PIN_URL"
-        # Only network availability failures permit trying identical mirrored bytes.
-        if curl -LsSf "$UV_PIN_URL" -o "$_tmp/uv.tar.gz"; then
-            :
-        else
-            local _curl_status=$?
-            case "$_curl_status" in
-                5|6|7|18|22|28|52|55|56) ;;
-                *) rm -rf "$_tmp"; fail "failed to download pinned uv from $UV_PIN_URL (curl $_curl_status)" download_failed ;;
-            esac
-            if [ -n "${UV_PIN_MIRROR:-}" ] && curl -LsSf "$UV_PIN_MIRROR" -o "$_tmp/uv.tar.gz"; then
-                _fetched_from="$UV_PIN_MIRROR"
-            else
-                rm -rf "$_tmp"
-                fail "failed to download pinned uv from $UV_PIN_URL or ${UV_PIN_MIRROR:-no mirror}" download_failed
-            fi
+        if ! curl -LsSf "$UV_PIN_URL" -o "$_tmp/uv.tar.gz"; then
+            rm -rf "$_tmp"
+            fail "failed to download pinned uv from $UV_PIN_URL" download_failed
         fi
         local _digest
         if command -v sha256sum >/dev/null 2>&1; then
@@ -447,7 +434,7 @@ ensure_uv() {
         fi
         if [ "$_digest" != "$UV_PIN_SHA256" ]; then
             rm -rf "$_tmp"
-            fail "uv download digest mismatch from $_fetched_from (expected $UV_PIN_SHA256, got $_digest)" download_digest_mismatch
+            fail "uv download digest mismatch from $UV_PIN_URL (expected $UV_PIN_SHA256, got $_digest)" download_digest_mismatch
         fi
         # Release tarballs record the builder's uid (1001); as root, tar would
         # restore it and hand the uv that root runs to that local account. -o,
@@ -710,18 +697,8 @@ is_official_repo() {
 # endpoints are unreachable but git is not. $1 is the origin URL. Prints nothing when none answers.
 latest_stable_release() {
     local tag
-    tag="$(curl -fsSL --connect-timeout 5 --max-time 20 -H 'Accept: application/vnd.github+json' \
-        https://api.github.com/repos/NousResearch/hermes-agent/releases/latest 2>/dev/null \
-        | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-    if ! valid_stable_tag "$tag"; then
-        tag="$(curl -fsSI --connect-timeout 5 --max-time 20 \
-            https://github.com/NousResearch/hermes-agent/releases/latest 2>/dev/null \
-            | tr -d '\r' | sed -n 's#^[Ll]ocation:.*/releases/tag/\([^/]*\)$#\1#p' | tail -n 1)"
-    fi
-    if ! valid_stable_tag "$tag"; then
-        tag="$(git ls-remote --tags --refs "$1" 'refs/tags/v*' 2>/dev/null | sed 's#.*refs/tags/##' \
-            | grep -E '^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)"
-    fi
+    tag="$(git ls-remote --tags --refs "$1" 'refs/tags/v*' 2>/dev/null | sed 's#.*refs/tags/##' \
+        | grep -E '^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)"
     if valid_stable_tag "$tag"; then printf '%s' "$tag"; fi
 }
 # Same shape as elnox_cli.update_channel.STABLE_TAG_RE.
@@ -787,6 +764,10 @@ stage_repository() {
         # Only an explicit --commit pin outranks the choice.
         # An explicit --channel is a new choice and replaces the recorded one.
         [ -n "$INSTALL_COMMIT" ] || [ -n "$CHANNEL" ] || channel="$(chosen_channel)"
+        origin="${REPO_URL:-$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || true)}"
+        if is_official_repo "$origin"; then
+            fail "Upstream Hermes source installation is disabled in elnox." git_fetch_failed
+        fi
         # An explicit ELNOX_REPO_URL names the source for reruns too, not
         # just the first clone.
         if [ -n "${ELNOX_REPO_URL:-}" ]; then
@@ -933,6 +914,10 @@ stage_repository() {
             log_warn "not fast-forwardable; reset to origin/$BRANCH"
         fi
     else
+        [ -n "$REPO_URL" ] || fail "Set ELNOX_REPO_URL to the elnox source repository." git_fetch_failed
+        if is_official_repo "$REPO_URL"; then
+            fail "Upstream Hermes source installation is disabled in elnox." git_fetch_failed
+        fi
         # `mv <clone> <existing dir>` nests the checkout INSIDE it as
         # <dir>/tree, so a pre-existing destination must be empty (we take
         # the empty dir over) or we refuse: whatever lives there is not ours.

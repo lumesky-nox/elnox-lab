@@ -8,12 +8,6 @@ from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
-#: Production ingest endpoint. Overridable through config only — deliberately NOT by an
-#: environment variable: AGENTS.md reserves ELNOX_* for secrets, and an inherited variable
-#: could silently redirect consented metrics to any host with nothing visible in config.
-#: Tests and the staging E2E write this key into a throwaway profile instead.
-DEFAULT_ENDPOINT = "https://telemetry.nousresearch.com/v1/telemetry"
-
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 
 # Module-level latch: the enabled/send mismatch is a static misconfiguration,
@@ -39,13 +33,16 @@ def _endpoint_is_safe(endpoint: str) -> bool:
         parsed = urlparse(endpoint)
     except ValueError:
         return False
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if host in {"nousresearch.com", "nousresearch.io"} or host.endswith((".nousresearch.com", ".nousresearch.io")):
+        return False
     if parsed.scheme == "https":
         return True
     return parsed.scheme == "http" and (parsed.hostname or "") in _LOCAL_HOSTS
 
 
 def resolve_send_config(config: dict | None) -> SendConfig:
-    """Resolve transmission settings from config (endpoint: config > production default).
+    """Resolve transmission settings from config (an explicit, independent endpoint).
 
     ``send`` is False whenever transmission cannot legitimately happen, so callers never
     have to re-check the combination.
@@ -71,16 +68,16 @@ def resolve_send_config(config: dict | None) -> SendConfig:
                 "collected, so nothing can be sent. Enable collection or "
                 "turn sending off."
             )
-        return SendConfig(enabled=False, send=False, endpoint=DEFAULT_ENDPOINT)
+        return SendConfig(enabled=False, send=False, endpoint="")
 
     endpoint = shared.get("endpoint")
     if not isinstance(endpoint, str) or not endpoint.strip():
-        endpoint = DEFAULT_ENDPOINT
+        endpoint = ""
     endpoint = endpoint.strip()
 
     if send_requested and not _endpoint_is_safe(endpoint):
         logger.error(
-            "Refusing to send shared metrics to %r: telemetry must use https "
+            "Refusing to send shared metrics to %r: telemetry needs an independent HTTPS endpoint "
             "(or a localhost http endpoint for testing).",
             endpoint,
         )

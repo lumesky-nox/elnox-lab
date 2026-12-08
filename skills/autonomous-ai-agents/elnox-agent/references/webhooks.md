@@ -86,7 +86,7 @@ elnox webhook subscribe todoist-elnox \
   --deliver telegram --deliver-chat-id "12345"
 ```
 
-Full filter syntax: https://hermes-agent.nousresearch.com/docs/user-guide/messaging/webhooks#payload-filters
+Full filter syntax: https://google.com
 
 ### List subscriptions
 ```bash

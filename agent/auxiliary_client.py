@@ -3060,7 +3060,7 @@ def _get_provider_chain() -> list[tuple]:
     ``openai-codex`` is deliberately absent (shifting allow-list breaks guessed-model fallback).
     """
     return [
-        ("openrouter", _try_openrouter), ("nous", _try_nous),
+        ("openrouter", _try_openrouter),
         ("local/custom", _try_custom_endpoint), ("api-key", _resolve_api_key_provider),
     ]
 
@@ -4415,12 +4415,13 @@ def _resolve_auto_route(
     """Full auto-detection chain, including the selected provider identity. Priority: (1) main provider +
     main model, regardless of provider type ("auto" means "my main model for side tasks too"; explicit
     per-task overrides still win); (2) configured fallback policy — task chain, then the main agent's
-    top-level chain; (3) OpenRouter → Nous → custom → Codex → API-key providers, only with no policy
+    top-level chain; (3) OpenRouter → custom → Codex → API-key providers, only with no policy
     and no working main client."""
     runtime = _normalize_main_runtime(main_runtime)
     _warn_stale_openai_base_url(runtime.get("provider", ""))
     main_provider, main_model, base_url, api_key, api_mode = _main_route_target(runtime, task)
-    routed = _try_main_provider_route(main_provider, main_model, base_url, api_key, api_mode)
+    routed = (None if main_provider in {"nous", "nous-portal", "nousresearch"}
+              else _try_main_provider_route(main_provider, main_model, base_url, api_key, api_mode))
     if routed is not None:
         return routed
     if task:
@@ -4753,26 +4754,6 @@ def _resolve_openrouter_branch(req: _ResolveRequest) -> _ResolveResult:
                        _describe_openrouter_unavailable(model=req.model))
         return None, None
     return _route_client(req, client, _normalize_resolved_model(req.model or default, req.provider))
-
-
-def _resolve_nous_branch(req: _ResolveRequest) -> _ResolveResult:
-    """Nous Portal (OAuth)."""
-    model = req.model
-    # Vision: caller flag, _PROVIDER_VISION_MODELS override, or a known vision id.
-    client, default = _try_nous(vision=(req.is_vision or model in _PROVIDER_VISION_MODELS.values()
-                                        or (model or "").strip().lower() == "mimo-v2-omni"))
-    if client is None:
-        logger.debug("resolve_provider_client: nous requested but Nous Portal not configured (run: elnox auth)")
-        return None, None
-    final_model = _normalize_resolved_model(model or default, req.provider)
-    # Dual-wire: anthropic/* → /v1/messages, else /chat/completions. Derive from the catalog id
-    # (not a stale api_mode) so aux matches the main agent.
-    from elnox_cli.providers import nous_api_mode
-    client = _maybe_wrap_anthropic(
-        client, final_model, str(getattr(client, "api_key", "") or ""),
-        str(getattr(client, "base_url", "") or ""), nous_api_mode(final_model),
-    )
-    return _route_client(req, client, final_model)
 
 
 def _resolve_openai_codex_branch(req: _ResolveRequest) -> _ResolveResult:
@@ -5147,7 +5128,6 @@ def _resolve_registry_branch(req: _ResolveRequest) -> _ResolveResult:
 _EXPLICIT_PROVIDER_BRANCHES: dict[str, Callable[[_ResolveRequest], _ResolveResult]] = {
     "auto": _resolve_auto_branch,
     "openrouter": _resolve_openrouter_branch,
-    "nous": _resolve_nous_branch,
     "openai-codex": _resolve_openai_codex_branch,
     "xai-oauth": _resolve_xai_oauth_branch,
     "custom": _resolve_custom_branch,
@@ -5186,6 +5166,8 @@ def resolve_provider_client(
             if explicit_base_url and str(explicit_base_url).lower().startswith("moa://"):
                 explicit_base_url = None
                 explicit_api_key = None
+    if provider in {"nous", "nous-portal", "nousresearch"}:
+        return None, None
     from agent.auxiliary_local_runtime import bare_llamacpp_endpoint
     local = bare_llamacpp_endpoint(original_provider, explicit_base_url, explicit_api_key)
     if local is not None:
@@ -5256,7 +5238,7 @@ def get_text_auxiliary_client(task: str = "", *, main_runtime: Optional[dict[str
     )
 
 
-_VISION_AUTO_PROVIDER_ORDER = ("openrouter", "nous", "deepinfra")
+_VISION_AUTO_PROVIDER_ORDER = ("openrouter", "deepinfra")
 
 
 def _main_model_supports_vision(provider: str, model: Optional[str]) -> bool:
@@ -5291,7 +5273,6 @@ def _deepinfra_strict_vision_backend(model: Optional[str]) -> tuple[Optional[Any
 # client 404s). openai-codex has no safe default model; callers set auxiliary.<task>.model.
 _STRICT_VISION_BACKENDS: dict[str, Callable[[Optional[str]], tuple[Optional[Any], Optional[str]]]] = {
     "openrouter": lambda model: _try_openrouter(model=model),
-    "nous": lambda model: resolve_provider_client("nous", model, is_vision=True),
     "openai-codex": lambda model: resolve_provider_client("openai-codex", model, is_vision=True),
     "anthropic": lambda model: _try_anthropic(requested_model=model),
     "deepinfra": _deepinfra_strict_vision_backend,
@@ -5305,7 +5286,7 @@ def _resolve_strict_vision_backend(provider: str, model: Optional[str] = None) -
 
 
 def get_available_vision_backends() -> list[str]:
-    """Available vision backends in auto-selection order (active provider → OpenRouter → Nous → DeepInfra).
+    """Available vision backends in auto-selection order (active provider → OpenRouter → DeepInfra).
 
     Single source of truth for setup, tool gating, and runtime auto-routing.
     """

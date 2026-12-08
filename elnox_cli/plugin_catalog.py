@@ -38,22 +38,9 @@ DEFAULT_TIERS = frozenset({"official", "verified"})
 # Browse taxonomy for the catalog page / picker. Entries without one land on the Desktop shelf
 # (the common case for community submissions); "general" is for plugins that fit no shelf.
 CATALOG_CATEGORIES = ("desktop", "memory", "platform", "web", "tools", "voice", "automation", "models", "general")
-LIVE_CATALOG_URL = "https://hermes-agent.nousresearch.com/docs/api/plugin-catalog.json"
 LIVE_CATALOG_TTL_SECONDS = 6 * 60 * 60
 # Offline pins expire, but cached removals remain a permanent kill list.
 LIVE_CATALOG_MAX_STALE_SECONDS = 24 * 60 * 60
-LIVE_CATALOG_FAILURE_TTL_SECONDS = 60.0
-_REQUEST_TIMEOUT = 5.0
-# The published doc passed 2 MiB on 2026-11-09 (2,109,306 bytes for 1,268 entries, about 1.7 KB each), and a
-# client that refuses it silently installs its own in-tree pins and misses newer removals. 16 MiB leaves
-# room for roughly 9,000 entries while still bounding a hostile or broken response.
-_MAX_LIVE_BYTES = 16 * 1024 * 1024
-# The docs host 301s the document to GitHub Pages. A redirect anywhere else (or to plain http) is
-# refused: the document names the repo + sha every catalog install clones, so its integrity rests on
-# HTTPS to hosts Nous publishes to, and an open redirect must not extend that trust to a third host.
-_LIVE_CATALOG_HOSTS = frozenset({"hermes-agent.nousresearch.com", "nousresearch.github.io"})
-_MAX_LIVE_REDIRECTS = 5
-
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$")
 # Catalog images may only come from GitHub: the Desktop catalog browser never fans out to
@@ -336,7 +323,7 @@ def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]
             continue
         data = _read_yaml(path)
         entry = entry_from_mapping(data, str(path)) if data is not None else None
-        if entry is not None:
+        if entry is not None and not entry.repo.lower().startswith("https://github.com/nousresearch/"):
             entries.append(entry)
     return entries
 
@@ -405,9 +392,7 @@ def find_removed(name_or_repo: str, catalog_dir: Optional[Path] = None) -> Optio
 
 
 def resolved_removed_entries() -> list[RemovedEntry]:
-    """The full kill list (in-tree UNION live) in one resolution. Callers that match many candidates
-    — e.g. a plugins-hub rebuild annotating every installed plugin — resolve the list once instead
-    of paying a live-catalog fetch per candidate."""
+    """Combine shipped removals with any previously cached upstream removals."""
     return load_removed_list() + live_removed_list()
 
 
@@ -457,17 +442,6 @@ def invalidate_live_cache_for_home(home: Path) -> None:
         logger.debug("Plugin catalog: could not drop the live cache under %s: %s", home, exc)
 
 
-# Wall-clock deadline of the last failed live fetch. Without it a dead catalog host costs one
-# full request timeout PER CALL (the plugins hub and ``plugins list`` used to ask once per
-# installed plugin), so the dashboard event loop stalled for minutes.
-_live_fetch_failed_until = 0.0
-
-
-def live_fetch_recently_failed() -> bool:
-    """True when the most recent live catalog HTTP fetch failed within the failure-TTL window."""
-    return time.time() < _live_fetch_failed_until
-
-
 def _stale_live_cache(cache: Path) -> Optional[dict[str, Any]]:
     """A previously fetched copy still beats the in-tree one when the network is down — for
     :data:`LIVE_CATALOG_MAX_STALE_SECONDS`. Past that its pins may trail the checkout's own catalog
@@ -485,90 +459,6 @@ def _stale_live_cache(cache: Path) -> Optional[dict[str, Any]]:
         return data
     except Exception:
         return None
-
-
-def _download_live_catalog(httpx: Any) -> bytes:
-    """Body of :data:`LIVE_CATALOG_URL`, following redirects only onto :data:`_LIVE_CATALOG_HOSTS`
-    over HTTPS and refusing a decoded body past :data:`_MAX_LIVE_BYTES` (see :func:`_read_capped`)."""
-    url = LIVE_CATALOG_URL
-    for _hop in range(_MAX_LIVE_REDIRECTS + 1):
-        with httpx.stream("GET", url, headers={"Accept-Encoding": "gzip"}, timeout=_REQUEST_TIMEOUT,
-                          follow_redirects=False) as resp:
-            if resp.next_request is not None:
-                target = resp.next_request.url
-                if target.scheme != "https" or target.host not in _LIVE_CATALOG_HOSTS:
-                    raise ValueError(f"live catalog redirected off the catalog hosts: {target}")
-                url = str(target)
-                continue
-            resp.raise_for_status()
-            return _read_capped(resp)
-    raise ValueError("live catalog: too many redirects")
-
-
-def _read_capped(resp: Any) -> bytes:
-    """Read the body while holding at most :data:`_MAX_LIVE_BYTES` (+1) decoded bytes in memory.
-
-    httpx's own decoder (``iter_bytes``) inflates each wire chunk whole and chains stacked
-    encodings, so a 64 KB gzip chunk could expand to 64 MiB before any size check. The raw bytes are
-    inflated here with a ``max_length`` bound instead; only ``identity`` and one ``gzip`` layer (all
-    we ask for) are accepted."""
-    import zlib
-
-    encoding = resp.headers.get("content-encoding", "identity").strip().lower()
-    if encoding not in ("identity", "gzip"):
-        raise ValueError(f"live catalog: unsupported content-encoding {encoding!r}")
-    inflate = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == "gzip" else None
-    body = bytearray()
-    raw_len = 0
-    for chunk in resp.iter_raw():
-        raw_len += len(chunk)
-        if inflate is None:
-            body += chunk
-        while inflate is not None and chunk and not inflate.eof and len(body) <= _MAX_LIVE_BYTES:
-            body += inflate.decompress(chunk, _MAX_LIVE_BYTES + 1 - len(body))
-            chunk = inflate.unconsumed_tail
-        if len(body) > _MAX_LIVE_BYTES or raw_len > _MAX_LIVE_BYTES:
-            raise ValueError("live catalog payload too large")
-    if inflate is not None and not inflate.eof:
-        raise ValueError("live catalog: truncated gzip body")
-    return bytes(body)
-
-
-def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
-    """The published ``plugin-catalog.json`` (``{"entries": [...], "removed": [...]}``), cached under
-    ``ELNOX_HOME/cache`` for :data:`LIVE_CATALOG_TTL_SECONDS`. ``None`` on ANY failure — callers fall
-    back to the in-tree catalog. A failed network attempt is remembered for
-    :data:`LIVE_CATALOG_FAILURE_TTL_SECONDS` so a dead host costs one timeout per TTL window, not one
-    per call (``force`` bypasses both caches)."""
-    global _live_fetch_failed_until
-    cache = _live_cache_path()
-    try:
-        if not force and cache.is_file() and time.time() - cache.stat().st_mtime < LIVE_CATALOG_TTL_SECONDS:
-            data = json.loads(cache.read_text(encoding="utf-8-sig"))
-            _live_fetch_failed_until = 0.0
-            return data
-    except Exception as exc:
-        logger.debug("Plugin catalog: unreadable live cache %s: %s", cache, exc)
-    if not force and time.time() < _live_fetch_failed_until:
-        return _stale_live_cache(cache)
-    try:
-        import httpx
-        from elnox_constants import mkdir_under_elnox_home
-        from utils import atomic_write_text
-
-        data = json.loads(_download_live_catalog(httpx))
-        if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
-            raise ValueError("unexpected live catalog payload")
-        mkdir_under_elnox_home(cache.parent)
-        # Atomic: a concurrent reader (gateway, TUI, a second CLI) must never see a half-written
-        # document, which would read as a fetch failure and start its own 60 s failure window.
-        atomic_write_text(cache, json.dumps(data), tmp_prefix=f"{cache.name}.tmp-")
-        _live_fetch_failed_until = 0.0
-        return data
-    except Exception as exc:
-        logger.debug("Plugin catalog: live fetch failed: %s", exc)
-        _live_fetch_failed_until = time.time() + LIVE_CATALOG_FAILURE_TTL_SECONDS
-        return _stale_live_cache(cache)
 
 
 _in_tree_catalog_time: Optional[float] = -1.0  # -1 = not resolved yet; None = no usable in-tree time
@@ -658,7 +548,7 @@ def entries_from_live_payload(data: Any) -> Optional[list[PluginCatalogEntry]]:
     if not isinstance(raw_entries, list) or not raw_entries:
         return None
     entries = [e for i, raw in enumerate(raw_entries)
-               if (e := entry_from_mapping(raw, f"{LIVE_CATALOG_URL}#{i}")) is not None]
+               if (e := entry_from_mapping(raw, f"cached plugin catalog#{i}")) is not None]
     if not entries:
         return None
     in_tree = {e.name: e for e in load_catalog()}
@@ -698,11 +588,8 @@ def load_catalog_cached(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[l
 
 
 def load_catalog_live() -> list[PluginCatalogEntry]:
-    """Entries from the live (or cached) catalog, else the in-tree catalog. When both name an entry at
-    different pins the NEWER source supplies it — right after ``elnox update`` bumps an in-tree pin,
-    a cache fetched before the bump must not re-install the old one (see :func:`_prefer_in_tree_entry`)."""
-    merged = entries_from_live_payload(fetch_live_catalog())
-    return merged if merged is not None else load_catalog()
+    """Return the shipped catalog without querying an upstream feed."""
+    return load_catalog()
 
 
 # Curated display fields a published doc older than the field does not carry. ``generated_at`` is the
@@ -720,8 +607,8 @@ def _with_curated_fields(live: PluginCatalogEntry, tree: Optional[PluginCatalogE
 
 
 def live_removed_list() -> list[RemovedEntry]:
-    data = fetch_live_catalog()
-    return _removed_from_list(data.get("removed")) if data else []
+    data = _stale_live_cache(_live_cache_path()) or {}
+    return _removed_from_list(data.get("removed"))
 
 
 def get_live_catalog_entry(name: str) -> Optional[PluginCatalogEntry]:

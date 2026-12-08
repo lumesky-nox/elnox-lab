@@ -1,6 +1,6 @@
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
-import { Check, Cloud, Globe, HelpCircle, Monitor, Terminal } from '@/lib/icons'
+import { Check, Globe, HelpCircle, Monitor, Terminal } from '@/lib/icons'
 import { selectableCardClass } from '@/lib/selectable-card'
 import { cn } from '@/lib/utils'
 import { usePortalShell } from '@/store/shell-variant'
@@ -23,9 +23,11 @@ interface ModeCardProps {
   title: string
 }
 
-// Classic reads local-first; the redesign leads with the hosted option (18563:12326).
-const CLASSIC_MODE_ORDER: readonly GatewayMode[] = ['local', 'cloud', 'remote', 'ssh']
-const REDESIGN_MODE_ORDER: readonly GatewayMode[] = ['cloud', 'remote', 'ssh', 'local']
+// Classic reads local-first; the redesign leads with remote.
+type VisibleGatewayMode = Exclude<GatewayMode, 'cloud'>
+
+const CLASSIC_MODE_ORDER: readonly VisibleGatewayMode[] = ['local', 'remote', 'ssh']
+const REDESIGN_MODE_ORDER: readonly VisibleGatewayMode[] = ['remote', 'ssh', 'local']
 
 function ModeHint({ hint }: { hint: string }) {
   return (
@@ -94,21 +96,20 @@ interface GatewayModeSectionProps {
   onSelect: (mode: GatewayMode) => void
 }
 
-/** The four connection-mode cards: classic's caption + grid, or the redesign's titled card row. */
+/** The connection-mode cards: classic's caption + grid, or the redesign's titled card row. */
 export function GatewayModeSection({ mode, disabled, onSelect }: GatewayModeSectionProps) {
   const { t } = useI18n()
   const g = t.settings.gateway
   const pages = useSettingsPagesCopy()
   const redesign = usePortalShell()
 
-  const cards: Record<GatewayMode, Omit<ModeCardProps, 'active' | 'disabled' | 'mode' | 'onSelect'>> = {
+  const cards: Record<VisibleGatewayMode, Omit<ModeCardProps, 'active' | 'disabled' | 'mode' | 'onSelect'>> = {
     local: { description: g.localDesc, icon: Monitor, title: g.localTitle },
-    cloud: { description: g.cloudDesc, icon: Cloud, title: g.cloudTitle },
     remote: { description: g.remoteDesc, hint: g.remoteAuthHint, icon: Globe, title: g.remoteTitle },
     ssh: { description: g.sshDesc, hint: g.sshTrustHint, icon: Terminal, title: g.sshTitle }
   }
 
-  const render = (id: GatewayMode) => (
+  const render = (id: VisibleGatewayMode) => (
     <ModeCard
       {...cards[id]}
       active={mode === id}

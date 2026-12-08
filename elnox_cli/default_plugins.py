@@ -59,12 +59,6 @@ def _is_remote_config_backend(home: Optional[Path] = None) -> bool:
     return selected_config_backend_name(home) == "remote"
 
 
-def _live_catalog_unreachable() -> bool:
-    """True when the live catalog fetch failed (empty/None OR fell back to an expired stale cache)."""
-    from elnox_cli.plugin_catalog import fetch_live_catalog, live_fetch_recently_failed
-    return not (fetch_live_catalog() or {}).get("entries") or live_fetch_recently_failed()
-
-
 def _runs_here(entry) -> bool:
     from elnox_cli.plugins_cmd import PluginOperationError
     from elnox_cli.plugins_cmd_catalog import refuse_incompatible_catalog_entry
@@ -101,27 +95,14 @@ def _filter_defaults(entries: list) -> list:
 
 
 def default_entries() -> list:
-    """Catalog entries marked default that this OS and this elnox can run (live catalog, else in-tree).
-    The tier is checked here too: the live/in-tree merge can carry ``default`` onto a community entry."""
+    """Shipped catalog entries marked default that this OS and elnox can run."""
     from elnox_cli.plugin_catalog import load_catalog_live
     return _filter_defaults(load_catalog_live())
 
 
-_UNPATCHED_DEFAULT_ENTRIES = default_entries
-
-
-def _cached_default_entries(max_age: Optional[float] = None) -> Optional[list]:
-    """Default entries readable without network I/O, or ``None`` when the live cache is missing or older
-    than *max_age* (default: the catalog TTL).
-
-    Honours a monkeypatched :func:`default_entries` in tests; otherwise reads ``cache/plugin-catalog.json``
-    via :func:`elnox_cli.plugin_catalog.load_catalog_cached` so startup never blocks on HTTP.
-    """
-    if default_entries is not _UNPATCHED_DEFAULT_ENTRIES:
-        return default_entries()
-    from elnox_cli.plugin_catalog import load_catalog_cached
-    merged = load_catalog_cached() if max_age is None else load_catalog_cached(max_age)
-    return None if merged is None else _filter_defaults(merged)
+def _cached_default_entries(max_age: Optional[float] = None) -> list:
+    """Read defaults from the shipped catalog without network I/O."""
+    return default_entries()
 
 
 def _recorded(home: Path, *, own_only: bool = False) -> set[str]:
@@ -409,10 +390,6 @@ def _install_defaults_for_homes(
     resolved_entries = (default_entries() if entries is None else list(entries)) if homes else []
     if _entries_out is not None:
         _entries_out[:] = resolved_entries
-    if homes and _live_catalog_unreachable():  # an expired offline cache has none or just failed HTTP
-        # Offline: the in-tree defaults still install, but one the live catalog added since this release
-        # is unknown, so the pass is owed until the live catalog is read.
-        summary["owed"].append("live catalog")
     if not resolved_entries:
         return summary
     from contextlib import nullcontext

@@ -1,7 +1,7 @@
 # elnox CLI Reference
 
 Live sources when anything looks stale: `elnox --help`, `elnox <command> --help`,
-https://hermes-agent.nousresearch.com/docs/reference/cli-commands
+https://google.com
 
 ### Global Flags
 
@@ -79,7 +79,7 @@ elnox gateway run|install|start|stop|restart|status|setup
 ```
 
 20+ platforms: Telegram, Discord, Slack, WhatsApp (Baileys + Business Cloud API), iMessage (Photon — `elnox photon setup`), Signal, Email, SMS, Matrix, Mattermost, Teams, LINE, SimpleX, ntfy, Google Chat, Home Assistant, DingTalk, Feishu, WeCom, Weixin, API Server, Webhooks. Open WebUI connects via the API Server adapter. Most adapters ship under `plugins/platforms/`.
-Docs: https://hermes-agent.nousresearch.com/docs/user-guide/messaging/
+Docs: https://google.com
 
 ### Sessions
 
@@ -142,10 +142,10 @@ Plugin- and provider-supplied subcommands (e.g. `elnox photon setup`) only appea
 
 | Looking for... | Location |
 |---|---|
-| Config options | `elnox config edit` · [Configuration docs](https://hermes-agent.nousresearch.com/docs/user-guide/configuration) |
-| Tools / toolsets | `elnox tools list` · [Tools reference](https://hermes-agent.nousresearch.com/docs/reference/tools-reference) |
-| Skills catalog | `elnox skills browse` · [Skills catalog](https://hermes-agent.nousresearch.com/docs/reference/skills-catalog) |
-| Provider setup | `elnox model` · [Providers guide](https://hermes-agent.nousresearch.com/docs/integrations/providers) |
-| Env variables | `elnox config env-path` · [Env vars reference](https://hermes-agent.nousresearch.com/docs/reference/environment-variables) |
+| Config options | `elnox config edit` · [Configuration docs](https://google.com) |
+| Tools / toolsets | `elnox tools list` · [Tools reference](https://google.com) |
+| Skills catalog | `elnox skills browse` · [Skills catalog](https://google.com) |
+| Provider setup | `elnox model` · [Providers guide](https://google.com) |
+| Env variables | `elnox config env-path` · [Env vars reference](https://google.com) |
 | Gateway logs | `~/.elnox/logs/gateway.log` (or `elnox logs`) |
 | Sessions | `elnox sessions browse` (reads state.db) |

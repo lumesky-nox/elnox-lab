@@ -1,7 +1,7 @@
 # Configuration, Toolsets & Voice
 
 Edit with `elnox config edit` or `elnox config set section.key value`.
-Full reference: https://hermes-agent.nousresearch.com/docs/user-guide/configuration
+Full reference: https://google.com
 
 ### Config Sections (most-used keys)
 

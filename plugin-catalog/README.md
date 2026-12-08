@@ -213,7 +213,7 @@ meaningful:
 
 The step-by-step submission guide, with the same rules and what reviewers check,
 lives at
-[Submitting to the plugin catalog](https://hermes-agent.nousresearch.com/docs/developer-guide/plugins/catalog-submission).
+[Submitting to the plugin catalog](https://google.com).
 
 ## Entry schema
 

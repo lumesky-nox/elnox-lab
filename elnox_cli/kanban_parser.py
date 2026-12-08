@@ -465,7 +465,7 @@ def build_parser(parent_subparsers: argparse._SubParsersAction) -> argparse.Argu
         description="Durable SQLite-backed task board shared across elnox profiles. "
                     "Tasks are claimed atomically, can depend on other tasks, and "
                     "are executed by a named profile in an isolated workspace. "
-                    "See https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban.",
+                    "See https://google.com.",
     )
     # --board scopes every subcommand to one board's DB; when omitted the
     # resolution is ELNOX_KANBAN_BOARD, then the persisted current-board

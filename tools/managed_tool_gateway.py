@@ -167,11 +167,8 @@ def resolve_managed_tool_gateway(
 
 
 def resolve_free_search_gateway(token_reader: Optional[Callable[[], Optional[str]]] = None) -> Optional[ManagedToolGatewayConfig]:
-    """Perplexity ``search_type: "fast"`` is served to every Nous identity with no funding check, the
-    anonymous guest tier included, so it needs a token this profile may use (guest-disabled and refresh
-    rules live in the reader), not paid entitlement or a registered account. Search only: every other
-    vendor route goes through :func:`resolve_managed_tool_gateway`."""
-    return _vendor_gateway("perplexity", None, token_reader)
+    """The Nous-hosted free Perplexity route is disabled."""
+    return None
 
 
 def is_managed_tool_gateway_ready(

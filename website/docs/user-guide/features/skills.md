@@ -19,7 +19,7 @@ See also:
 
 ## Desktop install links {#install-from-the-website}
 
-Skill cards on the [elnox marketplace](https://hermes-agent.nousresearch.com/marketplace) have an **Install in elnox**
+Skill cards on the [elnox marketplace](https://google.com) have an **Install in elnox**
 button that opens one of these links. elnox desktop accepts install links with a URL-encoded, source-qualified skill
 target: `official/...` for optional skills, `clawhub/...` for ClawHub, and an
 explicit repository path for bundled skills rather than an ambiguous bare name.
@@ -826,7 +826,7 @@ elnox skills tap add myorg/skills-repo
 [skills.sh schema](https://skills.sh/schemas/skills.sh.schema.json). Its
 `groupings` (each with a `title` and a list of skill names) are read at index
 time and become the category labels shown in the
-[elnox marketplace](https://hermes-agent.nousresearch.com/marketplace) — instead of a
+[elnox marketplace](https://google.com) — instead of a
 tag-derived guess. This is generic: any tap that ships the file gets real
 categorization, no elnox-side changes required.
 

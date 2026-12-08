@@ -34,7 +34,7 @@ from elnox_cli._startup_fast import project_root_str
 
 PROJECT_ROOT = Path(project_root_str())
 
-_DOCS_BASE = "https://hermes-agent.nousresearch.com/docs"
+_DOCS_URL = "https://google.com"
 _BRACKETED_PASTE_PATTERN = re.compile(r"\x1b\[\s*200~|\x1b\[\s*201~")
 
 
@@ -382,7 +382,7 @@ def setup_model_provider(config: dict, *, quick: bool = False):
     from elnox_cli.config import load_config, save_config
     print_header("Inference Provider")
     _info("Choose how to connect to your main chat model.",
-          f"   Guide: {_DOCS_BASE}/integrations/providers", None)
+          f"   Guide: {_DOCS_URL}", None)
     from elnox_cli.main import select_provider_and_model
     from elnox_cli.observability.shared_metrics_setup import provider_setup_surface
     try:
@@ -451,7 +451,7 @@ _TOOL_PROGRESS_HELP = (
 def setup_agent_settings(config: dict):
     """Configure agent behavior: iterations, progress display and compression."""
     print_header("Agent Settings")
-    _info(f"   Guide: {_DOCS_BASE}/user-guide/configuration", None)
+    _info(f"   Guide: {_DOCS_URL}", None)
 
     # ── Max Iterations ── (config.yaml is authoritative; never surface a stale legacy .env value)
     # If a legacy .env entry is still around (from pre-PR#18413 setups), prefer the config value so we don't
@@ -586,7 +586,7 @@ from elnox_cli.setup_platforms import setup_gateway
 from elnox_cli.setup_summary import _print_setup_summary
 from elnox_cli.setup_migration import _skip_configured_section
 from elnox_cli.setup_agent_import import offer_agent_import
-from elnox_cli.setup_quick import _run_portal_one_shot, _run_quick_setup
+from elnox_cli.setup_quick import _run_quick_setup
 
 
 # ── Main Wizard Orchestrator ──
@@ -673,7 +673,7 @@ _FIRST_TIME_MODES = (
 
 
 def _run_setup_wizard_impl(args):
-    """Run the interactive setup wizard: full/quick (auto-detected), ``--portal``, or one
+    """Run the interactive setup wizard: full/quick (auto-detected), or one
     ``elnox setup <section>`` from SETUP_SECTIONS."""
     from elnox_cli.config import is_managed, managed_error
     if is_managed():
@@ -698,19 +698,15 @@ def _run_setup_wizard_impl(args):
     if getattr(args, 'non_interactive', False) or not is_interactive_stdin():
         print_noninteractive_setup_guidance("Running in a non-interactive environment (no TTY detected).")
         return
-    if getattr(args, "portal", False):  # one-shot Nous Portal setup; skips the rest
-        _run_portal_one_shot(config)
-        return
     section = getattr(args, "section", None)
     if section:
         _run_setup_section(config, section)
         return
 
-    # Existing installation == a provider is configured (a claimed welcome trial counts)
-    from elnox_cli import anon_auth
+    # Existing installation == a provider is configured
     from elnox_cli.auth import get_active_provider
     is_existing = bool(get_env_value("OPENROUTER_API_KEY") or get_env_value("OPENAI_BASE_URL")
-                       or get_active_provider() is not None or anon_auth.free_inference_active())
+                       or get_active_provider() is not None)
     _print_banner("│             ☤ elnox agent Setup Wizard                │",
                   "├─────────────────────────────────────────────────────────┤",
                   "│  Let's configure your elnox agent installation.       │",

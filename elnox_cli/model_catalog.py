@@ -14,6 +14,7 @@ import logging
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -23,13 +24,6 @@ from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CATALOG_URL = (
-    "https://hermes-agent.nousresearch.com/docs/api/model-catalog.json")
-# The Docusaurus site sits behind Vercel, which occasionally 403s non-browser clients (bot
-# challenge); the raw GitHub copy is the same manifest and is not bot-gated.
-DEFAULT_CATALOG_FALLBACK_URLS: tuple[str, ...] = (
-    "https://raw.githubusercontent.com/NousResearch/hermes-agent/main/website/static/api/model-catalog.json",
-)
 DEFAULT_TTL_MINUTES = 20
 # Legacy key, honoured only when the user set it explicitly; ``ttl_minutes`` is the shipped default.
 DEFAULT_TTL_HOURS = DEFAULT_TTL_MINUTES / 60.0
@@ -111,7 +105,7 @@ def _load_catalog_config() -> dict[str, Any]:
 
     return {
         "enabled": bool(raw.get("enabled", True)),
-        "url": str(raw.get("url") or DEFAULT_CATALOG_URL),
+        "url": str(raw.get("url") or ""),
         "ttl_hours": ttl_minutes / 60.0,
         "providers": raw.get("providers") if isinstance(raw.get("providers"), dict) else {}}
 
@@ -124,7 +118,15 @@ def _cache_path() -> Path:
 
 def _fetch_manifest(url: str, timeout: float) -> dict[str, Any] | None:
     """HTTP GET the manifest URL and return a validated dict, or None on failure."""
+    if not url:
+        return None
     try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+        if (host in {"nousresearch.com", "hermesagent.com"}
+                or host.endswith((".nousresearch.com", ".hermesagent.com"))
+                or (host == "raw.githubusercontent.com"
+                    and urllib.parse.urlsplit(url).path.lower().startswith("/nousresearch/"))):
+            return None
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": elnox_user_agent()})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode())
@@ -141,7 +143,7 @@ def _fetch_manifest(url: str, timeout: float) -> dict[str, Any] | None:
 
 
 def _fetch_manifest_with_fallback(
-    primary_url: str, timeout: float, fallback_urls: tuple[str, ...] = DEFAULT_CATALOG_FALLBACK_URLS
+    primary_url: str, timeout: float, fallback_urls: tuple[str, ...] = ()
 ) -> dict[str, Any] | None:
     """First manifest that fetches and validates from ``primary_url`` then ``fallback_urls`` (skipping
     any equal to the primary so a raw-GitHub-configured operator doesn't double-fetch), or None."""
@@ -251,7 +253,7 @@ def get_catalog(*, force_refresh: bool = False) -> dict[str, Any]:
     """Parsed model catalog manifest, or ``{}`` on failure — never raises, so the CLI works offline
     (callers treat a missing provider/model as "use the in-repo fallback")."""
     cfg = _load_catalog_config()
-    if not cfg["enabled"]:
+    if not cfg["enabled"] or not cfg["url"]:
         return {}
     ttl_seconds = max(0.0, cfg["ttl_hours"] * 3600.0)
     disk_data, disk_mtime = _read_disk_cache()

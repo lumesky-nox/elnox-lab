@@ -270,8 +270,7 @@ async function locateElnox(ssh, remoteElnoxPath) {
 
   const err: any = new Error(
     'elnox is not installed on the remote host (could not find a `elnox` executable). ' +
-      'Install it on the remote with:  curl -fsSL https://hermes-agent.nousresearch.com/install.sh | sh  ' +
-      '— or set the elnox path explicitly in the SSH connection settings.'
+      'Install elnox on the remote host or set the elnox path explicitly in the SSH connection settings.'
   )
 
   err.kind = 'elnox-not-found'

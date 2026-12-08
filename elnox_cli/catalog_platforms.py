@@ -55,16 +55,6 @@ def _served_env(home: Path) -> set[str]:
     return served
 
 
-def _catalog_entries(*, allow_network: bool) -> list:
-    """Live catalog when unattended network fetches are allowed; otherwise the fresh on-disk cache
-    or in-tree catalog with zero network I/O."""
-    from elnox_cli.plugin_catalog import load_catalog, load_catalog_cached, load_catalog_live
-    if allow_network:
-        return load_catalog_live()
-    cached = load_catalog_cached()
-    return cached if cached is not None else load_catalog()
-
-
 def _left_core_env() -> set[str]:
     """Credentials of the platforms that left core. They are that platform's whether *home* runs it or
     turned it off under any of its names: its plugin serves them once installed (the left-core migration
@@ -82,13 +72,14 @@ def pending_entries(home: Path, *, _catalog: list | None = None) -> list:
     tell a working Feishu user on every start that a plugin they do not need is missing. A platform that
     left core claims its credentials too, while its plugin is not there yet or *home* disables it
     (:func:`_left_core_env`)."""
-    from elnox_cli.default_plugins import _installed_dir, _recorded, fetch_allowed
+    from elnox_cli.default_plugins import _installed_dir, _recorded
+    from elnox_cli.plugin_catalog import load_catalog
     from elnox_cli.left_core_migration import LEFT_CORE
     from elnox_cli.left_core_migration.homes import _plugins_listed
     from elnox_cli.plugin_identity import plugin_identity
     owned = {feature.plugin for feature in LEFT_CORE}
     done = _recorded(home)
-    catalog = _catalog if _catalog is not None else _catalog_entries(allow_network=fetch_allowed(home))
+    catalog = _catalog if _catalog is not None else load_catalog()
     candidates = [entry for entry in catalog
                   if entry.category == "platform" and entry.name not in owned and entry.name not in done
                   and _configured(entry, home) and _installed_dir(home, entry) is None
@@ -122,10 +113,11 @@ def _recover(home: Path, *, report: Callable[[str], None], seen: set[str]) -> li
         _filter_defaults, fetch_allowed, install_defaults, installer_lock, installing_in_background,
     )
     from elnox_cli.left_core_migration import startup_lock_wait
+    from elnox_cli.plugin_catalog import load_catalog
     from elnox_cli.memory_provider_migration import _install_command
     try:
         allowed = fetch_allowed(home)
-        offline_catalog = None if allowed else _catalog_entries(allow_network=False)
+        offline_catalog = None if allowed else load_catalog()
         entries = [entry for entry in pending_entries(home, _catalog=offline_catalog) if entry.name not in seen]
         seen.update(entry.name for entry in entries)
         if not entries:

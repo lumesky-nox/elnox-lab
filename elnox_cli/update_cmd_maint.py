@@ -104,7 +104,7 @@ def _print_curator_first_run_notice() -> None:
     )
     print("  Preview now:  elnox curator run --dry-run")
     print("  Pause it:     elnox curator pause")
-    print("  Docs:         https://hermes-agent.nousresearch.com/docs/user-guide/features/curator")
+    print("  Docs:         https://google.com")
 
 
 def _print_fts_optimize_available_notice() -> None:
@@ -673,25 +673,6 @@ def _verify_and_restore_state_dbs_post_update(snapshot_id: str | None = None) ->
                 profile_home, label=f"profile {name}", snapshot_id=_LAST_SIBLING_SNAPSHOTS.get(name))
 
 
-def _invalidate_live_plugin_catalog_caches() -> None:
-    """Drop the cached live plugin catalog under the active home AND every sibling profile's.
-
-    The checkout is shared across profiles, so an update's code swap changes every profile's
-    catalog truth at once: a live snapshot cached before the swap would out-vote the newer
-    in-tree catalog (the pin it just bumped, the entry it just added) for the rest of the cache
-    TTL (#119340). Mirrors the state.db guard's home + siblings iteration. Never raises —
-    :func:`plugin_catalog.invalidate_live_cache_for_home` is best-effort per home.
-    """
-    from elnox_cli.update_cmd import get_elnox_home
-    home = get_elnox_home()
-    from elnox_cli.plugin_catalog import invalidate_live_cache_for_home
-    invalidate_live_cache_for_home(home)
-    with suppress(Exception):
-        from elnox_cli.backup import _sibling_profile_homes
-        for _name, profile_home in _sibling_profile_homes(home):
-            invalidate_live_cache_for_home(profile_home)
-
-
 def _report_catalog_plugin_updates() -> None:
     from elnox_cli.backup import _sibling_profile_homes
     from elnox_cli.plugins_auto_update import report_catalog_updates_after_elnox_update
@@ -1238,11 +1219,6 @@ def _run_post_update_maintenance(
         if seed_cache_from_checkout(_m().PROJECT_ROOT):
             print("  ✓ Model catalog cache refreshed from checkout")
 
-    # Drop the cached live plugin catalog under every profile: the checkout is shared, so a
-    # pre-update snapshot must not out-vote the pins/entries this update just installed for the
-    # rest of the cache TTL (#119340).
-    with _best_effort('Live plugin catalog cache invalidation failed: %s'):
-        _invalidate_live_plugin_catalog_caches()
     # New catalog pins are not applied by this update: name them per profile and re-arm each
     # profile's plugin check so an opted-in (plugins.auto_apply) gateway applies them next tick.
     with _best_effort('Plugin catalog update notice failed: %s'):

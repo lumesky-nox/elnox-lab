@@ -86,7 +86,7 @@ $script:BoundParams = $PSBoundParameters
 # Under iex, script scope is the caller's session and outlives a run; start
 # each run without the previous run's answer (see Set-LauncherUserPath).
 $script:BinDirOnCallerPath = $null
-$RepoUrl = if ($env:ELNOX_REPO_URL) { $env:ELNOX_REPO_URL } else { "https://github.com/NousResearch/hermes-agent.git" }
+$RepoUrl = $env:ELNOX_REPO_URL
 
 # --- BEGIN GENERATED: bootstrap pins (scripts/gen-bootstrap-pins.py) ---
 # Derived from pm/lock.json. DO NOT EDIT BY HAND:
@@ -546,7 +546,7 @@ function Get-Uv {
     try {
         New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
         $zipPath = Join-Path $tmpDir "uv.zip"
-        Invoke-VerifiedDownload -Url $pin.Url -MirrorUrl $pin.MirrorUrl -Sha256 $pin.Sha256 -OutFile $zipPath
+        Invoke-VerifiedDownload -Url $pin.Url -Sha256 $pin.Sha256 -OutFile $zipPath
         $extractDir = Join-Path $tmpDir "unpacked"
         Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
         # The zip carries uv.exe (+ uvx.exe) at the root or under one
@@ -642,7 +642,7 @@ function Get-PinnedGit {
     try {
         New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
         $sfxPath = Join-Path $tmpDir "portable-git.7z.exe"
-        Invoke-VerifiedDownload -Url $pin.Url -MirrorUrl $pin.MirrorUrl -Sha256 $pin.Sha256 -OutFile $sfxPath
+        Invoke-VerifiedDownload -Url $pin.Url -Sha256 $pin.Sha256 -OutFile $sfxPath
         New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
         # PortableGit's self-extracting 7z carries its own extractor: stock
         # Windows 10 tar.exe has no bzip2 ("unable to run program bzip2 -d").
@@ -976,23 +976,6 @@ function Get-ChosenChannel {
 function Get-LatestStableRelease([string]$Origin) {
     $pattern = '^v(0|[1-9]\d{0,2})\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'  # update_channel.STABLE_TAG_RE
     $tag = ''
-    try {
-        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/NousResearch/hermes-agent/releases/latest' `
-            -Headers @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'elnox-installer' } -TimeoutSec 20
-        $tag = "$($release.tag_name)"
-    } catch { }
-    if ($tag -cnotmatch $pattern) {
-        try {
-            $request = [Net.HttpWebRequest]::Create('https://github.com/NousResearch/hermes-agent/releases/latest')
-            $request.Method = 'HEAD'
-            $request.AllowAutoRedirect = $false
-            $request.Timeout = 20000
-            $request.UserAgent = 'elnox-installer'
-            $response = $request.GetResponse()
-            try { if ("$($response.Headers['Location'])" -match '/releases/tag/([^/]+)$') { $tag = $Matches[1] } }
-            finally { $response.Close() }
-        } catch { }
-    }
     if ($tag -cnotmatch $pattern) {
         $tags = @(Invoke-Native { git ls-remote --tags --refs $Origin 'refs/tags/v*' 2>$null } |
             ForEach-Object { "$_" -replace '^.*refs/tags/', '' } | Where-Object { $_ -cmatch $pattern })
@@ -1117,6 +1100,8 @@ function Stage-Repository {
         if (-not $Commit -and -not $Channel) { $chosen = Get-ChosenChannel }
         # A checkout cloned before longpaths was set: a deep path past MAX_PATH fails checkout.
         Invoke-Native { git -C $InstallDir config core.longpaths true } | Out-Null
+        $sourceOrigin = if ($RepoUrl) { $RepoUrl } else { "$(Invoke-Native { git -C $InstallDir remote get-url origin 2>$null })".Trim() }
+        if ($sourceOrigin -match '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)NousResearch/hermes-agent(\.git)?/?$') { Fail "Upstream Hermes source installation is disabled in elnox." git_fetch_failed }
         # An explicit ELNOX_REPO_URL names the source for reruns too, not
         # just the first clone.
         if ($env:ELNOX_REPO_URL) {
@@ -1269,6 +1254,8 @@ function Stage-Repository {
         }
         $parent = Split-Path $InstallDir
         New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        if (-not $RepoUrl) { Fail "Set ELNOX_REPO_URL to the elnox source repository." git_fetch_failed }
+        if ($RepoUrl -match '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)NousResearch/hermes-agent(\.git)?/?$') { Fail "Upstream Hermes source installation is disabled in elnox." git_fetch_failed }
         # Clone into a sibling staging dir and publish only a complete,
         # materialized checkout: a clone that dies half-way must not leave a
         # .git behind that the next rerun would try to update.

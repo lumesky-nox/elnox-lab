@@ -172,25 +172,14 @@ DEFAULT_AGENT_IDENTITY = (
 )
 
 ELNOX_AGENT_HELP_GUIDANCE = (
-    # Injected only when skill_view exists AND the elnox-agent skill is installed (system_prompt.py slot
-    # resolution). No "when the two differ" clause: docs-are-authoritative already carries the precedence.
-    # Names elnox agent without restating identity: SOUL.md line 1 already says who you are, while a custom
-    # persona (no elnox identity line) still learns from "elnox agent itself" + "your own features" what it runs on.
-    "For help with elnox agent itself — configuring, setting up, using, extending, or troubleshooting it — "
-    "or to understand your own features, tools, or capabilities, the documentation at "
-    "https://hermes-agent.nousresearch.com/docs is your "
-    "authoritative reference and always holds the latest, most up-to-date information. The `elnox-agent` "
-    "skill has the actual commands and proven workflows — load it with skill_view(name='elnox-agent') "
-    "before configuring, modifying, or troubleshooting elnox so you don't guess or invent workarounds."
+    "For help configuring, using, or troubleshooting elnox agent, load the bundled "
+    "elnox-agent skill with skill_view(name='elnox-agent') and read its matching local reference. "
+    "Public elnox documentation is pending."
 )
 
-# Variant for sessions without the skills toolset (e.g. Blank Slate): naming skill_view() there would dangle.
 ELNOX_AGENT_HELP_GUIDANCE_NO_SKILLS = (
-    "For help with elnox agent itself — configuring, setting up, using, extending, or troubleshooting it — "
-    "or to understand your own features, tools, or capabilities, the documentation at "
-    "https://hermes-agent.nousresearch.com/docs is the "
-    "authoritative reference and always holds the latest, most up-to-date information. Point the user there "
-    "(or read it yourself if you have a way to fetch web content)."
+    "For help configuring, using, or troubleshooting elnox agent, consult the local help or "
+    "bundled reference files when available. Public elnox documentation is pending."
 )
 
 

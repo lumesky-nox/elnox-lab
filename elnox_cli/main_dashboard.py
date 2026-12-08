@@ -861,7 +861,7 @@ def _maybe_setup_dashboard_auth_interactively(args) -> None:
             "    elnox dashboard register\n"
             "  It provisions a Nous Portal OAuth client and writes "
             "HERMES_DASHBOARD_OAUTH_CLIENT_ID into ~/.elnox/.env for you.\n"
-            "  Docs: https://hermes-agent.nousresearch.com/docs/"
+            "  Docs: https://google.com"
             "user-guide/features/web-dashboard#authentication-gated-mode"
         )
         sys.exit(0)

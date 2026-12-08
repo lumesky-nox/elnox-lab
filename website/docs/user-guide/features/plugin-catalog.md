@@ -14,7 +14,7 @@ can install by name with a single command:
 elnox plugins install <name>
 ```
 
-Browse it on the **[elnox marketplace](https://hermes-agent.nousresearch.com/marketplace)**, with search, categories,
+Browse it on the **[elnox marketplace](https://google.com)**, with search, categories,
 tier labels (Official / Verified / Community) and an install button or CLI command
 for every entry. Each entry has its own page at `/marketplace/<name>` with the
 description, the pinned commit, optional screenshots, the README from the
@@ -274,5 +274,5 @@ code or Desktop UI at runtime.
   configuration
 - [Built-in Plugins](built-in-plugins.md) — plugins that ship with elnox
 - [Build a elnox plugin](../../developer-guide/plugins/index.md) — write your own
-- [elnox marketplace](https://hermes-agent.nousresearch.com/marketplace) — browse the catalog
+- [elnox marketplace](https://google.com) — browse the catalog
 - [Submitting to the plugin catalog](../../developer-guide/plugins/catalog-submission.md) — admission rules and the submission guide

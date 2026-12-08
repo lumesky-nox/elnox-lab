@@ -14,7 +14,6 @@ from typing import Optional
 import httpx
 
 # Nous-hosted pairing API; override for PoC/staging with TELEGRAM_ONBOARDING_URL.
-DEFAULT_API_URL = "https://setup.hermes-agent.nousresearch.com"
 TELEGRAM_ONBOARDING_URL_ENV = "TELEGRAM_ONBOARDING_URL"
 DEFAULT_BOT_NAME = "Hermes Agent"
 DEFAULT_POLL_TIMEOUT = 180
@@ -44,7 +43,7 @@ class TelegramBotSetupResult:
 
 def _api_url(api_url: str | None = None) -> str:
     """Resolve the onboarding API URL, honoring the PoC env override."""
-    return (api_url or os.environ.get(TELEGRAM_ONBOARDING_URL_ENV) or DEFAULT_API_URL).rstrip("/")
+    return (api_url or os.environ.get(TELEGRAM_ONBOARDING_URL_ENV) or "").rstrip("/")
 
 
 def is_valid_telegram_bot_token(token: object) -> bool:
@@ -89,8 +88,11 @@ def create_pairing(
     api_url: str | None = None, bot_name: str = DEFAULT_BOT_NAME, timeout: float = 10.0
 ) -> TelegramPairing | None:
     """POST a pairing; the returned poll token is only used as a bearer credential while polling."""
+    endpoint = _api_url(api_url)
+    if not endpoint:
+        return None
     try:
-        resp = httpx.post(f"{_api_url(api_url)}/v1/telegram/pairings", json={"bot_name": bot_name}, timeout=timeout)
+        resp = httpx.post(f"{endpoint}/v1/telegram/pairings", json={"bot_name": bot_name}, timeout=timeout)
         if resp.status_code not in (200, 201):
             return None
         data = resp.json()

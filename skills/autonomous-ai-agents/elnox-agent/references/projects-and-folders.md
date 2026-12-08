@@ -144,6 +144,6 @@ elnox kanban create "Wire the webhook" --project payments
 - `references/background-systems.md` — kanban overview.
 - `references/project-context-files.md` — a different feature: `AGENTS.md` / `.elnox.md` /
   `CLAUDE.md` instruction files that load into a session.
-- https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban#managing-boards-from-the-dashboard
+- https://google.com
   (board ↔ project binding) and
-  https://hermes-agent.nousresearch.com/docs/reference/cli-commands#hermes-project
+  https://google.com

@@ -34,7 +34,6 @@
 
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
-import https from 'node:https'
 import path from 'node:path'
 
 // Relative, not `@elnox/shared/ansi`: the electron bundle is built by esbuild
@@ -224,101 +223,7 @@ function cachedScriptPath(elnoxHome, cacheKey) {
   return path.join(bootstrapCacheDir(elnoxHome), `install-${cacheKey}.${process.platform === 'win32' ? 'ps1' : 'sh'}`)
 }
 
-function downloadInstallScript(ref, destPath) {
-  // Fetch from GitHub raw at the install ref: the packaged SHA for a fresh
-  // install, the branch for an existing checkout or a non-git fallback stamp
-  // (never the all-zero placeholder, which is not a real GitHub commit).
-  const scriptName = installScriptName()
-  const url = `https://raw.githubusercontent.com/NousResearch/hermes-agent/${ref}/scripts/${scriptName}`
-
-  return new Promise((resolve, reject) => {
-    fs.mkdirSync(path.dirname(destPath), { recursive: true })
-    const tmpPath = destPath + '.tmp'
-    const out = fs.createWriteStream(tmpPath)
-    https
-      .get(url, res => {
-        if ((res.statusCode === 301 || res.statusCode === 302) && res.headers.location) {
-          // GitHub raw shouldn't redirect for a SHA URL, but follow once
-          // defensively.
-          const redirectUrl = res.headers.location
-          out.close()
-          fs.unlinkSync(tmpPath)
-          https
-            .get(redirectUrl, res2 => {
-              if (res2.statusCode !== 200) {
-                reject(
-                  new Error(
-                    `Failed to download ${scriptName}: HTTP ${res2.statusCode} from redirect ${redirectUrl}`
-                  )
-                )
-
-                return
-              }
-
-              const out2 = fs.createWriteStream(tmpPath)
-              res2.pipe(out2)
-              out2.on('finish', () => {
-                out2.close()
-                fs.renameSync(tmpPath, destPath)
-                resolve(destPath)
-              })
-              out2.on('error', reject)
-            })
-            .on('error', reject)
-
-          return
-        }
-
-        if (res.statusCode !== 200) {
-          out.close()
-
-          try {
-            fs.unlinkSync(tmpPath)
-          } catch {
-            void 0
-          }
-
-          reject(new Error(`Failed to download ${scriptName}: HTTP ${res.statusCode} from ${url}`))
-
-          return
-        }
-
-        res.pipe(out)
-        out.on('finish', () => {
-          out.close()
-          fs.renameSync(tmpPath, destPath)
-          resolve(destPath)
-        })
-        out.on('error', err => {
-          try {
-            fs.unlinkSync(tmpPath)
-          } catch {
-            void 0
-          }
-
-          reject(err)
-        })
-      })
-      .on('error', err => {
-        try {
-          fs.unlinkSync(tmpPath)
-        } catch {
-          void 0
-        }
-
-        reject(err)
-      })
-  })
-}
-
-async function resolveInstallScript({
-  installStamp,
-  sourceRepoRoot,
-  elnoxHome,
-  emit,
-  pinCommit = true,
-  _download = downloadInstallScript
-}) {
+async function resolveInstallScript({ sourceRepoRoot, emit }) {
   // 1. Dev shortcut: prefer a local checkout's installer so we can iterate
   //    without pushing. SOURCE_REPO_ROOT comes from main.ts (path.resolve
   //    of APP_ROOT/../..).
@@ -330,35 +235,7 @@ async function resolveInstallScript({
     return { path: localScript, source: 'local', kind: installScriptKind() }
   }
 
-  // 2. Packaged path: download using the same identity policy as the stages.
-  // Fresh installs use the packaged commit; existing checkouts and non-git
-  // fallback builds follow the branch.
-  const installRef = installRefForStamp(installStamp, { pinCommit })
-
-  if (!installRef) {
-    throw new Error(
-      `Cannot resolve ${installScriptName()}: no SOURCE_REPO_ROOT and no install stamp. ` +
-        'This packaged build was produced without a valid build-time stamp.'
-    )
-  }
-
-  const cached = cachedScriptPath(elnoxHome, installRef.cacheKey)
-  const resolvedCommit = installRef.pinned ? installRef.ref : null
-
-  // The cache is only this run's -File target, never a source of truth.
-  // Refreshing also makes old Desktop builds pick up installer fixes instead
-  // of repeatedly executing bytes cached before those fixes existed.
-  emit({
-    type: 'log',
-    line:
-      `[bootstrap] fetching ${installScriptName()} for ${installRef.ref.slice(0, 12)} from GitHub` +
-      (installRef.pinned ? '' : ' (unpinned branch)')
-  })
-
-  await _download(installRef.ref, cached)
-  emit({ type: 'log', line: `[bootstrap] saved to ${cached}` })
-
-  return { path: cached, source: 'download', commit: resolvedCommit, kind: installScriptKind() }
+  throw new Error('Hosted installation is unavailable. Install elnox from a local source checkout.')
 }
 
 // ---------------------------------------------------------------------------
@@ -926,7 +803,7 @@ async function runBootstrap(opts) {
     }
 
     // 1. Resolve the platform installer.
-    const scriptInfo = await resolveInstallScript({ installStamp, sourceRepoRoot, elnoxHome, emit, pinCommit })
+    const scriptInfo = await resolveInstallScript({ sourceRepoRoot, emit })
     abortSignal?.throwIfAborted()
 
     const installerKind = scriptInfo.kind || 'powershell'
