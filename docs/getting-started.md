@@ -22,9 +22,9 @@ The installer provisions four agents in this order.
 | echo | `echo` | Coding, implementation, and debugging |
 | null | `null` | Complex reasoning, system architecture, and project planning |
 
-Repeating setup preserves your changes. Use [agent management](internal/BOOTSTRAP_OWNERSHIP.md#installed-agent-management) to edit model, provider, tools or personality. Select a specialist for one invocation with `elnox -p scout status` or the corresponding text command. scout's Quick and Deep settings are stored independently in its profile config. They are configuration slots for future mode dispatch.
+Repeating setup preserves your changes. Use [agent management](linux-runtime.md#installed-agent-management) to edit model, provider, tools or personality. Select a specialist for one invocation with `elnox -p scout status` or the corresponding text command. scout's Quick and Deep settings are stored independently in its profile config. They are configuration slots for future mode dispatch.
 
-For a previously provisioned Linux development prefix, close its launchers and use the [offline roster migration](internal/BOOTSTRAP_OWNERSHIP.md#offline-roster-migration).
+For a previously provisioned Linux development prefix, close its launchers and use the [offline roster migration](linux-runtime.md#offline-roster-migration).
 
 ## Try the disposable elnox commands on Linux
 
@@ -45,7 +45,7 @@ python3 -B docs/internal/fixtures/packaged_bootstrap.py cli --product-command --
 
 The one-time provisioning fixture shows Fenko as home and verifies explicit specialist selection in the isolated package.
 
-The separate [Linux session fixture](internal/BOOTSTRAP_OWNERSHIP.md#disposable-linux-text-sessions) also supports `elnox tui`, `elnox chat --prompt 'text'` and `elnox-acp session` with a mock loopback provider. It uses disposable session state. For source development with your own model, use the next section.
+The separate [Linux session fixture](linux-runtime.md#disposable-linux-text-sessions) also supports `elnox tui`, `elnox chat --prompt 'text'` and `elnox-acp session` with a mock loopback provider. It uses disposable session state. For source development with your own model, use the next section.
 
 ## Run the TUI from source
 
