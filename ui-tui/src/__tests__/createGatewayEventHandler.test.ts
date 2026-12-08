@@ -2142,7 +2142,7 @@ describe('createGatewayEventHandler', () => {
     expect(getUiState().status).toMatch(/\b2\b/)
   })
 
-  it('glosses a version-skew error event as an /update pointer', () => {
+  it('asks for matching verified builds on a version-skew error event', () => {
     const ctx = buildCtx([])
     const onEvent = createGatewayEventHandler(ctx)
 
@@ -2152,7 +2152,8 @@ describe('createGatewayEventHandler', () => {
     } as any)
 
     const line = String((ctx.system.sys as any).mock.calls.at(-1)?.[0])
-    expect(line).toContain('/update')
+    expect(line).toContain('same verified elnox package')
+    expect(line).not.toContain('/update')
     expect(line).not.toContain('turn_author')
   })
 
