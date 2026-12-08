@@ -9,16 +9,16 @@ function shownTitles(innerText) {
 
 describe('browser smoke startup screens', () => {
   it("knows the boot-failure and sign-in titles the renderer shows", () => {
-    expect(STARTUP_FAILURE_TITLES).toContain("Hermes couldn't start")
+    expect(STARTUP_FAILURE_TITLES).toContain("elnox couldn't start")
     expect(STARTUP_FAILURE_TITLES).toContain('Sign in to Hermes')
   })
 
   it('finds the boot-failure screen on the page', () => {
-    const titles = shownTitles("Hermes couldn't start\nHermes' background service didn't come up.\nRetry")
+    const titles = shownTitles("elnox couldn't start\nHermes' background service didn't come up.\nRetry")
 
-    expect(titles).toEqual(["Hermes couldn't start"])
+    expect(titles).toEqual(["elnox couldn't start"])
     expect(startupScreenFailures(titles, { allowGatewayFailure: false })).toEqual([
-      'Webapp shows the boot-failure screen ("Hermes couldn\'t start")'
+      'Webapp shows the boot-failure screen ("elnox couldn\'t start")'
     ])
   })
 
@@ -31,7 +31,7 @@ describe('browser smoke startup screens', () => {
   })
 
   it('tolerates the boot-failure screen only when a gateway failure is allowed', () => {
-    const titles = shownTitles("Hermes couldn't start")
+    const titles = shownTitles("elnox couldn't start")
 
     expect(startupScreenFailures(titles, { allowGatewayFailure: true })).toEqual([])
   })

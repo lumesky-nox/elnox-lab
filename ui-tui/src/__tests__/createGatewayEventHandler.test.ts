@@ -2153,8 +2153,7 @@ describe('createGatewayEventHandler', () => {
 
     const line = String((ctx.system.sys as any).mock.calls.at(-1)?.[0])
     expect(line).toContain('same verified elnox package')
-    expect(line).not.toContain('/update')
-    expect(line).not.toContain('turn_author')
+    expect(line).not.toMatch(/\/update|turn_author/)
   })
 
   // ── Batch (multi-question) clarify ─────────────────────────────────
