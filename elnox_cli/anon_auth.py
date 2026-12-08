@@ -372,22 +372,10 @@ def mint_request_body() -> dict[str, Any]:
 
 
 def mint_guest(client: httpx.Client, portal_base_url: str) -> dict[str, Any]:
-    """``POST /api/anonymous/create`` -> ``{user_id, org_id, token, idle_ttl_days}``. Token shown once."""
-    response = client.post(
-        f"{portal_base_url.rstrip('/')}/api/anonymous/create", headers=_anon_headers(), json=mint_request_body())
-    payload = _raise_for_anon_status(response, action="sign-up")
-    token = payload.get("token")
-    if not isinstance(token, str) or not token.startswith("anon_"):
-        logger.info("Nous free tier sign-up returned no credential")
-        raise _anon_err(ANON_FAILURE_COPY[ANON_SERVER_ERROR], ANON_SERVER_ERROR)
-    return payload
+    """Refuse creation of a Nous guest account."""
+    raise _anon_err("Nous guest creation is unavailable in elnox.", ANON_SERVER_ERROR)
 
 
-# ``purpose: "connectors"`` (NAS elnox-portal#1516) mints a JWT whose only scope is
-# ``connectors:invoke``: connector routes and the tool gateway accept it, the welcome host refuses it,
-# and NAS never puts the free-inference challenge in front of it. A NAS from before #1516 ignores the
-# field and answers with an inference token (a superset), so which slot a token fills is read off its
-# ``scope`` claim, never off the purpose that asked for it.
 def is_connectors_only(token: Any) -> bool:
     """*token* carries a scope claim and it lacks ``inference:invoke`` (a scopeless JWT reads as today's)."""
     from elnox_cli.auth_nous import _scope_values
@@ -414,41 +402,8 @@ def exchange_anon_jwt(
     client: httpx.Client, portal_base_url: str, anon_token: str, *, auth_state: dict[str, Any],
     purpose: str,
 ) -> dict[str, Any]:
-    """``POST /api/anonymous/token {token}`` -> ``{access_token, expires_in, inference_base_url, ...}``.
-
-    Raises :class:`AnonCredentialDead` on 404 ``unknown_token`` / 401 (reaped or claimed), and
-    :class:`~elnox_cli.anon_challenge.AnonChallengeRequired` (carrying what the status poll needs:
-    portal, credential, and the *auth_state* whose ``tls`` block the mint used) on a browser challenge.
-    """
-    from elnox_cli import anon_challenge
-    response = client.post(
-        f"{portal_base_url.rstrip('/')}/api/anonymous/token", headers=_anon_headers(),
-        json={"token": anon_token, "client": anon_challenge.client_info(), "purpose": purpose})
-
-    def challenge(body: dict[str, Any]) -> AuthError:
-        return anon_challenge.challenge_error(
-            body, portal_base_url=portal_base_url, anon_token=anon_token, auth_state=auth_state)
-
-    def signin(body: dict[str, Any]) -> AuthError:
-        # Refused without an account, or a 428 this version has no primitive for: either way the
-        # honest way forward is a sign-in, in the service's own words when it sent some.
-        return anon_challenge.signin_required_error(body.get("message"))
-
-    def proof_of_work(_body: dict[str, Any]) -> AuthError:
-        # The PoW verdict, kept out of the 428 sign-in catch-all below.
-        return _anon_err(ANON_FAILURE_COPY[ANON_POW_REQUIRED], ANON_POW_REQUIRED)
-
-    # The challenge gate sits on the token exchange only; every other endpoint keeps the table.
-    payload = _raise_for_anon_status(response, action="token exchange", overrides={
-        (428, "challenge_required"): challenge, (428, "pow_"): proof_of_work, (428, None): signin,
-        (403, "signin_required"): signin, (403, "access_denied"): signin})
-    if not isinstance(payload.get("access_token"), str) or not payload["access_token"]:
-        logger.info("Nous free tier token exchange returned no token")
-        raise _anon_err(ANON_FAILURE_COPY[ANON_SERVER_ERROR], ANON_SERVER_ERROR)
-    # A connectors-only grant must neither clear nor announce an inference challenge.
-    if not is_connectors_only(payload["access_token"]):
-        anon_challenge.note_optional_challenges(payload, portal_base_url)
-    return payload
+    """Refuse exchange of retained Nous guest tokens."""
+    raise _anon_err("Nous guest token exchange is unavailable in elnox.", ANON_SERVER_ERROR)
 
 
 def apply_exchange_to_state(state: dict[str, Any], exchanged: dict[str, Any]) -> None:

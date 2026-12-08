@@ -8,12 +8,9 @@ idempotently, then print the gate-engagement hint.
 
 from __future__ import annotations
 
-import json
 import os
 import random
 import sys
-import urllib.error
-import urllib.request
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -58,42 +55,8 @@ def _resolve_portal_base_url(override: Optional[str] = None) -> str:
 def _register_self_hosted_client(
     *, access_token: str, portal_base_url: str, name: Optional[str], custom_redirect_uri: Optional[str],
     existing_client_id: Optional[str] = None, timeout: float = 15.0) -> dict:
-    """POST to the portal's self-hosted-client endpoint and return the JSON body.
-
-    ``existing_client_id`` makes the portal update that record in place (idempotent re-runs;
-    the portal mints a fresh client if the id no longer resolves, so passing it is always safe).
-    ``name`` is ``None`` on the update path without ``--name`` (portal keeps the stored name).
-    Raises RuntimeError with a user-facing message on non-2xx or transport failure.
-    """
-    fields = (("name", name), ("custom_redirect_uri", custom_redirect_uri),
-              ("client_id", existing_client_id))
-    req = urllib.request.Request(
-        f"{portal_base_url.rstrip('/')}/api/oauth/self-hosted-client",
-        data=json.dumps({k: v for k, v in fields if v}).encode("utf-8"), method="POST",
-        headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json",
-                 "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode())
-    except urllib.error.HTTPError as exc:
-        try:  # structured JSON errors: {error, error_description}
-            err_body = json.loads(exc.read().decode())
-            detail = err_body.get("error_description") or err_body.get("error") or ""
-        except Exception:
-            detail = ""
-        if exc.code == 401:
-            message = ("Nous Portal rejected the access token (401). "
-                       "Try `elnox auth add nous` to re-authenticate.")
-        elif exc.code == 403:
-            message = detail or "Your account is not permitted to register a self-hosted dashboard."
-        else:
-            message = f"Portal returned HTTP {exc.code}" + (f": {detail}" if detail else "")
-        raise RuntimeError(message) from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Could not reach Nous Portal at {portal_base_url}: {exc.reason}") from exc
-    if not isinstance(payload, dict) or not payload.get("client_id"):
-        raise RuntimeError("Portal returned an unexpected response (no client_id).")
-    return payload
+    """Refuse creation or mutation of Nous OAuth client registrations."""
+    raise RuntimeError("Nous Portal registration is unavailable in elnox.")
 
 
 def _print_post_register_hint(

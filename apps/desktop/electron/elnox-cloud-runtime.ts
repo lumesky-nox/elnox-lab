@@ -21,7 +21,7 @@ import path from 'node:path'
 import type { IpcMain } from 'electron'
 
 import { createCloudAgentAuth, createCloudAgentRegistry } from './cloud-agent-auth'
-import { discoverCloudAgentsWithBearer } from './cloud-discovery'
+import type { discoverCloudAgentsWithBearer } from './cloud-discovery'
 import {
   type CloudTokenRoute,
   createCloudTokenRouter,
@@ -62,8 +62,12 @@ export function createElnoxCloudRuntime(deps: ElnoxCloudRuntimeDeps) {
     loadTokens: deps.nativeTokens.load,
     storeTokens: (key, tokens) => deps.nativeTokens.store(deps.normalizeUrl(key), tokens),
     clearTokens: key => deps.nativeTokens.clear(deps.normalizeUrl(key)),
-    postJson: (url, body, opts) => deps.postJson(url, body, opts),
-    openExternal: url => deps.openExternal(url),
+    postJson: async () => {
+      throw new Error('Nous Cloud authentication is unavailable in elnox.')
+    },
+    openExternal: async () => {
+      throw new Error('Nous Cloud sign-in is unavailable in elnox.')
+    },
     rememberLog: deps.log,
     // A sign-in as another person or team than the one the agent registry was populated under
     // (persisted, so this also holds across a sign-out) drops the previous principal's bearers.
@@ -83,13 +87,6 @@ export function createElnoxCloudRuntime(deps: ElnoxCloudRuntimeDeps) {
     deps.normalizeUrl
   )
 
-  const discoverRaw = () =>
-    discoverCloudAgentsWithBearer({
-      portalBaseUrl: deps.portalBaseUrl(),
-      getAccessToken: options => portalSession.getPortalAccessToken(options),
-      fetchJson: (url, token, options) => deps.fetchJson(url, token, options)
-    })
-
   const agentAuth = createCloudAgentAuth({
     normalizeBaseUrl: deps.normalizeUrl,
     registry: agentRegistry,
@@ -99,19 +96,14 @@ export function createElnoxCloudRuntime(deps: ElnoxCloudRuntimeDeps) {
     listStoredTokenUrls: deps.nativeTokens.urls,
     loadStoredTokens: deps.nativeTokens.load,
     clearPortalSession: () => portalSession.logout(),
-    discoverAgents: async () => (await discoverRaw()).agents,
+    discoverAgents: async () => {
+      throw new Error('Nous Cloud discovery is unavailable in elnox.')
+    },
     log: deps.log
   })
 
-  // Discovery in the org the desktop token is pinned to; only portal results feed the agent
-  // registry, each as an authoritative snapshot (unlisted URLs are dropped).
-  async function discover() {
-    const ticket = agentAuth.beginDiscovery()
-    const result = await discoverRaw()
-
-    agentAuth.reconcileDiscovered(result.agents, ticket)
-
-    return result
+  async function discover(): ReturnType<typeof discoverCloudAgentsWithBearer> {
+    throw new Error('Nous Cloud discovery is unavailable in elnox.')
   }
 
   const machines = createGatewayCloudMachines({

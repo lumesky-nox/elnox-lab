@@ -27,7 +27,6 @@ from typing import Any, Optional, TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import TypeGuard
 
-from agent.proxy_bypass import is_loopback_host
 from agent.bedrock_service_tiers import BEDROCK_ULTRAFAST_ROUTES, bedrock_fast_mode_overrides
 from elnox_cli.route_identity import normalize_route_base_url
 from elnox_cli.urllib_security import open_credentialed_url
@@ -348,9 +347,6 @@ def check_nous_free_tier(*, force_fresh: bool = False, cached_only: bool = False
 # [{modelName}], {paid,free}Recommended{Compaction,Vision}Model: {modelName} | null
 # ---------------------------------------------------------------------------
 
-NOUS_RECOMMENDED_MODELS_MIRROR = "https://web-assets.nousresearch.com/dynamic"
-_NOUS_MIRROR_TIMEOUT: float = 2.0  # seconds: a hanging mirror delays the Portal fallback by at most this
-_NOUS_RECOMMENDED_CACHE_TTL: int = 600  # seconds (10 minutes)
 # (result_dict, monotonic timestamp), scoped to the profile and portal.
 _nous_recommended_cache: dict[tuple[str, str], tuple[dict[str, Any], float]] = {}
 
@@ -374,53 +370,11 @@ def _read_nous_recommended_disk(base: str) -> tuple[dict[str, Any], float] | Non
     return data, age
 
 
-def _write_nous_recommended_disk(base: str, data: dict[str, Any]) -> None:
-    """Merge ``data`` into the per-base disk map atomically; failures are debug-logged (the in-process
-    cache still works)."""
-    if not data:
-        return
-    path = _nous_recommended_disk_path()
-    try:
-        blob = _read_json_cache(path, errors=(OSError, json.JSONDecodeError, UnicodeDecodeError)) or {}
-        blob[base] = {"data": data, "ts": time.time()}
-        _write_json_cache(path, blob, indent=2)
-    except OSError as exc:
-        logger.debug("nous recommended-models disk cache write failed: %s", exc)
-
-
 def fetch_nous_recommended_models(
     portal_base_url: str = "", timeout: float = 5.0, *, force_refresh: bool = False
 ) -> dict[str, Any]:
-    """Fetch the Portal's public recommended models (no auth): its R2 mirror, else the Portal itself.
-    Results are reused for ``_NOUS_RECOMMENDED_CACHE_TTL`` s across restarts unless ``force_refresh``;
-    stale disk data is the fallback on failure, and reading it never renews its freshness."""
-    base = (portal_base_url or "https://portal.nousresearch.com").rstrip("/")
-    now = time.monotonic()
-    cache_key = (_pricing_profile_key(), base)
-    cached = _nous_recommended_cache.get(cache_key)
-    if not force_refresh and cached is not None and now - cached[1] < _NOUS_RECOMMENDED_CACHE_TTL:
-        return cached[0]
-    disk = _read_nous_recommended_disk(base)
-    if not force_refresh and disk is not None and 0 <= disk[1] < _NOUS_RECOMMENDED_CACHE_TTL:
-        data, age = disk
-        _nous_recommended_cache[cache_key] = (data, now - age)
-        return data
-    parts = urllib.parse.urlsplit(base)
-    mirror = [] if is_loopback_host(parts.hostname) else [
-        (f"{NOUS_RECOMMENDED_MODELS_MIRROR}/{parts.netloc}", min(timeout, _NOUS_MIRROR_TIMEOUT))]
-    for origin, origin_timeout in [*mirror, (base, timeout)]:  # the Portal itself when its mirror is missing (404) or failing
-        try:
-            data = _get_json(f"{origin}/api/nous/recommended-models", timeout=origin_timeout,
-                             headers={"Accept": "application/json", "Accept-Encoding": "gzip"})
-        except Exception:
-            continue
-        if isinstance(data, dict) and data:
-            _write_nous_recommended_disk(base, data)
-            break
-    else:
-        data = disk[0] if disk is not None else {}
-    _nous_recommended_cache[cache_key] = (data, now)
-    return data
+    """The retired Nous recommendation service has no live results."""
+    return {}
 
 
 def _resolve_nous_portal_url() -> str:

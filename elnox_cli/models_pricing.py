@@ -414,14 +414,8 @@ _NOUS_CATALOG_TTL_SECONDS = 300.0
 
 
 def _fetch_nous_pricing(api_key: str, base_url: str, *, force_refresh: bool) -> dict[str, dict[str, Any]]:
-    """Shared by pricing and policy lookups so both read one cache entry."""
-    return fetch_models_with_pricing(
-        api_key=api_key,
-        base_url=base_url,
-        force_refresh=force_refresh,
-        include_sale_original=True,  # Sale chrome (pricing.original) is Nous Portal-only.
-        cache_ttl_seconds=_NOUS_CATALOG_TTL_SECONDS,
-    )
+    """The Nous catalog and price service has no live results."""
+    return {}
 
 
 def nous_policy_allowed_ids(*, force_refresh: bool = False) -> Optional[set[str]]:

@@ -843,75 +843,8 @@ def _refresh_access_token(
     *, client: httpx.Client, portal_base_url: str, client_id: str, refresh_token: str,
     scope: Optional[str] = None,
 ) -> dict[str, Any]:
-    response = client.post(
-        f"{portal_base_url}/api/oauth/token",
-        headers={"x-nous-refresh-token": refresh_token},
-        data={"grant_type": "refresh_token", "client_id": client_id, **({"scope": scope} if scope else {})})
-    if scope and response.status_code == 400 and _oauth_error_code(response) == "invalid_scope":
-        # A Portal that will not widen a refresh (RFC 6749 §6) refuses the scope without redeeming
-        # the token: refresh as before; the login keeps the scope it has.
-        return _refresh_access_token(
-            client=client, portal_base_url=portal_base_url, client_id=client_id, refresh_token=refresh_token)
-    if response.status_code == 200:
-        payload = response.json()
-        if "access_token" not in payload:
-            raise _nous_err("Refresh response missing access_token", "invalid_token", relogin=True)
-        return payload
-    if 500 <= response.status_code <= 599:
-        raise AuthError(
-            f"Nous Portal is temporarily unavailable (HTTP {response.status_code}).",
-            provider="nous", code="temporarily_unavailable", retryable=True)
-    # Vercel's Security Checkpoint in front of the Portal answers non-browser clients with a
-    # 403 (``x-vercel-mitigated: deny``) or 429 (``challenge``) page (#120602). That is the edge
-    # refusing the request, not the token endpoint rejecting the grant, so keep the credentials
-    # instead of forcing a re-login.
-    mitigated = response.headers.get("x-vercel-mitigated") if response.status_code in {403, 429} else None
-    if mitigated:
-        from agent.retry_utils import parse_retry_after_seconds
-        raise AuthError(
-            f"Nous Portal's edge firewall challenged the token refresh (HTTP {response.status_code}, "
-            f"x-vercel-mitigated={mitigated}). Credentials kept; try again shortly.",
-            provider="nous", code="upstream_blocked", retryable=True,
-            retry_after=parse_retry_after_seconds(response.headers))
-    if response.status_code == 429:
-        from agent.retry_utils import parse_retry_after_seconds
-        raise AuthError(
-            "Nous Portal rate-limited the token refresh (HTTP 429). Credentials kept; try again shortly.",
-            provider="nous", code=MODEL_RATE_LIMITED_CODE, retryable=True,
-            retry_after=parse_retry_after_seconds(response.headers))
-    from elnox_cli.auth import _OAUTH_GRANT_DEAD_CODES
-    try:
-        error_payload = response.json()
-    except Exception:
-        error_payload = {}
-    if not isinstance(error_payload, dict):
-        error_payload = {}
-    # Only an explicit OAuth grant-dead code is terminal: a 429/404 gateway body without an
-    # ``error`` key says nothing about the refresh token, so it must not wipe credentials.
-    # A 401/403 without an ``error`` code still means the token endpoint rejected the refresh
-    # token, so it is reported as ``invalid_grant`` (terminal) rather than left unclassified.
-    raw_code = error_payload.get("error")
-    if raw_code is None and response.status_code in {401, 403}:
-        raw_code = "invalid_grant"
-    code = None if raw_code is None else str(raw_code)
-    description = str(error_payload.get("error_description") or "Refresh token exchange failed")
-    relogin = code in _OAUTH_GRANT_DEAD_CODES
-    # OAuth 2.1 "refresh token reuse": an external process (health check, monitoring tool, custom
-    # self-heal hook) redeemed elnox's refresh_token without persisting the rotated token, so the
-    # server retired the original and revoked the whole session chain as a token-theft signal.
-    if code == "refresh_token_reused" or "reuse" in description.lower():
-        description = (
-            "Nous Portal detected refresh-token reuse and revoked this session.\n"
-            "This usually means an external process (monitoring script, "
-            "custom self-heal hook, or another elnox install sharing "
-            "~/.elnox/auth.json) called POST /api/oauth/token with elnox's "
-            "refresh token without persisting the rotated token back.\n"
-            "Nous refresh tokens are single-use — only elnox may call the "
-            "refresh endpoint. For health checks, use `elnox auth status` "
-            "instead.\n"
-            "Re-authenticate with: elnox auth add nous")
-        relogin = True
-    raise _nous_err(description, code, relogin=relogin)
+    """Refuse to refresh a legacy Nous grant."""
+    raise _nous_err("Nous Portal credential refresh is unavailable in elnox.", "nous_disabled")
 
 
 def _oauth_error_code(response: httpx.Response) -> Optional[str]:
@@ -1341,25 +1274,8 @@ def resolve_nous_runtime_credentials(
     *, timeout_seconds: float = 15.0, insecure: Optional[bool] = None,
     ca_bundle: Optional[str] = None, force_refresh: bool = False,
     stale_access_token: Optional[str] = None) -> dict[str, Any]:
-    """Resolve Nous inference credentials for runtime use (refreshing under the auth-store lock).
-
-    A guest whose ``anon_`` credential NAS no longer knows (reaped or claimed) is retired and never
-    replaced here: the welcome trial is claimed once per OS user, so that user goes on to sign-in or
-    provider setup.
-    """
-    from elnox_cli.anon_auth import AnonCredentialDead, clear_dead_guest
-    from elnox_cli.anon_challenge import run_with_challenge
-    try:
-        # A free-tier exchange may be answered with a browser challenge; it is worked here, after
-        # the exchange's locks have unwound, and the exchange is then run once more.
-        return run_with_challenge(lambda: _resolve_nous_runtime_credentials(
-            timeout_seconds=timeout_seconds, insecure=insecure, ca_bundle=ca_bundle,
-            force_refresh=force_refresh, stale_access_token=stale_access_token))
-    except AnonCredentialDead as dead_exc:
-        from elnox_cli.auth import get_provider_auth_state
-        dead = get_provider_auth_state("nous") or {}
-        clear_dead_guest(str(dead_exc.code or "anon_credential_dead"), dead_token=dead.get("anon_token"))
-        raise
+    """Refuse to acquire credentials for retired Nous inference."""
+    raise _nous_err("Nous inference is unavailable in elnox.", "nous_disabled")
 
 
 def _resolve_nous_runtime_credentials(

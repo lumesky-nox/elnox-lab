@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -11,11 +10,8 @@ from typing import Callable, Optional
 from elnox_constants import get_elnox_home
 from tools.tool_backend_helpers import managed_nous_tools_enabled
 
-logger = logging.getLogger(__name__)
-
 _DEFAULT_TOOL_GATEWAY_DOMAIN = "nousresearch.com"
 _DEFAULT_TOOL_GATEWAY_SCHEME = "https"
-_NOUS_ACCESS_TOKEN_REFRESH_SKEW_SECONDS = 120
 
 
 @dataclass(frozen=True)
@@ -60,77 +56,14 @@ def _read_nous_provider_state() -> Optional[dict]:
         return None
 
 
-def _read_user_token_override() -> Optional[str]:
-    """Read the TOOL_GATEWAY_USER_TOKEN override through the secret scope. Scope verdict is authoritative
-    when installed (a scoped miss must NOT borrow the process env under multiplex); ``os.environ`` only
-    when unscoped. Any non-UnscopedSecretError failure propagates -- a failed scoped read must never
-    silently borrow the ambient env."""
-    from agent.secret_scope import UnscopedSecretError, get_secret
-
-    try:
-        explicit = get_secret("TOOL_GATEWAY_USER_TOKEN")
-    except UnscopedSecretError:
-        explicit = os.getenv("TOOL_GATEWAY_USER_TOKEN")
-    return _clean(explicit)
-
-
 def peek_nous_access_token() -> Optional[str]:
-    """Cheap token probe: env override or cached auth-store token, no expiry check and no network —
-    availability scans must stay off the synchronous OAuth refresh path (:func:`read_nous_access_token`)."""
-    from elnox_cli.anon_auth import held_connectors_token
-
-    return _read_user_token_override() or _clean(held_connectors_token(_read_nous_provider_state()))
+    """Retired managed routes do not expose a cached Nous bearer."""
+    return None
 
 
 def read_nous_access_token() -> Optional[str]:
-    """Read a Nous Subscriber OAuth access token from auth store or env override.
-
-    A read: with no Nous identity there is no bearer and the answer is None. The free-tier identity
-    is created by the boot bootstrap or the first hosted connector action, never on a token-read
-    path (NS-845 Q1.2). A retired free-tier credential IS replaced here, once: that is the explicit
-    dead-credential rule, shared with inference.
-    """
-    if explicit := _read_user_token_override():
-        return explicit
-    nous_provider = _read_nous_provider_state() or {}
-    if not nous_provider:
-        return None
-    from elnox_cli.anon_auth import held_connectors_token
-
-    if fresh_token := _clean(held_connectors_token(nous_provider, skew_seconds=_NOUS_ACCESS_TOKEN_REFRESH_SKEW_SECONDS)):
-        return fresh_token
-    cached_token = peek_nous_access_token()
-    try:
-        from elnox_cli.auth import resolve_nous_access_token
-
-        if refreshed_token := _clean(resolve_nous_access_token(refresh_skew_seconds=_NOUS_ACCESS_TOKEN_REFRESH_SKEW_SECONDS)):
-            return refreshed_token
-    except Exception as exc:
-        # Same dead-credential rule as inference (one place decides it: anon_auth): a retired free-tier
-        # identity is replaced once, here, instead of handing back its stale token forever.
-        from elnox_cli.anon_auth import AnonCredentialDead
-
-        if isinstance(exc, AnonCredentialDead):
-            return _replace_dead_guest_token(nous_provider, str(exc.code or "anon_credential_dead"))
-        logger.debug("Nous access token refresh failed: %s", exc)
-    return cached_token
-
-
-def _replace_dead_guest_token(dead_state: dict, code: str = "anon_credential_dead") -> Optional[str]:
-    from elnox_cli.anon_auth import ANON_ACCOUNT_LOCKED, clear_dead_guest, ensure_portal_identity
-    from elnox_cli.auth import resolve_nous_access_token
-
-    clear_dead_guest(code, dead_token=dead_state.get("anon_token"))
-    # Same rule as inference: a locked account is retired but never silently replaced.
-    if code == ANON_ACCOUNT_LOCKED:
-        return None
-    try:
-        if ensure_portal_identity(explicit=True) is None:
-            return None
-        return _clean(resolve_nous_access_token(refresh_skew_seconds=_NOUS_ACCESS_TOKEN_REFRESH_SKEW_SECONDS))
-    except Exception as exc:
-        logger.debug("Nous free tier replacement after a retired credential failed: %s", exc)
-        return None
+    """Retired managed routes do not obtain or refresh a Nous bearer."""
+    return None
 
 
 def get_tool_gateway_scheme() -> str:

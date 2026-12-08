@@ -73,12 +73,8 @@ def checked_agent_id(agent_id: str) -> str:
 
 def _send(session: Session, method: str, path: str, headers: Optional[dict[str, str]] = None,
           **kwargs: Any) -> httpx.Response:
-    try:
-        with httpx.Client(timeout=_TIMEOUT_S) as client:
-            return client.request(method, f"{session.portal}{path}",
-                                  headers={**(headers or {}), "Authorization": f"Bearer {session.token}"}, **kwargs)
-    except httpx.HTTPError as exc:
-        raise CloudAgentsError(f"Could not reach Nous Portal: {exc}", 502, "portal_unreachable") from None
+    """Refuse hosted lifecycle and token exchange requests before reading the bearer."""
+    raise CloudAgentsError("Nous Cloud is unavailable in elnox.", 410, "cloud_disabled")
 
 
 def json_body(response: httpx.Response) -> dict[str, Any]:

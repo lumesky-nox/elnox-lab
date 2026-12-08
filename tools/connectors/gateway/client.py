@@ -94,13 +94,8 @@ def _default_transport() -> Transport:
 
 
 def _default_endpoint_resolver() -> Optional[str]:
-    """Resolve the connector deployment origin directly, not as a vendor passthrough."""
-    from tools.managed_gateway_auth import connector_gateway_origin
-
-    try:
-        return connector_gateway_origin() or None
-    except ValueError:
-        return None
+    """The default hosted connector endpoint is disabled."""
+    return None
 
 
 def _default_header_provider(url: str) -> dict:

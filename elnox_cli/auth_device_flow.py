@@ -308,19 +308,8 @@ def _resolve_verify(
 def _request_device_code(
     client: httpx.Client, portal_base_url: str, client_id: str, scope: Optional[str],
 ) -> dict[str, Any]:
-    """POST to the device code endpoint. Returns device_code, user_code, etc."""
-    response = client.post(
-        f"{portal_base_url}/api/oauth/device/code",
-        data={"client_id": client_id, **({"scope": scope} if scope else {})})
-    response.raise_for_status()
-    data = response.json()
-    required_fields = [
-        "device_code", "user_code", "verification_uri", "verification_uri_complete", "expires_in",
-        "interval"]
-    missing = [f for f in required_fields if f not in data]
-    if missing:
-        raise ValueError(f"Device code response missing fields: {', '.join(missing)}")
-    return data
+    """Refuse new Nous Portal device grants."""
+    raise AuthError("Nous Portal device sign-in is unavailable in elnox.", provider="nous", code="nous_disabled")
 
 
 def _nous_device_auth_timeout_message(portal_base_url: str) -> str:

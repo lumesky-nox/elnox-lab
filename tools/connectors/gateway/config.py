@@ -68,17 +68,8 @@ def load_config() -> ConnectorConfig:
 
 
 def managed_tools_rolled_out() -> bool:
-    """The portal has enabled connectors for this account.
-
-    The gateway answers 404 to every ``/v1/connectors`` route for an account the portal has not
-    enabled, and 404 is indistinguishable from "dark" by design. Paid access or a free tool pool
-    says nothing about that, so entitlement is the wrong predicate here: the portal mints its
-    answer onto the token as ``managed_tools`` and this reads only that. A token minted before
-    the claim existed carries none and reads as not enabled."""
-    from elnox_cli.nous_account import get_nous_portal_account_info
-
-    account_info = get_nous_portal_account_info()
-    return bool(account_info.logged_in) and account_info.managed_tools_rolled_out
+    """Hosted connector entitlement is no longer available."""
+    return False
 
 
 def connectors_available(
@@ -96,13 +87,6 @@ def connectors_available(
         if not resolved_loader().enabled:
             return False
         if entitlement_check is None:
-            from elnox_cli.anon_auth import is_guest_state
-            from tools.managed_tool_gateway import _read_nous_provider_state
-
-            # Availability must not mint or refresh an identity.
-            if is_guest_state(_read_nous_provider_state()) or guest_identity_pending():
-                return True
-
             entitlement_check = managed_tools_rolled_out
         return bool(entitlement_check())
     except Exception as e:

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import threading
 import time
-import urllib.request
 from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone, UTC
 from typing import Any, Literal, Optional
@@ -357,35 +355,8 @@ def reset_nous_portal_account_info_cache() -> None:
 
 
 def get_nous_portal_account_info(*, force_fresh: bool = False, min_jwt_ttl_seconds: int = 60) -> NousPortalAccountInfo:
-    """Normalized Nous Portal account entitlement.
-
-    A valid unexpired OAuth JWT serves as a local snapshot (UX gating only; the server stays
-    authoritative). ``force_fresh=True`` always calls ``/api/oauth/account`` and bypasses the cache.
-    """
-    try:
-        from elnox_cli.auth import get_provider_auth_state
-
-        state = get_provider_auth_state("nous") or {}
-    except Exception as exc:
-        return _error_info(error=exc, logged_in=False, failure=classify_billing_lookup_failure(exc))
-
-    # A guest that has only used connectors holds just a connectors-only token (same claims). With
-    # the free tier off a guest is not an account login: the pool and logged-out answers apply.
-    from elnox_cli.anon_auth import guest_without_free_tier, held_connectors_token
-
-    access_token = "" if guest_without_free_tier(state) else (held_connectors_token(state) or "")
-    portal_base_url = _portal_base_url(state)
-    if not _nonblank(access_token):
-        return (
-            _info_from_oauth_pool(force_fresh, min_jwt_ttl_seconds, portal_base_url)
-            or _info_from_inference_key_pool(portal_base_url)
-            or NousPortalAccountInfo(logged_in=False, source="none", fresh=False, portal_base_url=portal_base_url)
-        )
-    if not force_fresh:
-        jwt_info = _info_from_valid_jwt(access_token, state, portal_base_url, min_jwt_ttl_seconds)
-        if jwt_info is not None:
-            return jwt_info
-    return _fresh_account_info(state, force_fresh, portal_base_url)
+    """Expose unavailable account state to legacy consumers; do not load or refresh Nous grants."""
+    return NousPortalAccountInfo(logged_in=False, source="none", fresh=False)
 
 
 def nous_policy_present() -> Optional[bool]:
@@ -607,12 +578,8 @@ def _pool_entry_is_portal_oauth(entry: Any) -> bool:
 
 
 def _fetch_nous_account_info(access_token: str, portal_base_url: Optional[str] = None) -> dict[str, Any]:
-    base = (portal_base_url or "https://portal.nousresearch.com").rstrip("/")
-    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
-    req = urllib.request.Request(f"{base}/api/oauth/account", headers=headers)
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        payload = json.loads(resp.read().decode())
-    return payload if isinstance(payload, dict) else {}
+    """Refuse legacy remote account reads."""
+    raise RuntimeError("Nous account lookup is unavailable in elnox.")
 
 
 def _info_from_valid_jwt(

@@ -276,6 +276,7 @@ OFFICIAL_REPO_URLS = {
     "git@github.com:NousResearch/hermes-agent.git",
     "https://github.com/NousResearch/hermes-agent",
     "git@github.com:NousResearch/hermes-agent",
+    "ssh://git@github.com/NousResearch/hermes-agent",
 }
 OFFICIAL_REPO_URL = "https://github.com/NousResearch/hermes-agent.git"
 SKIP_UPSTREAM_PROMPT_FILE = ".skip_upstream_prompt"
@@ -293,7 +294,7 @@ def _is_fork(origin_url: Optional[str]) -> bool:
 
     def _norm(url: str) -> str:
         url = url.rstrip("/")
-        return url.removesuffix(".git")
+        return url.lower().removesuffix(".git")
 
     return _norm(origin_url) not in {_norm(official) for official in OFFICIAL_REPO_URLS}
 
@@ -389,12 +390,11 @@ def _sync_with_upstream_if_needed(git_cmd: list[str], cwd: Path, *, assume_yes: 
 
     See #97052.
     """
-    from elnox_cli.update_cmd import _count_commits_between, _has_upstream_remote, _no_prompt_git_kwargs, _should_skip_upstream_prompt
+    from elnox_cli.update_cmd import _count_commits_between, _no_prompt_git_kwargs
     from elnox_cli.update_cmd_check import tracking_refspec
     from elnox_cli.update_custody import run_git
-    if not _has_upstream_remote(git_cmd, cwd) and (
-        _should_skip_upstream_prompt() or not _offer_upstream_remote(git_cmd, cwd, assume_yes=assume_yes, input_fn=input_fn)
-    ):
+    upstream_url = _git_stdout(git_cmd, ["remote", "get-url", "upstream"], cwd)
+    if not _is_fork(upstream_url):
         return False
     print("\n→ Fetching upstream...")
     try:
