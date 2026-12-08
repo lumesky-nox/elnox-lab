@@ -395,7 +395,8 @@ def _enroll_mock_provider(prefix, package, uid, foreign, provider):
                 session[key] = hashlib.sha256(payload).hexdigest()
         session["tui_sha256"] = hashlib.sha256(_read_record(tui, "entry.mjs", uid, 16 * 1024 * 1024)).hexdigest()
         flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        with os.fdopen(os.open("node", flags, dir_fd=runtime), "rb") as node:
+        node_fd = os.open("node", flags, dir_fd=runtime)
+        with os.fdopen(node_fd, "rb") as node:
             digest = hashlib.file_digest(node, "sha256").hexdigest()
             node.seek(0)
             _verify_elf_probe_file(node, "Node runtime", uid, digest, executable=True)
@@ -425,8 +426,8 @@ def install(prefix: Path, foreign_roots: list[Path], *, migrate_roster=False, en
         raise BootstrapRefusal("macOS source setup supports installation and desktop enrollment only")
     import fcntl
 
-    uid = os.getuid()
-    if uid == 0 or uid != os.geteuid() or os.getgid() != os.getegid():
+    uid = os.getuid()  # windows-footgun: ok — install has already selected Linux or macOS
+    if uid == 0 or uid != os.geteuid() or os.getgid() != os.getegid():  # windows-footgun: ok — same POSIX install branch
         raise BootstrapRefusal("run the installer as the unprivileged installation owner")
     if (not prefix.is_absolute() or prefix.anchor != "/" or prefix == prefix.parent
             or prefix.resolve(strict=False) != prefix or not prefix.parent.is_dir()):

@@ -93,7 +93,7 @@ print(json.dumps({"python": ".".join(map(str, sys.version_info[:3])),
 
 
 def _tool(*args: str) -> str:
-    result = subprocess.run(args, capture_output=True, text=True, check=False, timeout=25)
+    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", check=False, timeout=25)
     if result.returncode:
         raise source.DistributionRefusal(f"native binary inspection failed ({Path(args[0]).name})")
     return result.stdout

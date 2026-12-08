@@ -275,11 +275,13 @@ def verify(application, target, package, pin, zip_pin):
 
 
 def _stage(result, directory, protected):
+    if os.name != "posix":
+        raise source.DistributionRefusal("macOS runtime staging requires POSIX ownership checks")
     if {part.casefold() for part in directory.parts} & {".hermes", "hermes", ".elnox", "hermes agent", "hermes.app", "elnox.app"}:
         raise source.DistributionRefusal("refusing to stage inside an existing product or peer root")
     staging._check_stage(directory, protected)
     info = directory.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:  # windows-footgun: ok — POSIX required above
         raise source.DistributionRefusal("staging requires a private directory owned by the current account")
     record, files, inputs, app = result
     files = {**files, "manifest.json": archive.Member(source.canonical_json(record))}

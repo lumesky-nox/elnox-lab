@@ -5,7 +5,27 @@ import struct
 import pytest
 
 from scripts.elnox_dist.source import DistributionRefusal
-from scripts.elnox_macengine import macho, runtime
+from scripts.elnox_macengine import macho, native, runtime
+
+
+@pytest.mark.platforms("not macos")
+def test_native_qualification_refuses_other_platforms_before_running_tools(tmp_path, monkeypatch):
+    def unexpected_command(*args, **kwargs):
+        pytest.fail("macOS qualification tried to run a host tool before selecting the platform")
+
+    monkeypatch.setattr(native, "command", unexpected_command)
+    with pytest.raises(RuntimeError, match="native, non-root macOS qualification account"):
+        native.verified_host(tmp_path, "darwin-arm64")
+
+
+@pytest.mark.platforms("windows")
+def test_macos_staging_refuses_windows_before_checking_the_stage(tmp_path, monkeypatch):
+    def unexpected_stage(*args):
+        pytest.fail("macOS staging entered the native Windows staging path")
+
+    monkeypatch.setattr(runtime.staging, "_check_stage", unexpected_stage)
+    with pytest.raises(DistributionRefusal, match="requires POSIX ownership checks"):
+        runtime._stage(None, tmp_path, [])
 
 
 def _load_path(command, text):

@@ -45,7 +45,7 @@ def _posix_source(prefix: Path) -> InstalledSource:
     from elnox_bootstrap import MAX_RECEIPT_BYTES, MAX_RESOLVER_BYTES, RECEIPT, _read_record
     from scripts.install_elnox import _OPTIONAL_PAYLOADS, _PAYLOADS, _directory, _read_installation
 
-    uid = os.getuid()
+    uid = os.getuid()  # windows-footgun: ok — observe dispatches Windows to _windows_source
     with _directory(prefix, uid) as root:
         record, inventory = _read_installation(prefix, root, uid)
         for name in ("bin", ".elnox"):

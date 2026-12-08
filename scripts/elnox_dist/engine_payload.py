@@ -277,7 +277,7 @@ def _stage_into(members: dict[str, archive.Member], destination: Path) -> None:
     from scripts.install_elnox import _check_peer_boundaries, _read_only_peer_roots
 
     parent = destination.parent
-    uid = os.getuid()
+    uid = os.getuid()  # windows-footgun: ok — stage requires Linux x64
     if not destination.is_absolute() or parent != parent.resolve(strict=True) or ".elnox" in destination.parts:
         raise DistributionRefusal("choose a new staging path outside installation roots")
     _check_peer_boundaries(destination, _read_only_peer_roots(uid, []))

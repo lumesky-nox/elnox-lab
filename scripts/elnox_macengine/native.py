@@ -18,7 +18,10 @@ import sysconfig
 
 
 def command(*args, cwd=None, require=True):
-    result = subprocess.run(list(map(str, args)), cwd=cwd, capture_output=True, text=True, timeout=150, check=False)
+    result = subprocess.run(
+        list(map(str, args)), cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+        timeout=150, check=False,
+    )
     if require and result.returncode:
         raise RuntimeError(f"{args[0]} exited {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result
@@ -30,8 +33,10 @@ def digest(path):
 
 def verified_host(stage, target):
     machine = {"darwin-arm64": "arm64", "darwin-x64": "x86_64"}[target]
+    if sys.platform != "darwin":
+        raise RuntimeError("a native, non-root macOS qualification account is required")
     translated = command("/usr/sbin/sysctl", "-in", "sysctl.proc_translated", require=False)
-    if (sys.platform != "darwin" or not os.getuid() or os.getuid() != os.geteuid()
+    if (not os.getuid() or os.getuid() != os.geteuid()  # windows-footgun: ok — Darwin required above
             or os.uname().machine != machine or translated.stdout.strip() not in {"", "0"}):
         raise RuntimeError("a native, non-root macOS qualification account is required")
     if (not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode)

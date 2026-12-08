@@ -181,7 +181,10 @@ def _system_imports(root: Path, native: dict, target: str) -> dict:
         return {name: item["imports"] for name, item in native.items()}
     result = {}
     for name in native:
-        text = subprocess.run(["/usr/bin/readelf", "-dW", str(root / name)], text=True, check=True, capture_output=True, timeout=30).stdout
+        text = subprocess.run(
+            ["/usr/bin/readelf", "-dW", str(root / name)], text=True, encoding="utf-8",
+            check=True, capture_output=True, timeout=30,
+        ).stdout
         imports = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", text)
         search = re.findall(r"\((?:RUNPATH|RPATH)\).*?\[([^\]]+)\]", text)
         if any("/" in value for value in imports) or any(value != "$ORIGIN" for part in search for value in part.split(":")):

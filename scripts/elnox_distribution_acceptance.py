@@ -11,7 +11,10 @@ import sys
 
 
 def _run(command, env, *, succeeds=True):
-    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=135, check=False)
+    result = subprocess.run(
+        command, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=135, check=False,
+    )
     if (result.returncode == 0) != succeeds:
         raise RuntimeError(f"unexpected exit {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result

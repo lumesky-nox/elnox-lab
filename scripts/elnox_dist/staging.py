@@ -32,7 +32,7 @@ def _check_stage(path: Path, protected: list[Path]) -> None:
     else:
         from scripts.install_elnox import _check_peer_boundaries, _read_only_peer_roots
 
-        uid = os.getuid()
+        uid = os.getuid()  # windows-footgun: ok — Windows uses the receipt and ACL branch above
         _check_peer_boundaries(path, _read_only_peer_roots(uid, protected))
         for ancestor in path.parents:
             if ancestor == ancestor.parent:
