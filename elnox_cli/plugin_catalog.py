@@ -1,4 +1,4 @@
-"""Plugin catalog — curated, Nous-approved elnox plugins shipped with the repo.
+"""Plugin catalog — curated elnox plugins shipped with the repo.
 
 One YAML file per entry under the in-tree ``plugin-catalog/`` directory, pinned to an exact
 40-character commit SHA. Presence in the directory IS the human-merged approval gate; SHA bumps are
@@ -33,6 +33,7 @@ from elnox_cli._startup_fast import project_root_str
 logger = logging.getLogger(__name__)
 
 CATALOG_TIERS = ("official", "verified", "community")
+_UPSTREAM_OFFICIAL_COLLECTION = "github.com/nousresearch/hermes-official-plugins"
 # Tiers whose entries may set ``default: true`` (installed in every home): Nous or the vendor stands behind them.
 DEFAULT_TIERS = frozenset({"official", "verified"})
 # Browse taxonomy for the catalog page / picker. Entries without one land on the Desktop shelf
@@ -323,7 +324,7 @@ def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]
             continue
         data = _read_yaml(path)
         entry = entry_from_mapping(data, str(path)) if data is not None else None
-        if entry is not None and not entry.repo.lower().startswith("https://github.com/nousresearch/"):
+        if entry is not None and _normalize_repo(entry.repo) != _UPSTREAM_OFFICIAL_COLLECTION:
             entries.append(entry)
     return entries
 
@@ -548,7 +549,8 @@ def entries_from_live_payload(data: Any) -> Optional[list[PluginCatalogEntry]]:
     if not isinstance(raw_entries, list) or not raw_entries:
         return None
     entries = [e for i, raw in enumerate(raw_entries)
-               if (e := entry_from_mapping(raw, f"cached plugin catalog#{i}")) is not None]
+               if (e := entry_from_mapping(raw, f"cached plugin catalog#{i}")) is not None
+               and _normalize_repo(e.repo) != _UPSTREAM_OFFICIAL_COLLECTION]
     if not entries:
         return None
     in_tree = {e.name: e for e in load_catalog()}

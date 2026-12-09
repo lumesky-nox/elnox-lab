@@ -27,11 +27,29 @@ def test_shipped_catalog_entries_are_all_valid_and_pinned():
     shipping regression the admission CI only catches on changed files."""
     root = pc.get_catalog_dir()
     files = [p for p in root.glob("*.yaml") if p.name != "removed.yaml"]
-    entries = pc.load_catalog()
-    assert len(entries) == len(files) >= 1
+    entries = [pc.entry_from_mapping(yaml.safe_load(path.read_text(encoding="utf-8")), str(path))
+               for path in files]
+    assert entries and all(entries)
     assert all(pc._SHA_RE.match(e.sha) and e.repo.startswith("https://") for e in entries)
     assert all(e.install_identifier.startswith(e.repo) for e in entries)
 
+
+
+def test_catalog_keeps_independent_repositories_and_elnox_source(tmp_path, monkeypatch):
+    entries = [
+        _entry("legacy", repo="https://github.com/NousResearch/hermes-official-plugins"),
+        _entry("independent", repo="https://github.com/NousResearch/independent"),
+        _entry("elnox-copy", repo="https://github.com/lumesky-nox/elnox-lab-plugins", subdir="google"),
+    ]
+    for entry in entries:
+        (tmp_path / (entry["name"] + ".yaml")).write_text(yaml.safe_dump(entry), encoding="utf-8")
+    monkeypatch.setattr(pc, "get_catalog_dir", lambda: tmp_path)
+
+    for loaded in (pc.load_catalog(), pc.entries_from_live_payload({"entries": entries})):
+        assert loaded is not None
+        selected = {entry.name: entry for entry in loaded}
+        assert selected.keys() == {"independent", "elnox-copy"}
+        assert selected["elnox-copy"].install_identifier == "https://github.com/lumesky-nox/elnox-lab-plugins#google"
 
 
 def test_verified_tier_survives_load_and_unknown_tier_is_rejected(tmp_path):
