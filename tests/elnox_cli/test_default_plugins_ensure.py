@@ -23,10 +23,10 @@ from elnox_cli.plugin_catalog import entry_from_mapping
 def _entry_dict(name: str, *, tier: str = "official", sha: str = "a" * 40, default: bool = True) -> dict:
     return {
         "name": name,
-        "repo": "https://github.com/NousResearch/hermes-official-plugins",
+        "repo": "https://github.com/example/elnox-plugins",
         "sha": sha,
         "description": f"{name} desc",
-        "maintainer": "NousResearch",
+        "maintainer": "Example",
         "tier": tier,
         "default": default,
     }
@@ -92,8 +92,8 @@ def _parse_single_json_line(stdout: str) -> dict:
 
 
 def test_ensure_fast_path_does_no_install_and_no_lock(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     home = _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
@@ -102,8 +102,8 @@ def test_ensure_fast_path_does_no_install_and_no_lock(tmp_path, monkeypatch, cap
     assert default_plugins.main(["ensure", "--json"]) == 0
     first = _parse_single_json_line(capsys.readouterr().out)
     assert first["state"] == "installed"
-    assert first["installed"] == ["hermes-security"]
-    assert calls == [(home, "hermes-security")]
+    assert first["installed"] == ["elnox-security"]
+    assert calls == [(home, "elnox-security")]
 
     # Second pass must take the fast path: no lock and no install.
     def fail_lock(_wait):
@@ -126,8 +126,8 @@ def test_ensure_fast_path_does_no_install_and_no_lock(tmp_path, monkeypatch, cap
 
 
 def test_ensure_pending_installs_records_and_user_removal_sticks(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     home = _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
@@ -136,21 +136,21 @@ def test_ensure_pending_installs_records_and_user_removal_sticks(tmp_path, monke
     payload = _parse_single_json_line(capsys.readouterr().out)
     assert code == 0
     assert payload["state"] == "installed"
-    assert payload["pending_before"] == ["hermes-security"]
-    assert payload["installed"] == ["hermes-security"]
+    assert payload["pending_before"] == ["elnox-security"]
+    assert payload["installed"] == ["elnox-security"]
     assert payload["owed"] == []
-    assert (home / "plugins" / "hermes-security").is_dir()
-    assert "hermes-security" in default_plugins._recorded(home)
+    assert (home / "plugins" / "elnox-security").is_dir()
+    assert "elnox-security" in default_plugins._recorded(home)
 
     # User removes the default plugin; it must never be reinstalled.
-    (home / "plugins" / "hermes-security").rmdir()
+    (home / "plugins" / "elnox-security").rmdir()
     code2 = default_plugins.main(["ensure", "--json"])
     payload2 = _parse_single_json_line(capsys.readouterr().out)
     assert code2 == 0
     assert payload2["state"] == "nothing-pending"
     assert payload2["installed"] == []
-    assert not (home / "plugins" / "hermes-security").exists()
-    assert calls == [(home, "hermes-security")]
+    assert not (home / "plugins" / "elnox-security").exists()
+    assert calls == [(home, "elnox-security")]
 
 
 def test_ensure_deadline_returns_3_and_leaves_the_child_running(tmp_path, monkeypatch, capsys):
@@ -182,8 +182,8 @@ def test_ensure_deadline_returns_3_and_leaves_the_child_running(tmp_path, monkey
 
 
 def test_ensure_policy_denied_returns_4(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     home = _setup_env(tmp_path, monkeypatch, entries, live)
     (home / "config.yaml").write_text("security:\n  allow_lazy_installs: false\n", encoding="utf-8")
 
@@ -208,8 +208,8 @@ def test_ensure_policy_denied_returns_4(tmp_path, monkeypatch, capsys):
 
 
 def test_ensure_owed_returns_2_on_install_failure(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls, fail=True))
@@ -218,14 +218,14 @@ def test_ensure_owed_returns_2_on_install_failure(tmp_path, monkeypatch, capsys)
     payload = _parse_single_json_line(capsys.readouterr().out)
     assert code == 2
     assert payload["state"] == "owed"
-    assert payload["pending_before"] == ["hermes-security"]
+    assert payload["pending_before"] == ["elnox-security"]
     assert payload["installed"] == []
-    assert "hermes-security" in payload["owed"]
+    assert "elnox-security" in payload["owed"]
 
 
 def test_new_default_in_catalog_after_settled_unsettles_and_installs(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     home = _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
@@ -239,7 +239,7 @@ def test_new_default_in_catalog_after_settled_unsettles_and_installs(tmp_path, m
 
     # Live catalog adds a new default without any app identity change.
     entries.append(_entry("langfuse", sha="b" * 40))
-    live[0] = {"entries": [_entry_dict("hermes-security"), _entry_dict("langfuse", sha="b" * 40)]}
+    live[0] = {"entries": [_entry_dict("elnox-security"), _entry_dict("langfuse", sha="b" * 40)]}
 
     # step_install_default_plugins treats the hash mismatch as unsettled.
     spawned: list = []
@@ -266,14 +266,14 @@ def test_new_default_in_catalog_after_settled_unsettles_and_installs(tmp_path, m
 
 
 def test_legacy_identity_only_settled_file_is_unsettled_safely(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     home = _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
 
     # Simulate an older elnox install: plugin already recorded, legacy plain-text settled file.
-    default_plugins._record(home, {"hermes-security"})
+    default_plugins._record(home, {"elnox-security"})
     settled_path = home / "cache" / "default-plugins.settled"
     settled_path.parent.mkdir(parents=True, exist_ok=True)
     settled_path.write_text("rev-ensure-1", encoding="utf-8")
@@ -306,8 +306,8 @@ def test_bare_main_keeps_detached_child_behavior(monkeypatch):
 
 
 def test_ensure_json_stdout_clean_when_installer_prints(tmp_path, monkeypatch, capsys):
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls, noisy=True))
@@ -317,7 +317,7 @@ def test_ensure_json_stdout_clean_when_installer_prints(tmp_path, monkeypatch, c
     payload = _parse_single_json_line(captured.out)
     assert code == 0
     assert payload["state"] == "installed"
-    assert "noisy stdout from installing hermes-security" in captured.err
+    assert "noisy stdout from installing elnox-security" in captured.err
 
 
 def test_profile_provision_runs_foreground_ensure_for_new_home(tmp_path, monkeypatch):
@@ -331,8 +331,8 @@ def test_profile_provision_runs_foreground_ensure_for_new_home(tmp_path, monkeyp
     monkeypatch.delenv("ELNOX_DISABLE_LAZY_INSTALLS", raising=False)
     (home / "config.yaml").write_text("model:\n  default: m\n  provider: openrouter\n", encoding="utf-8")
     monkeypatch.setattr(profiles, "seed_profile_skills", lambda path, quiet=True, problems=None: {"copied": []})
-    monkeypatch.setattr(default_plugins, "default_entries", lambda: [_entry("hermes-security")])
-    monkeypatch.setattr(pc, "fetch_live_catalog", lambda **kwargs: {"entries": [_entry_dict("hermes-security")]})
+    monkeypatch.setattr(default_plugins, "default_entries", lambda: [_entry("elnox-security")])
+    monkeypatch.setattr(pc, "fetch_live_catalog", lambda **kwargs: {"entries": [_entry_dict("elnox-security")]})
 
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
@@ -340,8 +340,8 @@ def test_profile_provision_runs_foreground_ensure_for_new_home(tmp_path, monkeyp
 
     result = provision_profile(ProfileCreateRequest(name="work", alias=False, mirror_credentials=False))
     assert result.path == home / "profiles" / "work"
-    assert (result.path / "plugins" / "hermes-security").is_dir()
-    assert calls == [(result.path, "hermes-security")]
+    assert (result.path / "plugins" / "elnox-security").is_dir()
+    assert calls == [(result.path, "elnox-security")]
     assert result.warnings == []
 
 
@@ -388,7 +388,7 @@ def test_cli_subprocess_ensure_json_with_cached_catalog_and_fast_path(tmp_path):
     (cache / "plugin-catalog.json").write_text(
         json.dumps({
             "generated_at": "2099-01-01T00:00:00+00:00",
-            "entries": [_entry_dict("hermes-security", default=False)],
+            "entries": [_entry_dict("elnox-security", default=False)],
             "removed": [],
         }),
         encoding="utf-8",
@@ -446,7 +446,7 @@ def test_fast_settled_hit_invalidates_when_live_cache_file_changes(tmp_path, mon
     cache_file.write_text(
         json.dumps({
             "generated_at": "2099-01-01T00:00:00+00:00",
-            "entries": [_entry_dict("hermes-security", default=True)],
+            "entries": [_entry_dict("elnox-security", default=True)],
             "removed": [],
         }),
         encoding="utf-8",
@@ -454,9 +454,9 @@ def test_fast_settled_hit_invalidates_when_live_cache_file_changes(tmp_path, mon
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
 
-    # Pass 1 installs hermes-security and writes live_cache_sig into default-plugins.settled.
+    # Pass 1 installs elnox-security and writes live_cache_sig into default-plugins.settled.
     assert default_plugins.main(["ensure", "--json"]) == 0
-    assert _parse_single_json_line(capsys.readouterr().out)["installed"] == ["hermes-security"]
+    assert _parse_single_json_line(capsys.readouterr().out)["installed"] == ["elnox-security"]
     assert default_plugins._fast_settled_hit(home, [home]) is True
 
     # Pass 2 hits the zero-parse fast path without touching load_catalog_live or lock.
@@ -479,7 +479,7 @@ def test_fast_settled_hit_invalidates_when_live_cache_file_changes(tmp_path, mon
         json.dumps({
             "generated_at": "2099-01-01T00:00:00+00:00",
             "entries": [
-                _entry_dict("hermes-security", default=True),
+                _entry_dict("elnox-security", default=True),
                 _entry_dict("langfuse", sha="b" * 40, default=True),
             ],
             "removed": [],
@@ -496,7 +496,7 @@ def test_fast_settled_hit_invalidates_when_live_cache_file_changes(tmp_path, mon
 
 def test_ensure_offline_fails_open_without_attempting_installs(tmp_path, monkeypatch, capsys):
     """An unreachable live catalog means every git/uv install would time out too: owed at once."""
-    entries = [_entry("hermes-security"), _entry("langfuse")]
+    entries = [_entry("elnox-security"), _entry("langfuse")]
     live = [None]  # the live catalog read failed
     _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
@@ -505,11 +505,11 @@ def test_ensure_offline_fails_open_without_attempting_installs(tmp_path, monkeyp
     assert default_plugins.main(["ensure", "--json"]) == 2
     payload = _parse_single_json_line(capsys.readouterr().out)
     assert payload["state"] == "owed" and calls == []
-    assert set(payload["owed"]) == {"live catalog", "hermes-security", "langfuse"}
+    assert set(payload["owed"]) == {"live catalog", "elnox-security", "langfuse"}
 
-    live[0] = {"entries": [_entry_dict("hermes-security"), _entry_dict("langfuse")]}  # back online
+    live[0] = {"entries": [_entry_dict("elnox-security"), _entry_dict("langfuse")]}  # back online
     assert default_plugins.main(["ensure", "--json"]) == 0
-    assert sorted(name for _, name in calls) == ["hermes-security", "langfuse"]
+    assert sorted(name for _, name in calls) == ["elnox-security", "langfuse"]
 
 
 def test_ensure_offline_with_expired_stale_cache_fails_open_without_installing(tmp_path, monkeypatch, capsys):
@@ -532,7 +532,7 @@ def test_ensure_offline_with_expired_stale_cache_fails_open_without_installing(t
     cache_file.write_text(
         json.dumps({
             "generated_at": "2026-01-01T00:00:00+00:00",
-            "entries": [_entry_dict("hermes-security", default=True)],
+            "entries": [_entry_dict("elnox-security", default=True)],
             "removed": [],
         }),
         encoding="utf-8",
@@ -557,7 +557,7 @@ def test_ensure_offline_with_expired_stale_cache_fails_open_without_installing(t
     assert code == default_plugins.ENSURE_EXIT_OWED
     assert payload["state"] == "owed"
     assert payload["installed"] == []
-    assert set(payload["owed"]) == {"live catalog", "hermes-security"}
+    assert set(payload["owed"]) == {"live catalog", "elnox-security"}
     assert pc.live_fetch_recently_failed() is True
 
 
@@ -577,12 +577,12 @@ def _settled_on_a_stale_catalog(tmp_path, monkeypatch, capsys) -> tuple[Path, Pa
     monkeypatch.setattr(pc, "_live_fetch_failed_until", 0.0)
     cache_file = cache / "plugin-catalog.json"
     cache_file.write_text(json.dumps({"generated_at": "2099-01-01T00:00:00+00:00",
-                                      "entries": [_entry_dict("hermes-security", default=True)], "removed": []}),
+                                      "entries": [_entry_dict("elnox-security", default=True)], "removed": []}),
                           encoding="utf-8")
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
     assert default_plugins.main(["ensure", "--json"]) == 0  # installs and settles on the fresh cache
-    assert calls == [(home, "hermes-security")]
+    assert calls == [(home, "elnox-security")]
     capsys.readouterr()
 
     stale_mtime = time.time() - pc.LIVE_CATALOG_TTL_SECONDS - 600  # past the TTL, within the 24 h stale window
@@ -651,20 +651,20 @@ def test_manually_placed_unrecorded_default_is_recorded_so_removal_sticks(tmp_pa
     """A manually placed default tree with no _default_plugins_installed entry must NOT be treated
     as settled by either step_install_default_plugins or ensure_defaults until recorded; once
     recorded, removing the tree keeps it removed."""
-    entries = [_entry("hermes-security")]
-    live = [{"entries": [_entry_dict("hermes-security")]}]
+    entries = [_entry("elnox-security")]
+    live = [{"entries": [_entry_dict("elnox-security")]}]
     home = _setup_env(tmp_path, monkeypatch, entries, live)
     calls: list[tuple[Path, str]] = []
     monkeypatch.setattr(lcm_migrate, "_install_into", _fake_install_into(calls))
 
     # Manually placed plugin tree + pre-existing settled marker matching identity & defaults hash,
     # but config.yaml has NO _default_plugins_installed entry for elnox-security.
-    (home / "plugins" / "hermes-security").mkdir(parents=True)
+    (home / "plugins" / "elnox-security").mkdir(parents=True)
     default_plugins._write_settled(
         home / "cache" / "default-plugins.settled",
         "rev-ensure-1",
         default_plugins._defaults_hash(entries),
-        default_names=["hermes-security"],
+        default_names=["elnox-security"],
     )
 
     # step_install_default_plugins must NOT treat this home as settled yet.
@@ -673,24 +673,24 @@ def test_manually_placed_unrecorded_default_is_recorded_so_removal_sticks(tmp_pa
     assert default_plugins.step_install_default_plugins().get("owed") is True
     assert len(spawned) == 1
 
-    # Restore settled marker; ensure_defaults must record hermes-security (without reinstalling).
+    # Restore settled marker; ensure_defaults must record elnox-security (without reinstalling).
     default_plugins._write_settled(
         home / "cache" / "default-plugins.settled",
         "rev-ensure-1",
         default_plugins._defaults_hash(entries),
-        default_names=["hermes-security"],
+        default_names=["elnox-security"],
     )
     code = default_plugins.main(["ensure", "--json"])
     payload = _parse_single_json_line(capsys.readouterr().out)
     assert code == 0 and payload["state"] == "nothing-pending"
     assert calls == []
-    assert "hermes-security" in default_plugins._recorded(home)
+    assert "elnox-security" in default_plugins._recorded(home)
 
     # Now user removes the plugin: both ensure_defaults and step_install_default_plugins keep it removed.
-    (home / "plugins" / "hermes-security").rmdir()
+    (home / "plugins" / "elnox-security").rmdir()
     assert default_plugins.main(["ensure", "--json"]) == 0
     assert _parse_single_json_line(capsys.readouterr().out)["state"] == "nothing-pending"
-    assert not (home / "plugins" / "hermes-security").exists()
+    assert not (home / "plugins" / "elnox-security").exists()
     assert calls == []
     assert default_plugins.step_install_default_plugins() == {"ok": True}
 
@@ -766,10 +766,10 @@ def test_record_only_pass_never_installs_in_process_when_new_home_appears_mid_lo
 
 def test_install_and_record_reports_every_pass_of_a_rescanned_run(tmp_path, monkeypatch):
     """A rescan requested mid-run usually finds nothing: the run still reports what it installed."""
-    _setup_env(tmp_path, monkeypatch, [_entry("hermes-security")], [{"entries": []}])
+    _setup_env(tmp_path, monkeypatch, [_entry("elnox-security")], [{"entries": []}])
     from pm.environments import dependency_home_root
     rerun = default_plugins._state(Path(dependency_home_root()), "rerun")
-    passes = iter([{"installed": ["hermes-security"], "owed": []}, {"installed": [], "owed": []}])
+    passes = iter([{"installed": ["elnox-security"], "owed": []}, {"installed": [], "owed": []}])
 
     def one_pass(homes, **kwargs):
         result = next(passes)
@@ -779,7 +779,7 @@ def test_install_and_record_reports_every_pass_of_a_rescanned_run(tmp_path, monk
         return result
 
     monkeypatch.setattr(default_plugins, "_install_defaults_for_homes", one_pass)
-    assert default_plugins.install_and_record(wait=1.0)["installed"] == ["hermes-security"]
+    assert default_plugins.install_and_record(wait=1.0)["installed"] == ["elnox-security"]
 
 
 class _ThreadChild:

@@ -22,7 +22,7 @@ def fake_elnox(tmp_path, monkeypatch):
           cron/<state>
           memories/MEMORY.md
           profiles/
-            hermes-security/
+            elnox-security/
               skills/foo/SKILL.md       # named profile
               plugins/...
             coder/
@@ -35,7 +35,7 @@ def fake_elnox(tmp_path, monkeypatch):
     (root / "memories").mkdir(parents=True)
     (root / "cron").mkdir(parents=True)
 
-    sec_home = root / "profiles" / "hermes-security"
+    sec_home = root / "profiles" / "elnox-security"
     (sec_home / "skills" / "foo").mkdir(parents=True)
     (sec_home / "skills" / "foo" / "SKILL.md").write_text("# sec skill\n")
     (sec_home / "plugins").mkdir(parents=True)

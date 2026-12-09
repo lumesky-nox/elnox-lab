@@ -163,11 +163,11 @@ def test_settled_marker_fallback_spawns_for_unrecorded_home(install, tmp_path, m
     monkeypatch.setattr(pc, "_in_tree_catalog_time", None)
 
     entry = {
-        "name": "hermes-security",
-        "repo": "https://github.com/NousResearch/hermes-official-plugins",
+        "name": "elnox-security",
+        "repo": "https://github.com/example/elnox-plugins",
         "sha": "a" * 40,
         "description": "security plugin",
-        "maintainer": "NousResearch",
+        "maintainer": "Example",
         "tier": "official",
         "default": True,
     }
@@ -179,14 +179,14 @@ def test_settled_marker_fallback_spawns_for_unrecorded_home(install, tmp_path, m
     )
 
     # Default home already recorded the plugin, but profile_home has neither installed nor recorded it.
-    (home / "config.yaml").write_text("_default_plugins_installed:\n  - hermes-security\n", encoding="utf-8")
+    (home / "config.yaml").write_text("_default_plugins_installed:\n  - elnox-security\n", encoding="utf-8")
     cached = default_plugins._cached_default_entries()
-    assert cached is not None and [e.name for e in cached] == ["hermes-security"]
+    assert cached is not None and [e.name for e in cached] == ["elnox-security"]
     default_plugins._write_settled(
         home / "cache" / "default-plugins.settled",
         "aaaa1111",
         default_plugins._defaults_hash(cached),
-        default_names=["hermes-security"],
+        default_names=["elnox-security"],
         live_cache_sig=default_plugins._live_cache_signature(),
     )
 

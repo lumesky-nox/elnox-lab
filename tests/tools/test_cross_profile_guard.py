@@ -20,7 +20,7 @@ import pytest
 @pytest.fixture
 def fake_elnox(tmp_path, monkeypatch):
     """Build a two-profile elnox layout and point ELNOX_HOME at
-    the hermes-security profile (matching the original-incident shape).
+    the elnox-security profile (matching the original-incident shape).
     """
     root = tmp_path / "fake-elnox"
     (root / "skills" / "shared-skill").mkdir(parents=True)
@@ -28,7 +28,7 @@ def fake_elnox(tmp_path, monkeypatch):
         "---\nname: shared-skill\ndescription: default copy.\n---\n"
     )
 
-    sec_home = root / "profiles" / "hermes-security"
+    sec_home = root / "profiles" / "elnox-security"
     (sec_home / "skills").mkdir(parents=True)
 
     coder_home = root / "profiles" / "coder"
@@ -135,7 +135,7 @@ class TestSkillManageCrossProfileErrorUX:
         from tools.skill_manager_tool import _skill_not_found_error
 
         err = _skill_not_found_error("default-only-skill")
-        assert "not found in active profile 'hermes-security'" in err
+        assert "not found in active profile 'elnox-security'" in err
         assert "default" in err
 
     def test_genuinely_missing_skill_keeps_helpful_hint(
@@ -148,7 +148,7 @@ class TestSkillManageCrossProfileErrorUX:
         from tools.skill_manager_tool import _skill_not_found_error
 
         err = _skill_not_found_error("totally-imaginary-skill")
-        assert "not found in active profile 'hermes-security'" in err
+        assert "not found in active profile 'elnox-security'" in err
         assert "skills_list" in err
 
 # ---------------------------------------------------------------------------
