@@ -695,8 +695,18 @@ def _import_plugin_dir(plugin_dir: Path, source: str, *, home_key: str = "") -> 
     if source != "bundled" and _plugin_disabled(plugin_dir):
         logger.debug("Skipping disabled provider plugin %s (plugins.disabled)", plugin_dir.name)
         return
-    if source != "bundled" and _plugin_recalled(plugin_dir):
-        return
+    if source != "bundled":
+        if _plugin_recalled(plugin_dir):
+            return
+        floor = _manifest_field(plugin_dir, "requires_hermes")
+        if floor:
+            from elnox_cli.plugins_manifest import requires_hermes_error
+
+            reason = requires_hermes_error({"requires_hermes": floor})
+            if reason:
+                logger.warning("Refusing to load provider plugin '%s' — %s", plugin_dir.name, reason)
+                _note_load_result(plugin_dir, RuntimeError(reason))
+                return
     if source == "bundled":
         # A stable import path (``plugins.model_providers.<name>``) so relative imports work.
         _exec_plugin_module(plugin_dir, source, f"plugins.model_providers.{plugin_dir.name.replace('-', '_')}")
