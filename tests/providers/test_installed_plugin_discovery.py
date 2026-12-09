@@ -74,15 +74,9 @@ def test_installed_provider_checks_manifest_host_floor_before_import(elnox_home,
 
     monkeypatch.setattr(plugins_manifest, "running_elnox_version", lambda: "1.0.0")
     _write_plugin(elnox_home / "plugins" / "newer-provider", name="newer-provider",
-                  manifest='name: newer-provider
-kind: model-provider
-requires_hermes: ">=2.0.0"
-')
+                  manifest='name: newer-provider\nkind: model-provider\nrequires_hermes: ">=2.0.0"\n')
     _write_plugin(elnox_home / "plugins" / "supported-provider", name="supported-provider",
-                  manifest='name: supported-provider
-kind: model-provider
-requires_hermes: ">=1.0.0"
-')
+                  manifest='name: supported-provider\nkind: model-provider\nrequires_hermes: ">=1.0.0"\n')
 
     assert get_provider_profile("newer-provider") is None
     assert "requires elnox >=2.0.0" in plugin_load_error("newer-provider")
