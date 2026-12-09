@@ -75,6 +75,24 @@ class TestPluginApiRuntimeGate:
     this at request time."""
 
     @pytest.mark.asyncio
+    async def test_previous_mobile_http_prefix_uses_canonical_plugin_gate(self):
+        from starlette.requests import Request
+
+        request = Request({
+            "type": "http", "method": "POST", "path": "/api/plugins/hermes-mobile-app-connector/pair",
+            "query_string": b"profile=work", "headers": [], "state": {"token_authenticated": True},
+        })
+        call_next = AsyncMock()
+        gate = AsyncMock(return_value=True)
+        with patch.object(web_server, "_plugin_api_request_refused", gate):
+            response = await web_server._plugin_api_runtime_gate(request, call_next)
+
+        assert response.status_code == 404
+        assert request.scope["path"] == "/api/plugins/elnox-mobile-app-connector/pair"
+        gate.assert_awaited_once_with("elnox-mobile-app-connector")
+        call_next.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_middleware_blocks_disabled_user_plugin(self):
         """Middleware returns 404 for a user plugin added to disabled set."""
         from starlette.requests import Request

@@ -432,8 +432,14 @@ async def _plugin_api_runtime_gate(request: Request, call_next):
     caller must get auth's 401, never this 404, or the status code becomes a
     plugin-name oracle.
     """
-    path = request.url.path
     plugin_name = _plugin_api_name(request.scope)
+    # Released mobile clients address this HTTP prefix directly. Route them through the
+    # canonical connector's existing auth, profile routing and enablement gates.
+    if plugin_name == "hermes-mobile-app-connector":
+        request.scope["path"] = request.scope["path"].replace(
+            "/api/plugins/hermes-mobile-app-connector", "/api/plugins/elnox-mobile-app-connector", 1)
+        plugin_name = "elnox-mobile-app-connector"
+    path = request.scope["path"]
     # Only gate authenticated requests. Unauthenticated ones fall through so
     # auth_middleware / the OAuth gate return 401 first and this route can't
     # be used as a plugin-name oracle. Desktop authenticates with a native ticket.
