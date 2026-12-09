@@ -334,14 +334,15 @@ def _read_manifest_for_install(plugin_dir: Path) -> dict:
     if not _pc()._has_portable_manifest(plugin_dir):
         return {}
     try:
-        from elnox_cli.agent_plugins import read_agent_plugin_manifest
+        from elnox_cli.agent_plugins import manifest_elnox_extension, read_agent_plugin_manifest
+        from elnox_cli.plugins_manifest import manifest_version_floor
         manifest, diagnostics = read_agent_plugin_manifest(plugin_dir)
     except Exception as exc:
         raise _pc().PluginOperationError(f"Portable plugin manifest validation failed: {exc}",
                                          failure_class="manifest_invalid") from exc
     for diagnostic in diagnostics:
         logger.warning("Agent Plugin install: %s", diagnostic.message)
-    return manifest
+    return {**manifest, "requires_elnox": manifest_version_floor(manifest_elnox_extension(manifest))}
 
 
 def _probe_readable(path: Path) -> None:

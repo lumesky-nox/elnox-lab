@@ -83,8 +83,8 @@ class ValidationReport:
 # ─── Static checks ───────────────────────────────────────────────────────────
 
 
-def _requires_hermes_spec_valid(spec: str) -> bool:
-    """Strictly validate a ``requires_hermes`` spec.
+def _requires_elnox_spec_valid(spec: str) -> bool:
+    """Strictly validate a ``requires_elnox`` spec.
 
     Unlike :func:`elnox_cli.plugins_manifest.version_satisfies` (permissive at load
     time), validation REJECTS clauses whose version segment doesn't parse —
@@ -117,18 +117,20 @@ def _check_manifest_fields(report: ValidationReport, manifest: dict) -> None:
         report.add("manifest fields", True, "name, version, description present")
 
 
-def _check_requires_hermes(report: ValidationReport, manifest: dict) -> None:
-    spec = str(manifest.get("requires_hermes") or "").strip()
+def _check_requires_elnox(report: ValidationReport, manifest: dict) -> None:
+    from elnox_cli.plugins_manifest import manifest_version_floor
+
+    spec = manifest_version_floor(manifest)
     if not spec:
-        report.add("requires_hermes", True, "not declared")
+        report.add("requires_elnox", True, "not declared")
         return
-    if _requires_hermes_spec_valid(spec):
-        report.add("requires_hermes", True, f"spec {spec!r} parses")
+    if _requires_elnox_spec_valid(spec):
+        report.add("requires_elnox", True, f"spec {spec!r} parses")
     else:
         report.add(
-            "requires_hermes",
+            "requires_elnox",
             False,
-            f"requires_hermes spec {spec!r} does not parse "
+            f"requires_elnox spec {spec!r} does not parse "
             "(expected e.g. \">=0.19\" or \">=0.19, <1.0\")",
         )
 
@@ -676,7 +678,7 @@ def validate_plugin_dir(
     report.add("manifest", True, "plugin.yaml parses")
 
     _check_manifest_fields(report, manifest)
-    _check_requires_hermes(report, manifest)
+    _check_requires_elnox(report, manifest)
     _check_config_spec(report, manifest)
     _check_requires_env(report, manifest)
     _check_oauth(report, manifest, plugin_dir)
@@ -826,7 +828,8 @@ def _validate_portable_plugin(report: ValidationReport, plugin_dir: Path,
         bool(name),
         "name present" if name else "plugin.json missing required 'name'",
     )
-    from elnox_cli.agent_plugins import manifest_config_schema
+    from elnox_cli.agent_plugins import manifest_config_schema, manifest_elnox_extension
+    _check_requires_elnox(report, manifest_elnox_extension(manifest))
     _check_config_spec(report, {"config_schema": manifest_config_schema(manifest)})
     for server_name, config in package.mcp_servers.items():
         if config.get("trust") == "untrusted":

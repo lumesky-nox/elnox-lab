@@ -23,7 +23,7 @@ export interface CatalogEntry {
   sha: string
   subdir: string
   version: string
-  requiresHermes: string
+  requiresElnox: string
   tags: string[]
   platforms: string[]
   requirements: string[]
@@ -181,7 +181,7 @@ function catalogEntry(kind: CatalogKind, row: any): CatalogEntry {
     sha: text(row.sha),
     subdir: text(row.subdir),
     version: text(row.version),
-    requiresHermes: text(row.requiresHermes),
+    requiresElnox: text(row.requiresElnox ?? row.requiresHermes),
     tags,
     tools,
     hooks,

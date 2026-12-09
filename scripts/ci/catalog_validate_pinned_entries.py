@@ -12,7 +12,7 @@ The supply-chain half of the plugin-catalog admission gate. For every entry path
 * a failing ``elnox plugins validate --install-deps --catalog-entry <entry>``: the entry's
   maintainer-reviewed ``reviewed_scan_findings`` leave the scan verdict at this pin exactly as they
   do for a catalog install, each one printed with its reason; one that no longer occurs warns.
-  When the entry's own ``requires_hermes``
+  When the entry's own ``requires_elnox``
   excludes the core it is validated against (an entry capped below this core loads on the older
   elnox it names, not on this one), only the capability probe, the one check that imports the
   pin on this core, may fail; every other admission check must pass, and the PASS line names the
@@ -109,7 +109,7 @@ def _substituted(output: bytes) -> str:
     return os.fsdecode(output.replace(b"\0", b"")).rstrip("\n")
 
 
-_FIELDS = ("REPO", "SHA", "SUBDIR", "ATTESTED", "DEFAULT", "PLATFORMS", "REQUIRES_HERMES", "BAD")
+_FIELDS = ("REPO", "SHA", "SUBDIR", "ATTESTED", "DEFAULT", "PLATFORMS", "REQUIRES_ELNOX", "BAD")
 # Flip to True (or pass --fail-on-default-rebuild) to make default: true venv rebuilds a hard CI error.
 _FAIL_ON_DEFAULT_PLUGIN_REBUILD = False
 
@@ -311,14 +311,14 @@ def _validate_without_load(plugin_dir: str, entry: str) -> None:
         raise EntryRejected("elnox plugins validate failed")
 
 
-def core_excluded(requires_hermes: str, version: str) -> str:
-    """Why the entry's ``requires_hermes`` excludes this core, or ``""`` when it admits it."""
+def core_excluded(requires_elnox: str, version: str) -> str:
+    """Why the entry's ``requires_elnox`` excludes this core, or ``""`` when it admits it."""
     _import_from_workspace()
     from elnox_cli.plugins_manifest import version_satisfies
 
-    if not requires_hermes or version_satisfies(requires_hermes, version):
+    if not requires_elnox or version_satisfies(requires_elnox, version):
         return ""
-    return f"the entry requires elnox {requires_hermes}; this core is {version}"
+    return f"the entry requires elnox {requires_elnox}; this core is {version}"
 
 
 def _escape_gha_property(value: str) -> str:
@@ -384,7 +384,7 @@ def validate_entry(entry: str, workroot: str, *, core_version: str,
                    fail_on_default_rebuild: bool = False) -> str:
     """Run every gate on one entry; raises EntryRejected on the first failure.
 
-    Returns why the capability probe was not required to pass (the entry's ``requires_hermes``
+    Returns why the capability probe was not required to pass (the entry's ``requires_elnox``
     excludes ``core_version``), or ``""`` when it was.
     """
     # A symlinked or missing entry file is not a catalog entry.
@@ -409,7 +409,7 @@ def validate_entry(entry: str, workroot: str, *, core_version: str,
     # Manifest schema + declared-vs-registered capability check, on this core. An entry capped
     # below it (pinned code that needs core modules this release dropped) is installed only by the
     # older elnox it names, so its import here may fail; every check that reads files still gates.
-    skipped = core_excluded(fields["REQUIRES_HERMES"], core_version)
+    skipped = core_excluded(fields["REQUIRES_ELNOX"], core_version)
     if skipped:
         _validate_without_load(plugin_dir, entry)
     elif _run(["elnox", "plugins", "validate", "--install-deps", "--catalog-entry", entry, plugin_dir],

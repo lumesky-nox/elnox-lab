@@ -14753,7 +14753,7 @@
             ],
             "default": null
           },
-          "requires_hermes": {
+          "requires_elnox": {
             "anyOf": [
               {
                 "type": "string"

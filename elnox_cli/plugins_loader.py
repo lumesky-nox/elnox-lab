@@ -304,13 +304,13 @@ def _directory_requirements(path: Path) -> tuple[str, ...]:
 
 
 def elnox_fit_error(manifest: Any) -> Optional[str]:
-    """Why this elnox is not one the plugin accepts: ``requires_hermes``, then the plugin's own
+    """Why this elnox is not one the plugin accepts: ``requires_elnox``, then the plugin's own
     requirement on ``elnox-agent``. PM's build leaves such a plugin out by the same gate
     (``pm.workspace.elnox_fit_error``), so it is skipped here rather than imported without its
     dependencies, and loads again once elnox fits."""
-    from elnox_cli.plugins_manifest import requires_hermes_error
+    from elnox_cli.plugins_manifest import requires_elnox_error
 
-    reason = requires_hermes_error(manifest)
+    reason = requires_elnox_error(manifest)
     path = getattr(manifest, "path", None)
     if reason or not path or not Path(path).is_dir():
         return reason
@@ -441,7 +441,7 @@ class PluginLoaderMixin:
             failed = next((p.manifest for p in self._plugins.values()
                            if p.error and not p.enabled and p.manifest.kind == "platform"
                            and self._platform_name_from_manifest(p.manifest) == platform_name), None)
-            # Re-gate: a placeholder (disabled, not enabled, catalog-removed) or a requires_hermes mismatch
+            # Re-gate: a placeholder (disabled, not enabled, catalog-removed) or a requires_elnox mismatch
             # carries the same error-set shape as a failed load but must never be imported.
             if failed is None or elnox_fit_error(failed) or gate_manifest(
                     failed, _get_disabled_plugins(), _get_enabled_plugins()).action not in ("defer", "load"):

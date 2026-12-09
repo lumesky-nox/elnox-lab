@@ -47,7 +47,7 @@ directory of the elnox-agent repository, declaring:
 | `category` | Browse shelf: `desktop` (default), `memory`, `platform`, `web`, `tools`, `voice`, `automation`, `models` or `general` |
 | `maintainer` | Who owns the plugin |
 | `capabilities` | Declared tools, hooks, middleware, and required env vars |
-| `requires_hermes` | Minimum elnox version, e.g. `>=0.19` (optional). Enforced: installing on an older elnox is refused with the version it needs, and `elnox plugins update` keeps the installed version until you update elnox. `search` and `info` still list the entry, marked as needing a newer elnox |
+| `requires_elnox` | Minimum elnox version, e.g. `>=0.19` (optional). Enforced: installing on an older elnox is refused with the version it needs, and `elnox plugins update` keeps the installed version until you update elnox. `search` and `info` still list the entry, marked as needing a newer elnox |
 | `platforms` | OS restrictions, empty = all (optional) |
 | `title` | Human name shown on cards, e.g. `NVIDIA App` (optional; defaults to `name`) |
 | `onboarding` | `true` offers the plugin on the desktop onboarding card, beside the hosted connectors, on the platforms it lists. Curated: official or verified entries only (optional, default `false`) |

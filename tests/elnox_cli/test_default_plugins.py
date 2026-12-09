@@ -443,7 +443,7 @@ def test_a_retry_that_removed_our_leftover_and_then_failed_stays_owed(tmp_path, 
 def test_a_version_spec_default_is_a_default_only_on_the_elnox_it_names(monkeypatch, running, is_default):
     """``default: ">=0.23.6"``: a plugin that becomes a default on the first release without its core copy. Cores
     before this field read only ``default: true``, so they skip it too (the reason the field is a spec, not a second
-    key those cores would ignore). The verdict is requires_hermes's: an unknown version (a local build) passes."""
+    key those cores would ignore). The verdict is requires_elnox's: an unknown version (a local build) passes."""
     from elnox_cli import plugins_manifest
     monkeypatch.setattr(plugins_manifest, "running_elnox_version", lambda: running)
     entry = entry_from_mapping({"name": "weixin", "repo": "https://github.com/NousResearch/hermes-official-plugins",

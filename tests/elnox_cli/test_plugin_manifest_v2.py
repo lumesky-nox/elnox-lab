@@ -417,14 +417,14 @@ class TestRequiresHermes:
         from elnox_cli.plugins_manifest import version_satisfies
         assert version_satisfies(spec, current) is expected
 
-    def test_unsatisfied_requires_hermes_skips_without_importing(self, elnox_home, monkeypatch):
-        """A too-new ``requires_hermes`` records an error and never runs register(); a satisfied one loads."""
+    def test_unsatisfied_requires_elnox_skips_without_importing(self, elnox_home, monkeypatch):
+        """A too-new ``requires_elnox`` records an error and never runs register(); a satisfied one loads."""
         import sys
         from elnox_cli import plugins_manifest
         monkeypatch.setattr(plugins_manifest, "running_elnox_version", lambda: "1.2.3")
-        _write_plugin(elnox_home / "plugins", "future", manifest_extra={"requires_hermes": ">=99.0"},
+        _write_plugin(elnox_home / "plugins", "future", manifest_extra={"requires_elnox": ">=99.0"},
                       register_body="import sys; sys._rh_future = True")
-        _write_plugin(elnox_home / "plugins", "current", manifest_extra={"requires_hermes": ">=1.2,<2"},
+        _write_plugin(elnox_home / "plugins", "current", manifest_extra={"requires_elnox": ">=1.2,<2"},
                       register_body="import sys; sys._rh_current = True")
         _enable(elnox_home, ["future", "current"])
         try:
@@ -437,6 +437,14 @@ class TestRequiresHermes:
             for attr in ("_rh_future", "_rh_current"):
                 if hasattr(sys, attr):
                     delattr(sys, attr)
+
+    def test_external_floor_cannot_be_overridden_by_native_field(self, monkeypatch):
+        from elnox_cli import plugins_manifest
+
+        monkeypatch.setattr(plugins_manifest, "running_elnox_version", lambda: "1.2.3")
+        manifest = {"requires_elnox": ">=1.2", "requires_hermes": ">=2.0"}
+
+        assert plugins_manifest.requires_elnox_error(manifest) == "requires elnox >=1.2, >=2.0, running 1.2.3"
 
 
 class TestLoadIsolation:

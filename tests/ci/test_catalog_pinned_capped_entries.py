@@ -1,4 +1,4 @@
-"""The pinned-source gate on an entry whose own ``requires_hermes`` excludes the core it validates against.
+"""The pinned-source gate on an entry whose own ``requires_elnox`` excludes the core it validates against.
 
 Linux-only like its plugin-catalog-ci.yml job: the gate runs git and ``elnox plugins validate`` under GNU ``timeout``.
 """
@@ -62,10 +62,10 @@ def pinned(tmp_path, monkeypatch):
     return origin, calls
 
 
-def _entry(tmp_path, origin, requires_hermes):
+def _entry(tmp_path, origin, requires_elnox):
     entry = tmp_path / "entry.yaml"
     entry.write_text(f"repo: {REPO_URL}\nsha: {_git(origin, 'rev-parse', 'HEAD')}\nsubdir: plugin\n"
-                     f"requires_hermes: \"{requires_hermes}\"\n", encoding="utf-8")
+                     f"requires_elnox: \"{requires_elnox}\"\n", encoding="utf-8")
     return str(entry)
 
 

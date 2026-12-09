@@ -66,7 +66,7 @@ describe('public catalog data', () => {
       maintainer: `${tier} maintainer`,
       overview: `Overview for ${tier}`,
       version: '1.2.3',
-      requiresHermes: '>=0.17',
+      requiresElnox: '>=0.17',
       platforms: ['macos', 'linux'],
       docsUrl: `https://example.com/${tier}/docs`,
       capabilities: {
@@ -90,7 +90,7 @@ describe('public catalog data', () => {
         author: row.maintainer,
         overview: row.overview,
         version: row.version,
-        requiresHermes: row.requiresHermes,
+        requiresElnox: row.requiresElnox,
         platforms: row.platforms,
         docsUrl: row.docsUrl,
         sourceUrl: row.repo,

@@ -182,13 +182,13 @@ the checkout: a plugin requirement naming `elnox-agent` (a runtime dependency in
 `pyproject.toml` or `plugin.yaml`, or an extra this install selects, such as
 `elnox-agent[web]>=0.20`) is satisfied by it, whatever its version specifier says. PM
 therefore checks that specifier itself against the running elnox version (the one
-`requires_hermes` reads), with standard PEP 440 comparison and the requirement's environment
+`requires_elnox` reads), with standard PEP 440 comparison and the requirement's environment
 marker; a requirement in an unselected extra or one whose marker is false on this machine is
 not checked, and with no known version (`unknown`) nothing is. A plugin that excludes the
-running version is treated like one whose `requires_hermes` does: enabling or installing it is
+running version is treated like one whose `requires_elnox` does: enabling or installing it is
 refused, and one already enabled is left out of the environment and skipped at load, with its
 config untouched, until elnox reaches a version it accepts. The two checks compare differently:
-`requires_hermes` compares only `major.minor.patch` (pre/post-release suffixes are dropped, and a
+`requires_elnox` compares only `major.minor.patch` (pre/post-release suffixes are dropped, and a
 clause it cannot parse passes), while a `elnox-agent` requirement is compared as any Python
 requirement would be (`>=0.27.0.post1` excludes 0.27.0). Either one can keep a plugin out.
 The generated workspace and extended lock remain

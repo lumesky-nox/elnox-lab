@@ -1389,8 +1389,8 @@ function CatalogEntryCard(props: CatalogEntryCardProps) {
             </a>
           ) : null}
 
-          {entry.requires_hermes ? (
-            <span>elnox {entry.requires_hermes}</span>
+          {entry.requires_elnox ? (
+            <span>elnox {entry.requires_elnox}</span>
           ) : null}
 
           {entry.platforms.length ? (

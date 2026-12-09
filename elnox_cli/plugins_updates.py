@@ -51,7 +51,7 @@ class CheckResult:
     latest: Optional[str] = None
     update_available: Optional[bool] = None   # None = unknown/uncheckable
     needs_fixing: Optional[str] = None        # mismatch reason when set
-    min_elnox: Optional[str] = None          # feed floor / catalog requires_hermes, if any
+    min_elnox: Optional[str] = None          # feed floor / catalog requires_elnox, if any
     reason: str = ""
 
     def to_json(self) -> dict:
@@ -141,12 +141,12 @@ def check_local_provenance(prov: Provenance) -> CheckResult:
 
 def held_for_newer_elnox(result: CheckResult) -> Optional[str]:
     """``needs elnox <spec>; this is <version>`` when the update's ``min_elnox`` (a feed floor or the
-    catalog entry's ``requires_hermes``) rejects the running elnox, else ``None``. The update path refuses
+    catalog entry's ``requires_elnox``) rejects the running elnox, else ``None``. The update path refuses
     such an update, so listings name it as waiting on a elnox update instead of offering it."""
     if not result.min_elnox:
         return None
-    from elnox_cli.plugins_manifest import requires_hermes_error, running_elnox_version
-    if not requires_hermes_error({"requires_hermes": result.min_elnox}):
+    from elnox_cli.plugins_manifest import requires_elnox_error, running_elnox_version
+    if not requires_elnox_error({"requires_elnox": result.min_elnox}):
         return None
     return f"needs elnox {result.min_elnox}; this is {running_elnox_version()}"
 
@@ -179,7 +179,7 @@ def check_provenanced(
             return result
         result.latest = entry.sha
         result.update_available = result.current != entry.sha
-        result.min_elnox = entry.requires_hermes or None
+        result.min_elnox = entry.requires_elnox or None
         return result
     result = check_local_provenance(prov)
     if result.reason or result.needs_fixing:

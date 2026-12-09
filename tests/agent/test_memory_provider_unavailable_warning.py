@@ -161,7 +161,7 @@ def test_a_provider_pm_leaves_out_for_its_elnox_requirement_is_not_sent_to_pm_re
     so `elnox pm repair` can never install its dependencies: say why instead."""
     from elnox_cli import plugins_manifest
     monkeypatch.setattr(plugins_manifest, "running_elnox_version", lambda: "1.0.0")  # the test env has none
-    _lost_deps_provider("needsnewer", "requires_hermes: \">=999\"\n")
+    _lost_deps_provider("needsnewer", "requires_elnox: \">=999\"\n")
     said: list[str] = []
 
     assert agent_init.resolve_memory_provider("needsnewer", say=said.append) is None

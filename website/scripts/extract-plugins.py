@@ -38,6 +38,8 @@ from urllib.parse import urlsplit
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 import elnox_yaml as yaml
+from elnox_cli.plugin_catalog import is_upstream_official_collection
+from elnox_cli.plugins_manifest import manifest_version_floor
 
 DEFAULT_CATALOG_DIR = REPO_ROOT / "plugin-catalog"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "website" / "static" / "api"
@@ -243,6 +245,8 @@ def load_catalog_entries(catalog_dir: Path, stars: dict[str, int] | None = None,
         if not SHA_RE.match(sha):
             _log(f"skipping {path.name} ({name}): sha is not a 40-hex commit pin")
             continue
+        if is_upstream_official_collection(repo):
+            continue
 
         tier = str(raw.get("tier") or "community").strip().lower()
         if tier not in CATALOG_TIERS:
@@ -264,7 +268,7 @@ def load_catalog_entries(catalog_dir: Path, stars: dict[str, int] | None = None,
             "category": category,
             "maintainer": str(raw.get("maintainer") or "").strip(),
             "subdir": subdir,
-            "requiresHermes": str(raw.get("requires_hermes") or "").strip(),
+            "requiresElnox": manifest_version_floor(raw),
             "platforms": _str_list(raw.get("platforms")),
             "capabilities": _normalize_capabilities(raw.get("capabilities")),
             "docsUrl": _cosmetic(raw.get("docs_url"), _is_https_url, path.name, name, "docs_url"),
@@ -324,7 +328,12 @@ def load_raw_entries(catalog_dir: Path) -> list[dict]:
             raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         except (yaml.YAMLError, OSError):
             continue
-        if isinstance(raw, dict) and raw.get("name") and raw.get("repo") and raw.get("sha"):
+        if (isinstance(raw, dict) and raw.get("name") and raw.get("repo") and raw.get("sha")
+                and not is_upstream_official_collection(str(raw["repo"]))):
+            floor = manifest_version_floor(raw)
+            raw.pop("requires_hermes", None)
+            if floor:
+                raw["requires_elnox"] = floor
             entries.append(raw)
     return entries
 

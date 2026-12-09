@@ -65,7 +65,7 @@ def test_valid_entry_is_extracted_with_install_command(mod, tmp_path):
         "example-plugin",
         tier="official",
         docs_url="https://example.com/docs",
-        requires_hermes=">=0.19",
+        requires_elnox=">=0.19",
         platforms=["linux"],
         capabilities={
             "provides_tools": ["do_thing"],
@@ -85,7 +85,7 @@ def test_valid_entry_is_extracted_with_install_command(mod, tmp_path):
     assert e["shaShort"] == "38fe0fb"
     assert e["tier"] == "official"
     assert e["maintainer"] == "Example"
-    assert e["requiresHermes"] == ">=0.19"
+    assert e["requiresElnox"] == ">=0.19"
     assert e["platforms"] == ["linux"]
     assert e["docsUrl"] == "https://example.com/docs"
     assert e["capabilities"]["providesTools"] == ["do_thing"]

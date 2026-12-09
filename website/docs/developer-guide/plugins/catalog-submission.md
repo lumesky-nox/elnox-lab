@@ -38,7 +38,7 @@ for word, and a test fails the build if the two drift apart.
   elnox plugins validate /path/to/your-plugin --install-deps
   ```
 
-  It checks the manifest and `requires_hermes`, that the plugin loads, that the
+  It checks the manifest and `requires_elnox`, that the plugin loads, that the
   `capabilities` you declare match what it registers, `config_schema` and
   `requires_env`, Python dependencies against elnox's core constraints, the
   install security scan, and the `desktop surface` and `no core override`
@@ -197,19 +197,18 @@ the same file. The README at the pinned commit renders there by default, and
    long-running background processes, stored credentials. Telemetry and usage
    reporting are opt-in. Reviewers summarise these as disclosure lines on the
    entry PR; undisclosed behaviour found in review is a request for changes.
-14. **Compatibility metadata is truthful.** `requires_hermes` is a SemVer floor
+14. **Compatibility metadata is truthful.** `requires_elnox` is a SemVer floor
    (`">=0.21.5"`), never a CalVer date, and never newer than the current release.
-   The entry's `requires_hermes` is enforced: an install by catalog name refuses
+   The entry's `requires_elnox` is enforced: an install by catalog name refuses
    on a elnox it rejects, and `elnox plugins update` keeps an installed plugin
    at its current pin until elnox is updated. Declare the same floor in
    `plugin.yaml` as well, because older elnox versions enforce only that one
    (the loader skips the plugin when it does not match). A portable package
-   (`plugin.json`) has no `requires_hermes` field, so the catalog entry's
-   `requires_hermes` is its only floor: set one when the package needs a recent
-   elnox (a server declaration key an older release ignores). `version` matches the
+   (`plugin.json`) can use `requires_elnox` inside `extensions.io.github.lumesky-nox.elnox`.
+   Keep the catalog floor as well for catalog installs and updates. `version` matches the
    pinned code, and Python dependencies resolve under elnox's core constraints
    (`elnox plugins validate --install-deps` is what CI runs, on the PR's own elnox;
-   for an entry whose `requires_hermes` excludes that elnox, such as a cap below it,
+   for an entry whose `requires_elnox` excludes that elnox, such as a cap below it,
    only the capability probe that imports the plugin may fail there, and every other
    check still has to pass).
 15. **No skins or forks of bundled plugins.** A change to a bundled plugin is a

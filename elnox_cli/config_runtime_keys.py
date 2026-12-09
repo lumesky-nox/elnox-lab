@@ -9,7 +9,7 @@ Four owners supply them:
 * Core-owned unseeded keys outside that table, each listed with its reader (:data:`CORE_RUNTIME_KEYS`).
 * MoA preset fields under any preset name (:func:`elnox_cli.moa_config.is_preset_field_path`). Only a
   preset's own fields and its aggregator slot fields qualify, not arbitrary descendants of ``moa.presets``.
-* ACTIVE plugins: a ``config_keys`` list in ``plugin.yaml`` (or ``extensions.com.nousresearch.elnox``
+* ACTIVE plugins: a ``config_keys`` list in ``plugin.yaml`` (or ``extensions.io.github.lumesky-nox.elnox``
   in a portable ``plugin.json``) names core-section paths the plugin's code reads, e.g.
   ``memory.mem0``. Plugins are found and gated by the loader's own discovery
   (``plugins_discovery``), plus the memory provider ``memory.provider`` selects. A declared path is
@@ -75,7 +75,7 @@ def _active_manifests() -> Iterator:
         _get_disabled_plugins, _get_enabled_plugins, collect_directory_manifests, discover_entrypoint_manifests,
         gate_manifest, resolve_manifest_winners,
     )
-    from elnox_cli.plugins_manifest import manifest_key, requires_hermes_error
+    from elnox_cli.plugins_manifest import manifest_key, requires_elnox_error
 
     manifests = collect_directory_manifests()
     # Same merge as PluginManager._discover_and_load_inner: a directory install keeps its identity.
@@ -84,7 +84,7 @@ def _active_manifests() -> Iterator:
     disabled, enabled = _get_disabled_plugins(), _get_enabled_plugins()
     for manifest in resolve_manifest_winners(manifests).values():
         verdict = gate_manifest(manifest, disabled, enabled)
-        if (verdict.action != "placeholder" or verdict.enabled) and requires_hermes_error(manifest) is None:
+        if (verdict.action != "placeholder" or verdict.enabled) and requires_elnox_error(manifest) is None:
             yield manifest
     memory = _selected_memory_provider_manifest()
     if memory is not None:

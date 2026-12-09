@@ -139,19 +139,18 @@ meaningful:
    long-running background processes, stored credentials. Telemetry and usage
    reporting are opt-in. Reviewers summarise these as disclosure lines on the
    entry PR; undisclosed behaviour found in review is a request for changes.
-14. **Compatibility metadata is truthful.** `requires_hermes` is a SemVer floor
+14. **Compatibility metadata is truthful.** `requires_elnox` is a SemVer floor
    (`">=0.21.5"`), never a CalVer date, and never newer than the current release.
-   The entry's `requires_hermes` is enforced: an install by catalog name refuses
+   The entry's `requires_elnox` is enforced: an install by catalog name refuses
    on a elnox it rejects, and `elnox plugins update` keeps an installed plugin
    at its current pin until elnox is updated. Declare the same floor in
    `plugin.yaml` as well, because older elnox versions enforce only that one
    (the loader skips the plugin when it does not match). A portable package
-   (`plugin.json`) has no `requires_hermes` field, so the catalog entry's
-   `requires_hermes` is its only floor: set one when the package needs a recent
-   elnox (a server declaration key an older release ignores). `version` matches the
+   (`plugin.json`) can use `requires_elnox` inside `extensions.io.github.lumesky-nox.elnox`.
+   Keep the catalog floor as well for catalog installs and updates. `version` matches the
    pinned code, and Python dependencies resolve under elnox's core constraints
    (`elnox plugins validate --install-deps` is what CI runs, on the PR's own elnox;
-   for an entry whose `requires_hermes` excludes that elnox, such as a cap below it,
+   for an entry whose `requires_elnox` excludes that elnox, such as a cap below it,
    only the capability probe that imports the plugin may fail there, and every other
    check still has to pass).
 15. **No skins or forks of bundled plugins.** A change to a bundled plugin is a
@@ -230,7 +229,7 @@ tier: community             # official | verified | community (default community
                             # official and verified are set by Nous maintainers only
 category: memory            # desktop | memory | platform | web | tools | voice | automation | models | general
                             # (default desktop) — used by catalog clients for grouping
-requires_hermes: ">=0.19"   # optional; enforced at install and update (also declare it in plugin.yaml)
+requires_elnox: ">=0.19"   # optional; enforced at install and update (also declare it in plugin.yaml)
 docs_url: ""                # optional
 version: "1.4.0"            # optional human label for the sha (quote it); shown as "1.4.0 @ abcd1234"
 image: ""                   # optional https image on a GitHub host, 2:1 (e.g. 1200x600), e.g.
@@ -309,9 +308,9 @@ enables it automatically:
   before this rule install it anyway, so give such an entry a version spec
   instead of `true`: `default: ">=0.23.6"` (the first release without the
   platform) is a default only on elnox 0.23.6 or newer, judged like
-  `requires_hermes` (a build with an unknown version passes). Cores older than
+  `requires_elnox` (a build with an unknown version passes). Cores older than
   the spec form read only `default: true`, so they skip it. Keep the entry's
-  `requires_hermes` at the plugin's real floor: that one gates every install,
+  `requires_elnox` at the plugin's real floor: that one gates every install,
   including the move of an existing user's setup off a core that dropped the
   platform before the release that `default` names.
 

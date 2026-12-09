@@ -161,7 +161,7 @@
     "assistant.catalogInstall.phase.python_packages",
     "assistant.catalogInstall.preparing",
     "assistant.catalogInstall.requirementsLabel",
-    "assistant.catalogInstall.requiresHermes",
+    "assistant.catalogInstall.requiresElnox",
     "assistant.catalogInstall.scan.failed",
     "assistant.catalogInstall.scan.passed",
     "assistant.catalogInstall.scan.warnings",

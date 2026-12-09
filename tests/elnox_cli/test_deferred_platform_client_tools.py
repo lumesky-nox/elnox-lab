@@ -458,7 +458,7 @@ class TestDeferredPlatformToolPreregistration:
             mgr._gate_manifest(manifest, {"probeplat-platform"}, None)
             assert mgr.rearm_failed_platform("probeplat") is False
         with monkeypatch.context() as m:  # nor one built for another elnox version
-            m.setattr("elnox_cli.plugins_manifest.requires_hermes_error", lambda _manifest: "needs newer elnox")
+            m.setattr("elnox_cli.plugins_manifest.requires_elnox_error", lambda _manifest: "needs newer elnox")
             assert mgr.rearm_failed_platform("probeplat") is False
 
         from elnox_cli import plugins_loader

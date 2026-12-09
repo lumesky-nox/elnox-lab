@@ -89,7 +89,7 @@ export function CatalogDetail({
 
   const metadata = [
     [c.platforms, entry.platforms.join(', ')],
-    [c.requires, entry.requiresHermes ? `elnox ${entry.requiresHermes}` : ''],
+    [c.requires, entry.requiresElnox ? `elnox ${entry.requiresElnox}` : ''],
     [c.pinned, entry.sha ? <code>{entry.sha.slice(0, 8)}</code> : '']
   ] as [string, ReactNode][]
 

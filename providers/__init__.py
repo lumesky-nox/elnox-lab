@@ -698,11 +698,11 @@ def _import_plugin_dir(plugin_dir: Path, source: str, *, home_key: str = "") -> 
     if source != "bundled":
         if _plugin_recalled(plugin_dir):
             return
-        floor = _manifest_field(plugin_dir, "requires_hermes")
-        if floor:
-            from elnox_cli.plugins_manifest import requires_hermes_error
+        floors = {key: _manifest_field(plugin_dir, key) for key in ("requires_elnox", "requires_hermes")}
+        if any(floors.values()):
+            from elnox_cli.plugins_manifest import requires_elnox_error
 
-            reason = requires_hermes_error({"requires_hermes": floor})
+            reason = requires_elnox_error(floors)
             if reason:
                 logger.warning("Refusing to load provider plugin '%s' — %s", plugin_dir.name, reason)
                 _note_load_result(plugin_dir, RuntimeError(reason))

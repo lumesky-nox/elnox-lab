@@ -684,7 +684,7 @@ def core_requirement_error(declaration, extras: Iterable[str] | None = None,
     specifier. So the specifier is judged here, PEP 440 like any requirement, under *extras*
     (the core extras the build selects; ``None`` reads the recorded selection) and the markers
     of *target* (the installing interpreter; ``None`` is this process, which the loader runs
-    in). The identity is the one ``requires_hermes`` reads (the committed pyproject version is
+    in). The identity is the one ``requires_elnox`` reads (the committed pyproject version is
     a placeholder); with none (``unknown``) nothing is judged. It is read only for a plugin
     that names core: the read walks git, and every plugin passes here at startup.
     """
@@ -720,13 +720,13 @@ def core_requirement_error(declaration, extras: Iterable[str] | None = None,
 
 
 def elnox_fit_error(declaration, extras: Iterable[str] | None = None) -> Optional[str]:
-    """Why this elnox is not one the plugin accepts: its ``requires_hermes`` or an applicable
+    """Why this elnox is not one the plugin accepts: its ``requires_elnox`` or an applicable
     ``elnox-agent`` requirement rejects the running version. Either verdict is only as good as
     our version identity, so a selected misfit sits out of the build (config untouched) and
     rejoins once it flips; admission refuses it."""
-    from elnox_cli.plugins_manifest import requires_hermes_error
+    from elnox_cli.plugins_manifest import requires_elnox_error
 
-    return requires_hermes_error(declaration.manifest) or core_requirement_error(declaration, extras)
+    return requires_elnox_error(declaration.manifest) or core_requirement_error(declaration, extras)
 
 
 def _project_member_metadata(document: dict, declaration, name: str | None, extras: Iterable[str],

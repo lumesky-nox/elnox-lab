@@ -16,8 +16,9 @@ def _plugin_server_rows(
 ) -> list[dict]:
     if not portable or plugin_dir is None:
         return []
-    package = _tools_mod("elnox_cli.agent_plugins").load_agent_plugin(plugin_dir, plugin_dir)
-    namespace = package.manifest.get("extensions", {}).get("com.nousresearch.elnox", {})
+    agent_plugins = _tools_mod("elnox_cli.agent_plugins")
+    package = agent_plugins.load_agent_plugin(plugin_dir, plugin_dir)
+    namespace = agent_plugins.manifest_elnox_extension(package.manifest)
     declared = namespace.get("servers", {})
     if not isinstance(declared, dict):
         return []

@@ -26,7 +26,7 @@
   "assistant.catalogInstall.phase.downloading": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "assistant.catalogInstall.phase.loading_tools": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "assistant.catalogInstall.phase.python_packages": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
-  "assistant.catalogInstall.requiresHermes": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
+  "assistant.catalogInstall.requiresElnox": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "assistant.catalogInstall.serverNotConnected": ["ar","de","es","fr","ja","ru","zh","zh-hant"],
   "assistant.clarify.noAnswer": ["ar"],
   "assistant.clarify.notDelivered": ["ar"],

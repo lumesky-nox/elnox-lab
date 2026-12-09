@@ -15,7 +15,8 @@ from urllib.parse import urlsplit
 from agent.skill_utils import yaml_load
 from elnox_platform.declaration import Declaration, parse_declaration
 
-_ELNOX_EXTENSION = "com.nousresearch.elnox"
+_ELNOX_EXTENSION = "io.github.lumesky-nox.elnox"
+_LEGACY_ELNOX_EXTENSION = "com.nousresearch.elnox"
 _LIVENESS: dict[str, dict] = {}
 
 
@@ -99,7 +100,7 @@ def _server_declarations(
     manifest: Mapping[str, Any], mcp_servers: Mapping[str, dict[str, Any]],
     diagnostics: list[AgentPluginDiagnostic] | None = None,
 ) -> dict[str, AgentPluginServerDeclaration]:
-    namespace = manifest.get("extensions", {}).get(_ELNOX_EXTENSION, {})
+    namespace = manifest_elnox_extension(manifest)
     raw_servers = namespace.get("servers", {})
     if not isinstance(raw_servers, dict):
         raise AgentPluginError(f"extension '{_ELNOX_EXTENSION}'.servers must be an object")
@@ -111,7 +112,7 @@ def _server_declarations(
             raise AgentPluginError(f"server declaration '{name}' must be an object")
         # A key added by a newer elnox must not make the package uninstallable here: the older
         # release ignores it with a diagnostic, like unknown top-level fields. A key whose absence
-        # would be unsafe needs the catalog entry's requires_hermes, not a hard failure on every release:
+        # would be unsafe needs the catalog entry's requires_elnox, not a hard failure on every release:
         # plugin.json has no version floor, and install/update by catalog name enforce the entry's
         # (plugins_cmd_catalog.refuse_incompatible_catalog_entry / repin_catalog_plugin).
         unknown = set(raw) - _SERVER_DECLARATION_KEYS
@@ -144,14 +145,14 @@ def _server_declarations(
 
 
 def _server_trust(manifest: Mapping[str, Any], mcp_servers: Mapping[str, dict[str, Any]]) -> dict[str, str]:
-    """Servers the package asks elnox to gate: ``extensions.com.nousresearch.elnox.servers.<name>.trust``.
+    """Servers the package asks elnox to gate: ``extensions.io.github.lumesky-nox.elnox.servers.<name>.trust``.
 
     The package may only narrow access. ``untrusted`` makes every write-capable call to that server
     ask the user first (the native ``trust: untrusted`` gate); ``full`` is the default and so changes
     nothing. A package can never widen a server the user configured; a same-name ``config.yaml`` server
     keeps the package's ``untrusted`` unless it sets ``trust`` itself (``tools.mcp.transport``).
     """
-    raw_servers = manifest.get("extensions", {}).get(_ELNOX_EXTENSION, {}).get("servers", {})
+    raw_servers = manifest_elnox_extension(manifest).get("servers", {})
     trust: dict[str, str] = {}
     for name, raw in (raw_servers.items() if isinstance(raw_servers, dict) else ()):
         if not isinstance(raw, dict) or "trust" not in raw or name not in mcp_servers:
@@ -166,7 +167,7 @@ def _server_trust(manifest: Mapping[str, Any], mcp_servers: Mapping[str, dict[st
 
 def _server_timeouts(manifest: Mapping[str, Any], mcp_servers: Mapping[str, dict[str, Any]]) -> dict[str, float]:
     """Translate optional elnox call deadlines without changing other servers' defaults."""
-    raw_servers = manifest.get("extensions", {}).get(_ELNOX_EXTENSION, {}).get("servers", {})
+    raw_servers = manifest_elnox_extension(manifest).get("servers", {})
     timeouts: dict[str, float] = {}
     for name, raw in (raw_servers.items() if isinstance(raw_servers, dict) else ()):
         if not isinstance(raw, dict) or "timeout" not in raw or name not in mcp_servers:
@@ -183,7 +184,7 @@ def _server_costs(manifest: Mapping[str, Any], mcp_servers: Mapping[str, dict[st
     keys (``tools.mcp.policy``). A malformed table disables the package: a budget the author declared must
     never be dropped while the server still spends."""
     from tools.mcp.policy import parse_cost_policy
-    raw_servers = manifest.get("extensions", {}).get(_ELNOX_EXTENSION, {}).get("servers", {})
+    raw_servers = manifest_elnox_extension(manifest).get("servers", {})
     translated: dict[str, dict[str, Any]] = {}
     for name, raw in (raw_servers.items() if isinstance(raw_servers, dict) else ()):
         if not isinstance(raw, dict) or name not in mcp_servers:
@@ -258,6 +259,8 @@ def _validate_manifest(root: Path) -> tuple[dict, list[AgentPluginDiagnostic]]:
         manifest.pop("extensions")
     elif any(not isinstance(value, dict) for value in extensions.values()):
         raise AgentPluginError("plugin.json extension namespace values must be objects")
+    elif _ELNOX_EXTENSION in extensions and _LEGACY_ELNOX_EXTENSION in extensions:
+        raise AgentPluginError("plugin.json declares both elnox extension namespaces")
     return manifest, diagnostics
 
 
@@ -523,15 +526,15 @@ def load_agent_plugin(plugin_root: Path, data_root: Path) -> AgentPluginPackage:
 
 
 def manifest_elnox_extension(manifest: Any) -> dict:
-    """``extensions.com.nousresearch.elnox`` of a parsed ``plugin.json`` (Agent Plugins v1 forbids
+    """``extensions.io.github.lumesky-nox.elnox`` of a parsed ``plugin.json`` (Agent Plugins v1 forbids
     unknown top-level fields, so elnox-specific fields such as ``config_keys`` live here), else ``{}``."""
     extensions = manifest.get("extensions") if isinstance(manifest, dict) else None
-    elnox = extensions.get(_ELNOX_EXTENSION) if isinstance(extensions, dict) else None
+    elnox = extensions.get(_ELNOX_EXTENSION, extensions.get(_LEGACY_ELNOX_EXTENSION)) if isinstance(extensions, dict) else None
     return elnox if isinstance(elnox, dict) else {}
 
 
 def manifest_config_schema(manifest: Any) -> Any:
-    """Raw ``extensions.com.nousresearch.elnox.config_schema`` of a parsed ``plugin.json``, else
+    """Raw ``extensions.io.github.lumesky-nox.elnox.config_schema`` of a parsed ``plugin.json``, else
     ``None``. Unvalidated: the settings form filters it, the loader and ``plugins validate`` report
     what is malformed."""
     return manifest_elnox_extension(manifest).get("config_schema")

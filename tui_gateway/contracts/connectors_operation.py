@@ -172,7 +172,7 @@ class ConnectionOperationTarget(Payload):
     subdir: str | None = None
     scan: CatalogScan | None = None
     # The elnox version range the plugin needs; its env vars ride in ``required_env``.
-    requires_hermes: str | None = None
+    requires_elnox: str | None = None
     has_desktop_half: bool | None = None
     # The profile the row installs into; absent when the chat's home is no named profile.
     target_profile: str | None = None

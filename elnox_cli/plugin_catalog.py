@@ -66,12 +66,12 @@ def is_https_url(url: str) -> bool:
         return False
     return parts.scheme == "https" and bool((parts.hostname or "").strip())
 _NAME_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
-# One clause of a ``default: ">=X"`` spec: the validator's requires_hermes comparator, so a typo is no default.
+# One clause of a ``default: ">=X"`` spec: the validator's requires_elnox comparator, so a typo is no default.
 _DEFAULT_SPEC_CLAUSE_RE = re.compile(r"^\s*(>=|<=|==|!=|>|<)\s*\d+(\.\d+)*\s*$")
 
 
 def _default_here(raw: Any) -> bool:
-    """``default: true``, or ``default: ">=X"``: a default from elnox X on, judged like ``requires_hermes`` (an
+    """``default: true``, or ``default: ">=X"``: a default from elnox X on, judged like ``requires_elnox`` (an
     unknown version passes). Cores before the spec form read only ``true``, so they skip the entry: that is how a
     plugin replacing a platform those cores still bundle becomes a default only on the release that drops it."""
     if raw is True:
@@ -79,8 +79,8 @@ def _default_here(raw: Any) -> bool:
     if not isinstance(raw, str) or not raw.strip() or not all(
             _DEFAULT_SPEC_CLAUSE_RE.match(clause) for clause in raw.split(",")):
         return False
-    from elnox_cli.plugins_manifest import requires_hermes_error
-    return requires_hermes_error({"requires_hermes": raw}) is None
+    from elnox_cli.plugins_manifest import requires_elnox_error
+    return requires_elnox_error({"requires_elnox": raw}) is None
 
 
 @dataclass
@@ -123,7 +123,7 @@ class PluginCatalogEntry:
     maintainer: str
     tier: str = "community"
     category: str = "desktop"
-    requires_hermes: str = ""
+    requires_elnox: str = ""
     subdir: str = ""
     docs_url: str = ""
     version: str = ""            # human label for the pinned sha ("1.4.0"); cosmetic, never parsed
@@ -150,7 +150,7 @@ class PluginCatalogEntry:
         return {
             "name": self.name, "repo": self.repo, "sha": self.sha, "description": self.description,
             "maintainer": self.maintainer, "tier": self.tier, "category": self.category,
-            "requires_hermes": self.requires_hermes,
+            "requires_elnox": self.requires_elnox,
             "subdir": self.subdir, "docs_url": self.docs_url, "version": self.version, "image": self.image,
             "screenshots": list(self.screenshots), "readme": self.readme,
             "platforms": list(self.platforms), "title": self.title, "onboarding": self.onboarding,
@@ -252,11 +252,13 @@ def entry_from_mapping(data: Any, label: str) -> Optional[PluginCatalogEntry]:
     screenshots = [s for s in _str_list(data.get("screenshots")) if is_allowed_image_url(s)]
     if len(screenshots) != len(_str_list(data.get("screenshots"))):
         logger.warning("Plugin catalog: %s: ignoring screenshots off GitHub hosts", label)
+    from elnox_cli.plugins_manifest import manifest_version_floor
+
     return PluginCatalogEntry(
         name=name, repo=repo, sha=sha,
         description=str(data.get("description") or "").strip(),
         maintainer=str(data.get("maintainer") or "").strip(), tier=tier, category=category,
-        requires_hermes=str(data.get("requires_hermes") or "").strip(),
+        requires_elnox=manifest_version_floor(data),
         subdir=str(data.get("subdir") or "").strip(), docs_url=docs_url,
         version=version, image=image, screenshots=screenshots, readme=data.get("readme") is not False,
         platforms=_str_list(data.get("platforms")),
@@ -324,7 +326,7 @@ def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]
             continue
         data = _read_yaml(path)
         entry = entry_from_mapping(data, str(path)) if data is not None else None
-        if entry is not None and _normalize_repo(entry.repo) != _UPSTREAM_OFFICIAL_COLLECTION:
+        if entry is not None and not is_upstream_official_collection(entry.repo):
             entries.append(entry)
     return entries
 
@@ -376,6 +378,10 @@ def _normalize_repo(url: str) -> str:
     host = host.lower().removeprefix("www.")
     path = path.strip("/").removesuffix(".git").rstrip("/").lower()
     return f"{host}/{path}" if host else path
+
+
+def is_upstream_official_collection(repo: str) -> bool:
+    return _normalize_repo(repo) == _UPSTREAM_OFFICIAL_COLLECTION
 
 
 def find_removed(name_or_repo: str, catalog_dir: Optional[Path] = None) -> Optional[RemovedEntry]:
@@ -550,7 +556,7 @@ def entries_from_live_payload(data: Any) -> Optional[list[PluginCatalogEntry]]:
         return None
     entries = [e for i, raw in enumerate(raw_entries)
                if (e := entry_from_mapping(raw, f"cached plugin catalog#{i}")) is not None
-               and _normalize_repo(e.repo) != _UPSTREAM_OFFICIAL_COLLECTION]
+               and not is_upstream_official_collection(e.repo)]
     if not entries:
         return None
     in_tree = {e.name: e for e in load_catalog()}
@@ -642,8 +648,8 @@ def entry_capability_summary(entry: PluginCatalogEntry) -> str:
     bits.append(f"This plugin {'; '.join(parts) if parts else 'declares no tools, hooks, middleware, or env vars'}.")
     if entry.platforms:
         bits.append(f"Platforms: {', '.join(entry.platforms)}.")
-    if entry.requires_hermes:
-        bits.append(f"Requires elnox {entry.requires_hermes}.")
+    if entry.requires_elnox:
+        bits.append(f"Requires elnox {entry.requires_elnox}.")
     if entry.known_issues:
         # #124058: informational — the catalog documents traps (unsupported
         # install-method/mode combinations); surface them at install prompts

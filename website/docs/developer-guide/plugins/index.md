@@ -133,7 +133,7 @@ write-capable call instead of relying on the skill's instructions alone:
 ```json
 {
   "extensions": {
-    "com.nousresearch.elnox": {
+    "io.github.lumesky-nox.elnox": {
       "servers": {
         "trade": { "trust": "untrusted" }
       }
@@ -162,7 +162,7 @@ with the chat's running total, and a call that would take the chat past
 ```json
 {
   "extensions": {
-    "com.nousresearch.elnox": {
+    "io.github.lumesky-nox.elnox": {
       "servers": {
         "renders": {
           "trust": "untrusted",
@@ -195,7 +195,7 @@ A long-running server can also declare a elnox-specific tool-call `timeout`
 ```json
 {
   "extensions": {
-    "com.nousresearch.elnox": {
+    "io.github.lumesky-nox.elnox": {
       "servers": { "analysis": { "timeout": 1000 } }
     }
   }
@@ -214,10 +214,10 @@ A server entry key this elnox does not know (one a newer release added) is
 ignored with a warning, which `elnox plugins validate` lists, and the package
 still installs. Releases from before this rule reject the package instead, and a
 release that ignores a key may behave less safely than intended, so declare a new
-key together with a catalog `requires_hermes` floor. `plugin.json` has no
-`requires_hermes` field, so that catalog floor is a portable package's only one: an install by
-catalog name refuses on an older elnox, and `elnox plugins update` keeps the
-installed pin until elnox is updated.
+key together with a catalog `requires_elnox` floor. A portable package can also
+declare `requires_elnox` inside `extensions.io.github.lumesky-nox.elnox` for direct
+installs and discovery. An install by catalog name applies the catalog floor too,
+and `elnox plugins update` keeps the installed pin when the version is too old.
 
 An explicit per-server MCP call budget also reaches elnox' outer tool executor. A call
 whose budget exceeds the shared concurrent-batch deadline becomes a sequential
@@ -807,7 +807,7 @@ this elnox understands still loads with a warning.
 | `python_dependencies` | list of str | Declared Python requirements (e.g. `"requests>=2.0,<3"`). Installation requests consent; enabling admits the candidate through PM with the existing core, extras, and enabled-plugin union. Successful preparation publishes the environment and configuration transactionally; failure preserves the previous selection and enabled set. Declining leaves the installed plugin disabled. Pin upper bounds. |
 | `python_runtime` | str | `external` — the plugin manages its own interpreter/venv (sidecar pattern); elnox installs nothing and leaves any `pyproject.toml` alone. |
 | `config_schema` | mapping | JSON-schema-ish description of keys under `plugins.entries.<id>.settings`: `api_url: {type: str, default: "", description: "...", required: false}`. Validated at load; mismatches log actionable warnings naming the key and expected type — never load failures. Types: `str`, `int`, `float`, `bool`, `list`, `dict` (plus JSON-schema aliases) and `secret`. Also drives the settings form in the Desktop Plugins tab — see [Settings form in the Desktop](#settings-form-in-the-desktop). |
-| `config_keys` | list | Dotted paths in elnox' own config sections that your code reads (e.g. `memory.mem0`). Each path covers itself and everything below it, so `elnox config get/set` recognizes those keys instead of warning "not a recognized config key", but only while the plugin is active (enabled, or the selected `memory.provider`). A path must be at least two segments deep, and paths elnox already defines are ignored, so a declaration never hides a typo elsewhere in the section. Settings for your plugin alone belong in `config_schema`; use this only for a core section your plugin reads. Portable `plugin.json` packages put it under `extensions."com.nousresearch.elnox".config_keys`. |
+| `config_keys` | list | Dotted paths in elnox' own config sections that your code reads (e.g. `memory.mem0`). Each path covers itself and everything below it, so `elnox config get/set` recognizes those keys instead of warning "not a recognized config key", but only while the plugin is active (enabled, or the selected `memory.provider`). A path must be at least two segments deep, and paths elnox already defines are ignored, so a declaration never hides a typo elsewhere in the section. Settings for your plugin alone belong in `config_schema`; use this only for a core section your plugin reads. Portable `plugin.json` packages put it under `extensions."io.github.lumesky-nox.elnox".config_keys`. |
 | `license` | str | SPDX-style license id (e.g. `MIT`). |
 | `homepage` | str | Project URL. |
 | `tags` | list of str | Free-form discovery tags (e.g. `[gateway, telegram]`). |
@@ -841,7 +841,7 @@ active plugin requests consent against its staged declaration before publication
 A refusal preserves the installed plugin and selected environment.
 
 The installer and PM admission reject unsupported `manifest_version` values
-and unmet `requires_hermes` constraints before publication.
+and unmet `requires_elnox` constraints before publication.
 :::
 
 ### Python dependencies
@@ -1252,7 +1252,7 @@ vendor namespace, since Agent Plugins v1 rejects unknown top-level fields:
 ```json
 {
   "extensions": {
-    "com.nousresearch.elnox": {
+    "io.github.lumesky-nox.elnox": {
       "config_schema": {
         "api_key": { "type": "secret", "env": "MY_PLUGIN_API_KEY" },
         "show_chip": { "type": "bool", "default": true, "label": "Show the status-bar chip" }
