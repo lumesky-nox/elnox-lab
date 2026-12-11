@@ -77,7 +77,7 @@ vi.mock('electron', () => {
   }
 
   return {
-    app: { getPath: () => '/nonexistent-hermes-test', isReady: () => true },
+    app: { getPath: () => '/nonexistent-elnox-test', isReady: () => true },
     BrowserWindow: FakeWindow,
     net: {},
     session: {
@@ -92,7 +92,7 @@ vi.mock('electron', () => {
 const { fetchLinkTitle } = await import('./link-metadata')
 
 const curlReply = (status: number, location: string) =>
-  `\nhermes-content-type:text/html\nhermes-url-effective:x\nhermes-url-redirect:${location}\nhermes-http-code:${status}`
+  `\nelnox-content-type:text/html\nelnox-url-effective:x\nelnox-url-redirect:${location}\nelnox-http-code:${status}`
 
 const hookVerdict = (url: string) =>
   new Promise<boolean>(resolve => h.hook!({ resourceType: 'mainFrame', url }, ({ cancel }) => resolve(cancel)))

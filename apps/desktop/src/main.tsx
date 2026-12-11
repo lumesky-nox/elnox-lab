@@ -38,7 +38,6 @@ import { HapticsProvider } from './components/haptics-provider'
 import { RootTooltipProvider } from './components/ui/tooltip'
 import { ProfileI18nProvider as I18nProvider } from './i18n/profile-provider'
 import { installClipboardShim } from './lib/clipboard'
-import { listenForCloudSignIn } from './lib/cloud-signin'
 import { installImeEscapeGuard } from './lib/ime'
 import { installPortalBootAttributes } from './lib/portal-boot'
 import { queryClient } from './lib/query-client'
@@ -50,14 +49,12 @@ import { installBrowserTabTitle } from './store/browser-tab-title'
 import { installShellAttribute } from './store/shell-variant'
 import { installSidebarSnapshotBoot } from './store/sidebar-snapshot'
 import { installVisitorAccess } from './store/visitor-access'
-import { redialAfterNousSignIn } from './store/window-machine-redial'
 import { isAuxiliaryWindow } from './store/windows'
 import { ThemeProvider } from './themes/context'
 
 installClipboardShim()
 // Desktop and the Webapp: a Cloud machine's refused Nous login, met by a request the user made,
 // shows the one sign-in prompt.
-listenForCloudSignIn(refused => void redialAfterNousSignIn(refused))
 // Before any component mounts its own keydown listener: an IME's Escape cancels
 // the conversion and must not also close the dialog or menu being typed into.
 installImeEscapeGuard()
@@ -68,7 +65,7 @@ installSelectionCopyColorGuard()
 // Browser host only: the tab carries session status while the user is away.
 installBrowserTabTitle()
 // One preferences store per machine, shared by native Desktop and its Webapp (#145213).
-startUiPreferencesSync(window.hermesDesktop?.uiPreferences)
+startUiPreferencesSync(window.elnoxDesktop?.uiPreferences)
 // <html data-shell> gates every redesign rule, including body-portalled surfaces;
 // set it before the first render and keep it in step with runtime toggles.
 installShellAttribute()
@@ -101,7 +98,7 @@ if (import.meta.env.MODE !== 'production' || import.meta.env.VITE_PERF_PROBE ===
 const winParam = new URLSearchParams(window.location.search).get('win')
 
 if (winParam === 'hud') {
-  document.title = 'Hermes HUD'
+  document.title = 'Elnox HUD'
 }
 
 // Each transparent root used to force its host layers see-through when it

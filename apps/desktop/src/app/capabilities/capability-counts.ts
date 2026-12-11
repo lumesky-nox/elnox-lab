@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { $pluginRecords } from '@/contrib/plugins-store'
-import { getMessagingPlatforms, type ProfileScope, profileScopeKey } from '@/hermes'
+import { getMessagingPlatforms, type ProfileScope, profileScopeKey } from '@/elnox'
 import { getServers, serverEnabled } from '@/lib/mcp-servers'
 import {
   $agentPlugins,
@@ -15,15 +15,14 @@ import {
 import { $platformsChangeTick } from '@/store/live-sync'
 import { $gatewayState } from '@/store/session'
 
-import { useHermesConfigRecord } from '../hooks/use-config-record'
+import { useElnoxConfigRecord } from '../hooks/use-config-record'
 import { useSettingsOwner } from '../settings/profile-scope'
 import { useSettingsGatewayRequest } from '../settings/settings-owner-request'
 
 import { joinLocalServers } from './connectors/data/join'
-import { useConnectorsListQuery, usePluginServers } from './connectors/data/queries'
+import { usePluginServers } from './connectors/data/queries'
 import { deriveCards } from './connectors/derive'
-import { isConnectedCard } from './connectors/redesign/taxonomy'
-import type { HostedConnectorInput, LocalServerInput } from './connectors/types'
+import type { LocalServerInput } from './connectors/types'
 
 // Tab and sub-nav counts for the two capabilities whose lists are not one query (Skills and Tools
 // count their own list queries). Each reads the same cache or store its page reads, so a count never
@@ -36,34 +35,22 @@ export interface CapabilityCount {
   retry: () => void
 }
 
-/** Connectors listed under Connected for this agent — derived from the same `deriveCards` +
- *  `isConnectedCard` predicate as the Connections page so badge and list never drift. */
+/** Count native MCP and plugin servers without polling the hosted Apps service. */
 export function useConnectorsCount(scope: ProfileScope, enabled = true): CapabilityCount {
-  const list = useConnectorsListQuery(scope, enabled)
-  const config = useHermesConfigRecord(scope ?? undefined, enabled)
+  const config = useElnoxConfigRecord(scope ?? undefined, enabled)
   const pluginServers = usePluginServers(scope, enabled)
 
   const retry = () => {
-    void list.refetch()
     void config.refetch()
   }
 
-  if ((!list.data && list.isError) || (!config.data && config.isError)) {
+  if (!config.data && config.isError) {
     return { failed: true, retry }
   }
 
-  if (!config.data || (!list.data && list.failureCount === 0)) {
+  if (!config.data) {
     return { failed: false, retry }
   }
-
-  const hosted: HostedConnectorInput[] =
-    !list.data || list.data.available === false
-      ? []
-      : list.data.connectors.map((row, index) => ({
-          connected: row.connected,
-          enabled: row.enabled !== false,
-          slug: row.connector || `hosted-${index}`
-        }))
 
   const rawServers = getServers(config.data)
   const localStatus: Record<string, 'ok' | 'off'> = {}
@@ -77,9 +64,9 @@ export function useConnectorsCount(scope: ProfileScope, enabled = true): Capabil
     status: localStatus
   })
 
-  const cards = deriveCards({ hosted, local: [...configServers, ...pluginServers] })
+  const cards = deriveCards({ hosted: [], local: [...configServers, ...pluginServers] })
 
-  return { value: cards.filter(isConnectedCard).length, failed: false, retry }
+  return { value: cards.length, failed: false, retry }
 }
 
 /** Platforms this agent has set up — the Messaging tab's count (how many are usable). */

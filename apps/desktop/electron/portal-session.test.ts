@@ -1,5 +1,5 @@
 /**
- * Behaviour tests for the desktop's portal session (client `hermes-desktop`):
+ * Behaviour tests for the desktop's portal session (client `elnox-desktop`):
  * system-browser login, single-flight refresh with rotation persisted before
  * use, invalid_grant = signed out, and the §5 agent token exchange. All I/O is
  * injected — no Electron, no sockets, no live portal.
@@ -65,7 +65,7 @@ const fresh = (overrides: Partial<NativeTokenSet> = {}): NativeTokenSet => ({
   accessToken: 'AT-1',
   refreshToken: 'RT-1',
   expiresAt: 10_000,
-  provider: 'hermes-desktop',
+  provider: 'elnox-desktop',
   userId: '',
   ...overrides
 })
@@ -293,7 +293,7 @@ test('§5 exchange posts exactly the contract literals with the current portal a
     accessToken: 'AGENT-AT',
     refreshToken: '',
     expiresAt: 1_900,
-    provider: 'hermes-cloud-agent',
+    provider: 'elnox-cloud-agent',
     userId: 'agt_1'
   })
   expect(posts).toEqual([

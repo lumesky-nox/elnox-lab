@@ -1,4 +1,4 @@
-import type { OnboardingRunStateResult } from '@hermes/shared'
+import type { OnboardingRunStateResult } from '@elnox/shared'
 import { atom, computed } from 'nanostores'
 
 import { isMissingRpcMethod, isOutOfSyncRpcParams } from '@/lib/gateway-rpc'
@@ -6,7 +6,7 @@ import type { GatewayRequester } from '@/lib/yolo-session'
 
 import { activeGateway, requestGatewayForAgent } from './gateway'
 import { $gatewayReadyAt } from './live-sync'
-import { clearFreeTierIntro, dismissFirstRunOnboarding } from './onboarding'
+import { dismissFirstRunOnboarding } from './onboarding'
 import { $setupGuidePhase } from './onboarding-phase'
 import {
   markOnboardingDecided,
@@ -113,7 +113,7 @@ async function classicSetupState(request: OnboardingRequest): Promise<Onboarding
   try {
     return await request<OnboardingRunStateResult>(
       'onboarding.state',
-      window.hermesDesktop?.assumeFreshInstall ? { assume_fresh: true } : {}
+      window.elnoxDesktop?.assumeFreshInstall ? { assume_fresh: true } : {}
     )
   } catch {
     return null
@@ -222,7 +222,6 @@ function settleGuide(outcome: 'done' | 'skipped'): void {
   $guideRecovery.set(null)
   // Dismissing provider setup never claims readiness; a real credential wall still opens it.
   dismissFirstRunOnboarding()
-  clearFreeTierIntro()
   $setupGuidePhase.set(outcome)
   $guideSettleFrom.set(Date.now())
 }
@@ -309,7 +308,7 @@ async function readAndStart(request: OnboardingRequest, scope = captureOnboardin
   try {
     const state = await pinned<OnboardingRunStateResult>(
       'onboarding.state',
-      window.hermesDesktop?.assumeFreshInstall ? { assume_fresh: true } : {},
+      window.elnoxDesktop?.assumeFreshInstall ? { assume_fresh: true } : {},
       0
     )
 

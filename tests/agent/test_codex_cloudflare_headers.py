@@ -1,6 +1,6 @@
 """Regression coverage for required Codex identity and account headers.
 
-The official Codex endpoint must receive Hermes' own harness identity, rather
+The official Codex endpoint must receive Elnox' own harness identity, rather
 than the historical first-party compatibility identity. Live endpoint
 acceptance is a separate smoke test; these tests verify request construction.
 
@@ -11,8 +11,8 @@ header set so the primary chat client (``run_agent.AIAgent.__init__`` +
 all emit the same headers.
 
 These tests pin:
-- the required Hermes originator
-- the versioned Hermes User-Agent
+- the required Elnox originator
+- the versioned Elnox User-Agent
 - ``ChatGPT-Account-ID`` extraction from the OAuth JWT (canonical casing,
   from codex-rs ``auth.rs``)
 - graceful handling of malformed tokens (drop the account-ID header, don't
@@ -26,7 +26,7 @@ import base64
 import json
 from unittest.mock import MagicMock, patch
 
-from hermes_cli.version_info import get_version_info
+from elnox_cli.version_info import get_version_info
 
 
 # ---------------------------------------------------------------------------
@@ -66,10 +66,10 @@ def _make_codex_jwt(
 
 class TestCodexCloudflareHeaders:
 
-    def test_user_agent_advertises_hermes_version(self):
+    def test_user_agent_advertises_elnox_version(self):
         from agent.auxiliary_client import _codex_cloudflare_headers
         headers = _codex_cloudflare_headers(_make_codex_jwt())
-        assert headers["User-Agent"] == f"HermesAgent/{get_version_info().base_version}"
+        assert headers["User-Agent"] == f"ElnoxAgent/{get_version_info().base_version}"
         assert headers["originator"] == "hermes-agent"
 
 
@@ -98,7 +98,7 @@ class TestCodexCloudflareHeaders:
 
         from agent import model_metadata
         from agent.auxiliary_client import _codex_cloudflare_headers
-        from hermes_cli import codex_models
+        from elnox_cli import codex_models
 
         both = _make_codex_jwt(data_residency="us", compute_residency="eu")
         assert _codex_cloudflare_headers(both)["x-openai-internal-codex-residency"] == "us"
@@ -171,7 +171,7 @@ class TestPrimaryClientWiring:
             headers = agent._client_kwargs.get("default_headers") or {}
             assert headers.get("originator") == "hermes-agent"
             assert headers.get("ChatGPT-Account-ID") == "acct-rotation"
-            assert headers.get("User-Agent") == f"HermesAgent/{get_version_info().base_version}"
+            assert headers.get("User-Agent") == f"ElnoxAgent/{get_version_info().base_version}"
 
     def test_apply_client_headers_clears_codex_headers_off_chatgpt(self):
         """Switching AWAY from chatgpt.com must drop the codex headers."""
@@ -227,7 +227,7 @@ class TestAuxiliaryClientWiring:
             headers = mock_openai.call_args.kwargs.get("default_headers") or {}
             assert headers.get("originator") == "hermes-agent"
             assert headers.get("ChatGPT-Account-ID") == "acct-aux-try-codex"
-            assert headers.get("User-Agent") == f"HermesAgent/{get_version_info().base_version}"
+            assert headers.get("User-Agent") == f"ElnoxAgent/{get_version_info().base_version}"
 
     def test_resolve_provider_client_raw_codex_passes_codex_headers(self, monkeypatch):
         """The ``raw_codex=True`` branch (used by the main agent loop for direct
@@ -251,4 +251,4 @@ class TestAuxiliaryClientWiring:
             headers = mock_openai.call_args.kwargs.get("default_headers") or {}
             assert headers.get("originator") == "hermes-agent"
             assert headers.get("ChatGPT-Account-ID") == "acct-aux-raw-codex"
-            assert headers.get("User-Agent") == f"HermesAgent/{get_version_info().base_version}"
+            assert headers.get("User-Agent") == f"ElnoxAgent/{get_version_info().base_version}"

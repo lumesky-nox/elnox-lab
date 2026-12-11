@@ -1010,7 +1010,7 @@ describe('PluginsTab catalog UX', () => {
         '/capabilities?tab=plugins&agentProfile=workbot&connection=local'
       )
       // An installed list advertises nothing above itself.
-      expect(screen.queryByText('Extend Hermes with plugins')).toBeNull()
+      expect(screen.queryByText('Extend Elnox with plugins')).toBeNull()
     })
 
     it('keeps Install from Git for an agent on another machine, which the Capabilities page cannot reach', async () => {
@@ -1190,7 +1190,7 @@ describe('PluginsTab catalog UX', () => {
     it('uninstalls a standalone desktop plugin from the agent page through its own action', async () => {
       $pluginRecords.set({
         'accent-picker': {
-          file: '/home/u/.hermes/desktop-plugins/accent-picker/plugin.js',
+          file: '/home/u/.elnox/desktop-plugins/accent-picker/plugin.js',
           id: 'accent-picker',
           kind: 'disk',
           name: 'Accent Picker',
@@ -1214,7 +1214,7 @@ describe('PluginsTab catalog UX', () => {
     it('offers no Uninstall on a bundled desktop plugin', async () => {
       $pluginRecords.set({
         kanban: { id: 'kanban', kind: 'bundled', name: 'Kanban', status: 'disabled' },
-        'hermes-bots': { id: 'hermes-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' }
+        'elnox-bots': { id: 'elnox-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' }
       })
 
       await act(async () => {
@@ -1575,8 +1575,8 @@ describe('PluginsTab restart-required state (HADESK-215)', () => {
   }
 
   it.each([
-    { label: 'Portal Agent Settings', redesigned: true, agentLayout: true, installedOnly: true, restartBtn: 'Restart Hermes' },
-    { label: 'Portal Capabilities cards', redesigned: true, agentLayout: false, installedOnly: false, restartBtn: 'Restart Hermes' },
+    { label: 'Portal Agent Settings', redesigned: true, agentLayout: true, installedOnly: true, restartBtn: 'Restart Elnox' },
+    { label: 'Portal Capabilities cards', redesigned: true, agentLayout: false, installedOnly: false, restartBtn: 'Restart Elnox' },
     { label: 'Classic List detail', redesigned: false, agentLayout: false, installedOnly: false, restartBtn: 'Restart gateway' }
   ])(
     'surfaces restart-required badge and banner in $label, clears on toggle-off, and stays scoped to its profile',
@@ -1921,7 +1921,7 @@ describe('PluginsTab restart-required state (HADESK-215)', () => {
       </I18nProvider>
     )
 
-    await restartFromBanner(rendered.container, 'Restart Hermes')
+    await restartFromBanner(rendered.container, 'Restart Elnox')
 
     expect(runGatewayRestart).toHaveBeenCalledWith(owner)
   })

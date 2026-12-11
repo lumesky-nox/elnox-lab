@@ -13,7 +13,7 @@ version: "1.1.1"
 maintainer: jacebenson
 tier: community
 category: models
-requires_hermes: ">=0.23.1"
+requires_elnox: ">=0.23.1"
 docs_url: https://github.com/jacebenson/hermes-replicate#readme
 image: https://raw.githubusercontent.com/jacebenson/hermes-replicate/3b3548eecebaf9613e4ad4e214a7443adbccffdc/docs/assets/banner-1200.png
 screenshots:

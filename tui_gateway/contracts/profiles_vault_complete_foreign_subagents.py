@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from hermes_cli.profile_provision import ProfileCreateReceipt
+from elnox_cli.profile_provision import ProfileCreateReceipt
 
 from .base import JsonValue, Params, Result, WireEnum
 from .common import OpenModel, ProfileParams, SessionParams, SubagentStatus
@@ -204,7 +204,7 @@ class ProfilesCreateParams(ProfileParams):
     provider: str | None = None
     share_auth: bool | str | None = None
     mirror_credentials: bool | str | None = None
-    # ``hermes profile create`` through the gateway: ``--clone`` (copy the caller's profile),
+    # ``elnox profile create`` through the gateway: ``--clone`` (copy the caller's profile),
     # ``--sync-imports``, and ``report`` (return the receipt the CLI prints).
     clone_config: bool | str | None = None
     sync_imports: bool | str | None = None
@@ -229,7 +229,7 @@ class ProfilesCreateResult(Result):
     model_set: bool = False
     mirrored: ProfileMirrored
     warnings: list[str] = []  # best-effort steps that did not fully apply (create still succeeded)
-    # With ``report``: what ``hermes profile create`` prints. One definition, shared with the CLI that reads it.
+    # With ``report``: what ``elnox profile create`` prints. One definition, shared with the CLI that reads it.
     receipt: ProfileCreateReceipt | None = None
 
 
@@ -369,7 +369,7 @@ method("profiles.get_asset", params=ProfilesGetAssetParams, result=ProfilesGetAs
 
 class OnboardingStateParams(ProfileParams):
     """``assume_fresh``: the unpackaged desktop's ``--fresh-install`` launch; the backend treats this
-    machine as one that never used Hermes. Packaged builds never send it."""
+    machine as one that never used Elnox. Packaged builds never send it."""
 
     assume_fresh: bool = False
     sessionless: bool = False
@@ -377,7 +377,7 @@ class OnboardingStateParams(ProfileParams):
 
 class OnboardingRunStateResult(Result):
     """``run``: onboarding opens on this launch (root config ``onboarding.run``, else a machine that
-    never used Hermes). ``eligible``: this is the desktop's local backend and the welcome trial or a
+    never used Elnox). ``eligible``: this is the desktop's local backend and the welcome trial or a
     configured provider can carry the first chat.
     ``session_id``: the stored id of the onboarding chat still in progress, so a relaunch reopens it;
     ``run_id``: that run's id, which ``onboarding.ended`` names."""
@@ -416,17 +416,12 @@ class OnboardingFactsSource(WireEnum):
 
 class OnboardingStartParams(Params):
     """``rerun``: start a new onboarding chat even when one is in progress (Settings, Run onboarding
-    again; it never claims the welcome trial). ``fresh_launch``: the app's once-per-launch start; a run
-    the app was closed on does not count, so its chat is deleted and the run starts over.
-    ``facts_source``: whether the backend runs on the user's own computer. ``locale``: the desktop's UI
-    language, preferred over the backend OS locale. ``assume_fresh``: as on ``onboarding.state``. A new
-    run on a first install claims the welcome trial before its chat exists; a failed claim is error
-    5079 and leaves no guest and no chat. A claim that is blocked (another install took the trial) with
-    no trial or provider to run on is error 5080 and opens no chat."""
+    again). ``fresh_launch``: the app’s once-per-launch start; a run the app was closed on does not
+    count, so its chat is deleted and the run starts over. ``facts_source``: whether the backend is
+    local. ``locale``: desktop’s UI language. Without a configured route, returns error 5080."""
 
     rerun: bool = False
     fresh_launch: bool = False
-    assume_fresh: bool = False
     facts_source: OnboardingFactsSource = OnboardingFactsSource.local
     locale: str | None = None
 
@@ -628,7 +623,7 @@ class ForeignSource(WireEnum):
 
 
 class ForeignSessionRow(Result):
-    """``hermes_cli/foreign_sessions_browser.py::list_foreign_sessions`` — ``id`` is an opaque
+    """``elnox_cli/foreign_sessions_browser.py::list_foreign_sessions`` — ``id`` is an opaque
     handle, never a path."""
 
     id: str

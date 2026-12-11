@@ -6,7 +6,7 @@ description: "Verify facts, citations, math, logic, and drafts with Lenz's unifi
 maintainer: cygnostik
 tier: community
 category: tools
-requires_hermes: ">=0.23.2"
+requires_elnox: ">=0.23.2"
 version: "2.0.0"
 image: https://raw.githubusercontent.com/cygnostik/hermes-lenz/d16b005b77e9ddbe137c01a905a9cf152ea97b36/docs/media/catalog-banner.png
 screenshots:

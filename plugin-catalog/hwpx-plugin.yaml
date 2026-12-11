@@ -7,7 +7,7 @@ description: "Create, edit and read Korean Hangul word processor documents (.hwp
 maintainer: airmang
 tier: community
 category: tools
-requires_hermes: ">=0.23.0"
+requires_elnox: ">=0.23.0"
 docs_url: https://github.com/airmang/python-hwpx-automation#readme
 version: "8.1.0"
 readme: false

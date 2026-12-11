@@ -22,7 +22,6 @@ import {
 import { useComposerScope } from '@/app/chat/composer/scope'
 import { useSessionView } from '@/app/chat/session-view'
 import { SETTINGS_ROUTE } from '@/app/routes'
-import { useBillingApi } from '@/app/settings/billing/api'
 import { dispatchedTo } from '@/components/assistant-ui/thread/agent-delivery'
 import { ChangedFilesCard } from '@/components/assistant-ui/thread/changed-files-card'
 import {
@@ -46,7 +45,6 @@ import { ToolDrawerAutoRetract } from '@/components/assistant-ui/tool/tool-step'
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
 import { formatElapsed } from '@/components/chat/activity-timer'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
-import { FreePlanLimitCard } from '@/components/free-tier/plan-limit'
 import { ActionsMenu, renderActionItem } from '@/components/ui/actions-menu'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
@@ -89,15 +87,13 @@ import { $touchPointer } from '@/lib/touch-interaction'
 import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 import { playSpeechText, stopVoicePlayback } from '@/lib/voice-playback'
-import { $billingBlock, requestBillingSettings, runBillingRecovery } from '@/store/billing-block'
+import { $billingBlock, runBillingRecovery } from '@/store/billing-block'
 import { DESKTOP_BUTTON_ACTIONS, recordAction } from '@/store/desktop-metrics'
-import { openFreeTierSignIn } from '@/store/free-tier-sign-in'
 import { notifyError } from '@/store/notifications'
 import { startManualProviderOAuth } from '@/store/onboarding'
 import { useReplyAwaitingContinuation } from '@/store/paused-replies'
 import { $activeGatewayProfile, normalizeProfileKey, requestFreshSession } from '@/store/profile'
 import { sessionCommandApprovalPending } from '@/store/prompts'
-import { requestSendDiagnostics } from '@/store/send-diagnostics'
 import { $connection, $currentModel, setModelPickerOpen } from '@/store/session'
 import { sessionTileDelegate } from '@/store/session-states'
 import { setSettingsScope } from '@/store/settings-scope'
@@ -817,44 +813,6 @@ const SwitchToModelAction: FC<{ className: string; suggestion: UsageLimitSuggest
   )
 }
 
-// usage_window, Keep going off with a balance: "Use credits" turns the account
-// setting on (the same call as Settings → Billing's switch), then re-runs the
-// turn. A refusal (remote spending not allowed yet, step-up) opens Billing, which
-// explains and fixes it.
-const UseCreditsAction: FC<{ className: string }> = ({ className }) => {
-  const { t } = useI18n()
-  const copy = t.assistant.thread
-  const aui = useAui()
-  const api = useBillingApi()
-  const [busy, setBusy] = useState(false)
-
-  const turnOnCredits = useCallback(async () => {
-    triggerHaptic('submit')
-    setBusy(true)
-
-    try {
-      const result = await api.updateKeepGoingOnCredits(true)
-
-      if (result.ok) {
-        aui.message().reload()
-      } else {
-        requestBillingSettings()
-      }
-    } catch (error) {
-      notifyError(error, copy.errorUseCreditsFailed)
-    } finally {
-      setBusy(false)
-    }
-  }, [api, aui, copy.errorUseCreditsFailed])
-
-  return (
-    <button className={className} disabled={busy} onClick={() => void turnOnCredits()} type="button">
-      {busy && <Loader2Icon className="size-3 animate-spin" />}
-      {copy.errorUseCredits}
-    </button>
-  )
-}
-
 // One client-side retry of THIS turn at the provider's own reset moment (#98852,
 // option B): arm → visible countdown + Cancel → fires `message().reload()` — the
 // exact call behind the Retry button — exactly once. Nothing persists: closing
@@ -944,21 +902,21 @@ const withHaptic = (fn: () => void) => () => {
   fn()
 }
 
-// The profile whose Hermes home this chat runs in (a Bot chat owns its own).
+// The profile whose Elnox home this chat runs in (a Bot chat owns its own).
 function useOwnerProfile(): string | null | undefined {
   const gatewayProfile = useStore($activeGatewayProfile)
 
   return useComposerScope().profile || gatewayProfile
 }
 
-// Open a folder under the profile's Hermes home in the OS file manager (via its logs root).
+// Open a folder under the profile's Elnox home in the OS file manager (via its logs root).
 async function openProfileDir(
   profile: string | null | undefined,
   resolve: (logsRoot: string) => string,
   failedMessage: string
 ): Promise<void> {
   try {
-    const root = await window.hermesDesktop?.logsRoot?.(normalizeProfileKey(profile))
+    const root = await window.elnoxDesktop?.logsRoot?.(normalizeProfileKey(profile))
 
     if (!root) {
       notifyError(new Error('logs root unavailable'), failedMessage)
@@ -966,7 +924,7 @@ async function openProfileDir(
       return
     }
 
-    const result = await window.hermesDesktop?.openDir?.(resolve(root))
+    const result = await window.elnoxDesktop?.openDir?.(resolve(root))
 
     if (result && !result.ok) {
       notifyError(new Error(result.error || 'open failed'), failedMessage)
@@ -979,11 +937,7 @@ async function openProfileDir(
 const ErrorCard: FC<{ onDismiss?: () => void }> = ({ onDismiss }) => {
   const surface = useErrorSurface()
 
-  return surface?.code === 'free_plan_limit' ? (
-    <FreePlanLimitCard surface={surface} />
-  ) : (
-    <TurnErrorCard onDismiss={onDismiss} surface={surface} />
-  )
+  return <TurnErrorCard onDismiss={onDismiss} surface={surface} />
 }
 
 const TurnErrorCard: FC<{ onDismiss?: () => void; surface?: ErrorSurface }> = ({ onDismiss, surface }) => {
@@ -1033,7 +987,7 @@ const TurnErrorCard: FC<{ onDismiss?: () => void; surface?: ErrorSurface }> = ({
   )
 }
 
-// Dark block: the raw error, then Copy / Open logs / Send diagnostics as text links.
+// Dark block: the raw error, then Copy / Open logs as text links.
 const ErrorDetailsBlock: FC<{ errorText: string; hidden: boolean; id: string; surface?: ErrorSurface }> = ({
   errorText,
   hidden,
@@ -1074,7 +1028,7 @@ const ErrorDetailsBlock: FC<{ errorText: string; hidden: boolean; id: string; su
           label={copy.errorDetailsCopy}
           text={diagnosticsText}
         />
-        {window.hermesDesktop?.logsRoot && (
+        {window.elnoxDesktop?.logsRoot && (
           <button
             className="aui-error-details-link"
             onClick={() => void openProfileDir(ownerProfile, root => root, copy.errorOpenLogsFailed)}
@@ -1083,13 +1037,6 @@ const ErrorDetailsBlock: FC<{ errorText: string; hidden: boolean; id: string; su
             {remoteConnection ? copy.errorOpenDesktopLogs : copy.errorOpenLogs}
           </button>
         )}
-        <button
-          className="aui-error-details-link"
-          onClick={() => requestSendDiagnostics(diagnosticsText())}
-          type="button"
-        >
-          {copy.errorSendDiagnostics}
-        </button>
       </div>
     </div>
   )
@@ -1134,7 +1081,7 @@ const textButton = (className: string, onClick: () => void, label: ReactNode) =>
 
 // Out of credits runs the same recovery as the banner and toast: the failing provider's own
 // billing page (Nous → Settings → Billing). A plan limit is Nous billing. Without this chat's
-// billing descriptor Hermes doesn't know where a third-party provider bills, so no button.
+// billing descriptor Elnox doesn't know where a third-party provider bills, so no button.
 const sameProvider = (a?: string | null, b?: string | null) =>
   Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase())
 
@@ -1155,13 +1102,11 @@ const OpenBillingAction: FC<{ className: string; label: string; surface?: ErrorS
       ? wall.block
       : null
 
-  const nousBilling = surface?.code === 'usage_window' || (surface?.provider || 'nous').toLowerCase() === 'nous'
-
-  if (!block && !nousBilling) {
+  if (!block || block.is_nous) {
     return null
   }
 
-  return textButton(className, () => (block ? runBillingRecovery(block) : requestBillingSettings()), label)
+  return textButton(className, () => runBillingRecovery(block), label)
 }
 
 // One renderer per action (Error System Overhaul action table → the app's existing handlers).
@@ -1171,8 +1116,6 @@ const ERROR_ACTION_RENDERERS: Record<ErrorActionId, (ctx: ErrorActionContext) =>
 
     return suggestion ? <SwitchToModelAction className={className} suggestion={suggestion} /> : null
   },
-  use_credits: ({ className }) => <UseCreditsAction className={className} />,
-  upgrade_plan: ({ className, copy }) => textButton(className, requestBillingSettings, copy.errorUpgradePlan),
   open_billing: ({ className, copy, surface }) => (
     <OpenBillingAction className={className} label={copy.errorOpenBillingSettings} surface={surface} />
   ),
@@ -1217,7 +1160,6 @@ const ERROR_ACTION_RENDERERS: Record<ErrorActionId, (ctx: ErrorActionContext) =>
       copy.errorSignInAgain(surface.providerLabel || surface.provider)
     )
   },
-  sign_in_free_tier: ({ className, copy }) => textButton(className, openFreeTierSignIn, copy.errorSignInFreeTier),
   connect_provider: ({ className, copy, inRouter, ownerProfile }) =>
     inRouter ? (
       <SettingsLinkAction
@@ -1239,17 +1181,17 @@ const ERROR_ACTION_RENDERERS: Record<ErrorActionId, (ctx: ErrorActionContext) =>
   start_new_session: ({ className, copy, link }) =>
     textButton(className, requestFreshSession, link ? copy.errorStartNewChatLink : copy.errorStartNewSession),
   edit_message: ({ className, copy }) => <EditPreviousMessageAction className={className} label={copy.editMessage} />,
-  open_hermes_folder: ({ className, copy, ownerProfile }) =>
-    window.hermesDesktop?.logsRoot
+  open_elnox_folder: ({ className, copy, ownerProfile }) =>
+    window.elnoxDesktop?.logsRoot
       ? textButton(
           className,
           () =>
             void openProfileDir(
               ownerProfile,
               root => root.replace(/[\\/]+logs[\\/]*$/, ''),
-              copy.errorOpenHermesFolderFailed
+              copy.errorOpenElnoxFolderFailed
             ),
-          copy.errorOpenHermesFolder
+          copy.errorOpenElnoxFolder
         )
       : null,
   continue: ({ className, copy, target }) =>

@@ -2,7 +2,7 @@
 """``video_generate``: one tool dispatching to a plugin-registered :class:`VideoGenProvider`
 (``agent/video_gen_provider.py`` ABC, ``agent/video_gen_registry.py``, ``plugins/video_gen/<name>/``).
 
-Ships **no in-tree provider**: enable a plugin and select it in ``hermes tools`` → Video
+Ships **no in-tree provider**: enable a plugin and select it in ``elnox tools`` → Video
 Generation. The tool layer only does lightweight validation; each provider clamps/ignores
 unsupported params inside ``generate``. Video edit/extend are deliberately not exposed here.
 """
@@ -72,7 +72,7 @@ VIDEO_GENERATE_SCHEMA: dict[str, Any] = {
 def _read_video_gen_key(key: str) -> Optional[str]:
     """Return the stripped ``video_gen.<key>`` string from config.yaml, or None."""
     try:
-        from hermes_cli.config import cfg_get, load_config
+        from elnox_cli.config import cfg_get, load_config
         value = cfg_get(load_config(), "video_gen", key)
     except Exception as exc:
         logger.debug("Could not read video_gen config: %s", exc)
@@ -91,7 +91,7 @@ def _read_configured_video_model() -> Optional[str]:
 def _discovered_registry():
     """Import the provider registry after (idempotent) plugin discovery so user-installed plugins are visible."""
     from agent import video_gen_registry
-    from hermes_cli.plugins import _ensure_plugins_discovered
+    from elnox_cli.plugins import _ensure_plugins_discovered
     _ensure_plugins_discovered()
     return video_gen_registry, _ensure_plugins_discovered
 
@@ -120,11 +120,11 @@ def _missing_provider_error(configured: Optional[str]) -> str:
     if configured:
         return json.dumps(error_response(
             error=(f"video_gen.provider='{configured}' is set but no plugin registered that name. "
-                   f"Run `hermes plugins list` to see installed video gen backends, or "
-                   f"`hermes tools` → Video Generation to pick one."),
+                   f"Run `elnox plugins list` to see installed video gen backends, or "
+                   f"`elnox tools` → Video Generation to pick one."),
             error_type="provider_not_registered", provider=configured))
     return json.dumps(error_response(
-        error=("No video generation backend is configured. Run `hermes tools` → "
+        error=("No video generation backend is configured. Run `elnox tools` → "
                "Video Generation to enable one (xAI, FAL, OpenRouter, or DeepInfra)."),
         error_type="no_provider_configured"))
 
@@ -155,6 +155,10 @@ def _normalize_reference_images(value: Any) -> Optional[list[str]]:
 
 
 def _handle_video_generate(args: dict[str, Any], **_kw: Any) -> str:
+    from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection, retired_managed_selection_error
+    if read_selection("video_gen") == NOUS_MANAGED_PROVIDER:
+        return json.dumps(error_response(error=retired_managed_selection_error("video_gen"),
+                                         error_type="provider_unavailable"))
     prompt = (args.get("prompt") or "").strip()
     image_url = (args.get("image_url") or "").strip() or None
     reference_image_urls = _normalize_reference_images(args.get("reference_image_urls"))
@@ -264,7 +268,7 @@ _GENERIC_DESCRIPTION = (
     "reference-to-video. Video edit/extend workflows are not part of this "
     "unified surface; use a dedicated provider-specific tool when one is "
     "available. The backend and model family are user-configured via "
-    "`hermes tools` → Video Generation; the agent does not pick them. "
+    "`elnox tools` → Video Generation; the agent does not pick them. "
     "Long-running generations may take 30 seconds to several minutes — "
     "the call blocks until the video is ready. Returns the result in the "
     "`video` field — either an HTTP URL or an absolute file path; reference "
@@ -296,7 +300,7 @@ def _build_dynamic_video_schema() -> dict[str, Any]:
     if provider is None:
         parts.append(
             "\nNo video backend is available. Calls will return an error "
-            "until the user picks one via `hermes tools` → Video Generation.")
+            "until the user picks one via `elnox tools` → Video Generation.")
         return _schema("\n".join(parts), {"prompt": static_props["prompt"]})
     caps = _provider_call(provider, "capabilities", {})
     models = _provider_call(provider, "list_models", [])

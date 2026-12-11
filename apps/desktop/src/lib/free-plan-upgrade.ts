@@ -1,4 +1,3 @@
-import { buildManageSubscriptionUrl } from '@/app/settings/billing/use-billing-state'
 import type { ErrorSurface } from '@/lib/error-surface'
 import { $desktopMetricsGate, DESKTOP_BUTTON_ACTIONS, recordAction, recordFriction } from '@/store/desktop-metrics'
 
@@ -10,10 +9,6 @@ export function recordFreePlanLimitShown(surface: ErrorSurface): void {
     shown.add(surface)
     recordFriction('limit_card_shown', 'free_plan_limit')
   }
-}
-
-export function freePlanPlansUrl({ billingUrl, orgId }: ErrorSurface): string {
-  return billingUrl ?? buildManageSubscriptionUrl({ org_id: orgId ?? null, portal_url: null })
 }
 
 export function recordFreePlanPlansClick(): void {

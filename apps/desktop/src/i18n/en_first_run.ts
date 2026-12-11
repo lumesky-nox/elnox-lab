@@ -5,14 +5,12 @@ export const enFirstRun: FirstRunCopy = {
     title: 'Set up your agent',
     resume: 'Resume setup',
     upgradeRequired:
-      'Hermes on this machine needs an update for sessionless setup. On that machine, run hermes update, restart Hermes, then retry. Your chats are unchanged.',
+      'Elnox on this machine needs an update for sessionless setup. On that machine, run elnox update, restart Elnox, then retry. Your chats are unchanged.',
     intro: 'A few optional preferences, then your normal chat. Setup never creates a conversation.',
     appearance: 'Appearance',
     model: 'Choose a model',
     ready: 'Your model is ready.',
     providerNeeded: 'Connect a provider or use the free model before sending a message.',
-    freeModel: 'Use free model',
-    freeUnavailable: 'The free model is not available here. Connect a provider or choose one later.',
     providers: 'Connect a provider',
     finish: 'Finish setup',
     skip: 'Skip setup',
@@ -57,7 +55,7 @@ export const enFirstRun: FirstRunCopy = {
     notNow: 'Not now'
   },
   intro: {
-    greeting: "Hi, I'm Hermes.",
+    greeting: "Hi, I'm Elnox.",
     plan: "Let's set things up for you. Then we'll get something cool done."
   },
   rerun: {

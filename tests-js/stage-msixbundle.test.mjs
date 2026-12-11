@@ -7,9 +7,9 @@ import { expect, test } from 'vitest'
 import { buildBundlePlan, stageAndSignBundles } from '../scripts/stage-msixbundle.mjs'
 
 const VERSION = '2026.7988.2224.0'
-const UNIVERSAL = `HermesBundled-${VERSION}-win.msixbundle`
-const X64 = 'HermesBundled-0.23.6-win-x64.msixbundle'
-const ARM64 = 'HermesBundled-0.23.6-win-arm64.msixbundle'
+const UNIVERSAL = `ElnoxBundled-${VERSION}-win.msixbundle`
+const X64 = 'ElnoxBundled-0.23.6-win-x64.msixbundle'
+const ARM64 = 'ElnoxBundled-0.23.6-win-arm64.msixbundle'
 
 function release(inputs) {
   const releaseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-msixbundle-'))
@@ -18,16 +18,16 @@ function release(inputs) {
     fs.writeFileSync(path.join(releaseDir, name), name)
   }
 
-  const plan = buildBundlePlan({ releaseDir, name: 'HermesBundled', version: VERSION, fileVersion: '0.23.6' })
+  const plan = buildBundlePlan({ releaseDir, name: 'ElnoxBundled', version: VERSION, fileVersion: '0.23.6' })
 
   return { releaseDir, plan }
 }
 
 test('each bundle is assembled at the feed version from its own inputs, then signed, then verified', () => {
   const { releaseDir, plan } = release([
-    'HermesBundled-0.23.6-win-x64.msix',
-    'HermesBundled-0.23.6-win-arm64.msix',
-    'Store-HermesBundled-0.23.6-win-x64.msix'
+    'ElnoxBundled-0.23.6-win-x64.msix',
+    'ElnoxBundled-0.23.6-win-arm64.msix',
+    'Store-ElnoxBundled-0.23.6-win-x64.msix'
   ])
 
   try {
@@ -75,9 +75,9 @@ test('each bundle is assembled at the feed version from its own inputs, then sig
     expect(signAttempts).toBe(4)
     // Store packages never ride inside an out-of-store bundle.
     expect(staged).toEqual({
-      [UNIVERSAL]: ['HermesBundled-0.23.6-win-arm64.msix', 'HermesBundled-0.23.6-win-x64.msix'],
-      [X64]: ['HermesBundled-0.23.6-win-x64.msix'],
-      [ARM64]: ['HermesBundled-0.23.6-win-arm64.msix']
+      [UNIVERSAL]: ['ElnoxBundled-0.23.6-win-arm64.msix', 'ElnoxBundled-0.23.6-win-x64.msix'],
+      [X64]: ['ElnoxBundled-0.23.6-win-x64.msix'],
+      [ARM64]: ['ElnoxBundled-0.23.6-win-arm64.msix']
     })
     expect(plan.filter(spec => fs.existsSync(spec.stagingDir))).toEqual([])
   } finally {
@@ -86,7 +86,7 @@ test('each bundle is assembled at the feed version from its own inputs, then sig
 })
 
 test('a missing input .msix is refused before any tool runs', () => {
-  const { releaseDir, plan } = release(['HermesBundled-0.23.6-win-x64.msix'])
+  const { releaseDir, plan } = release(['ElnoxBundled-0.23.6-win-x64.msix'])
 
   try {
     const calls = []

@@ -1,7 +1,6 @@
 """The plane credential (design §4.4 step 2, D26, D31, D32).
 
-Cloud: the Nous access token from the profile's ``auth.json`` (``resolve_nous_access_token``).
-On-prem: an IdP workload token from the OAuth2 client-credentials grant, configured by
+An IdP workload token from the OAuth2 client-credentials grant, configured by
 ``GATEWAY_RELAY_IDP_*`` values in ``.env``. Never from config.yaml (the config is what this token
 fetches) and never from a secret source: :data:`PLANE_CREDENTIAL_ENV_NAMES` lists every env name
 that decides which token is sent where, and boot refuses a secret source that supplies one.
@@ -16,18 +15,15 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Dict, Tuple
 
 IDP_ENV_PREFIX = "GATEWAY_RELAY_IDP_"
 _IDP_KEYS = ("token_url", "client_id", "client_secret", "scope")
 
 PLANE_CREDENTIAL_ENV_NAMES = frozenset({
     # which backend, which plane, which agent record
-    "HERMES_CONFIG_BACKEND", "HERMES_CONFIG_REMOTE_URL", "HERMES_CONFIG_INSTANCE_ID",
+    "ELNOX_CONFIG_BACKEND", "ELNOX_CONFIG_REMOTE_URL", "ELNOX_CONFIG_INSTANCE_ID",
     # on-prem workload identity
     *(IDP_ENV_PREFIX + k.upper() for k in _IDP_KEYS),
-    # Cloud: where auth.json lives and where its refresh token is sent
-    "HERMES_SHARED_AUTH_DIR", "HERMES_PORTAL_BASE_URL", "NOUS_PORTAL_BASE_URL",
 })
 
 _HTTP_TIMEOUT_S = 15.0
@@ -50,64 +46,14 @@ def _idp_env() -> dict[str, str]:
     return {k: os.environ.get(IDP_ENV_PREFIX + k.upper(), "").strip() for k in _IDP_KEYS}
 
 
-def credential_kind() -> str:
-    return "idp" if _idp_env()["token_url"] else "nous"
-
-
-def plane_token(home: Path) -> str:
-    """A fresh bearer for ``home``'s requests (re-resolved per request, contract §10.2)."""
-    return _idp_token() if credential_kind() == "idp" else _nous_token(home)
-
-
-def _nous_token(home: Path) -> str:
-    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-
-    try:
-        from hermes_cli.auth import resolve_nous_access_token
-    except Exception as exc:
-        raise PlaneCredentialError(f"cannot load the Nous auth module: {exc}", retryable=False) from exc
-    token = set_hermes_home_override(home)  # auth.json is per profile home
-    scope_token = None
-    try:
-        scope_token = _bind_owner_secret_scope(home)  # inside the try: a failed build still resets the home
-        return resolve_nous_access_token()
-    except Exception as exc:
-        # A missing login or a revoked session needs a human; a refresh that hit the network can retry.
-        fatal = bool(getattr(exc, "relogin_required", False)) or getattr(exc, "code", None) == "nous_auth_missing"
-        raise PlaneCredentialError(
-            f"no Nous access token for {home} (auth.json): {exc}", retryable=not fatal) from exc
-    finally:
-        if scope_token is not None:
-            from agent.secret_scope import reset_secret_scope
-            reset_secret_scope(scope_token)
-        reset_hermes_home_override(token)
-
-
-def _bind_owner_secret_scope(home: Path):
-    """Under multiplexing, bind ``home``'s own secret scope for the token resolution; None otherwise.
-
-    The resolver reads the Portal override (``HERMES_PORTAL_BASE_URL``) through the profile secret
-    scope. The poller thread, and any caller resolving another profile's token, has no scope (or
-    the wrong profile's), so the read fails closed, the override counts as absent and the refresh
-    token is sent to the default Portal. Bound always, not only when nothing is bound: a turn for
-    profile A resolving B's token must route on B's override. Only the secret scope is bound, and
-    secret sources are not hydrated here: both read the profile's config, which this token is used
-    to fetch.
-    """
-    from agent.secret_scope import is_multiplex_active, set_secret_scope
-    if not is_multiplex_active():
-        return None  # single-profile: get_secret reads the process env, which is this profile's
-    from tui_gateway.launch_profile_policy import owner_secret_scope
-    return set_secret_scope(owner_secret_scope(home), profile_home=str(home))
-
-
-def _idp_token() -> str:
+def plane_token(_home: Path) -> str:
+    """Resolve a fresh bearer from the configured OAuth2 client-credentials IdP."""
     env = _idp_env()
     token_url, client_id, client_secret, scope = (env[k] for k in _IDP_KEYS)
-    if not client_id or not client_secret:
+    if not token_url or not client_id or not client_secret:
         raise PlaneCredentialError(
-            f"{IDP_ENV_PREFIX}TOKEN_URL is set but {IDP_ENV_PREFIX}CLIENT_ID / {IDP_ENV_PREFIX}CLIENT_SECRET "
-            "are not: Remote Config needs the OAuth2 client-credentials grant (both values in .env).",
+            f"Remote Config requires {IDP_ENV_PREFIX}TOKEN_URL, {IDP_ENV_PREFIX}CLIENT_ID and "
+            f"{IDP_ENV_PREFIX}CLIENT_SECRET for the OAuth2 client-credentials grant.",
             retryable=False)
     from .destination import CredentialDestinationError, checked_url, display_url, open_credentialed
     checked_url(token_url, env_name=f"{IDP_ENV_PREFIX}TOKEN_URL")  # before the secret leaves the process

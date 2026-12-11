@@ -1,4 +1,4 @@
-"""Canonical ``hermes-gateway-v1`` methods that only the session authority serves.
+"""Canonical ``elnox-gateway-v1`` methods that only the session authority serves.
 
 ``gateway/session_controls.py::AuthorityConnection.dispatch`` answers these on the authenticated
 native socket; the TUI sidecar (``server._methods``) never registers them, so they live in
@@ -115,7 +115,7 @@ canonical_method("session.mutate", params=SessionMutateParams, result=SessionMut
 
 class SessionPruneParams(Params):
     """Exactly one of ``filters`` (``older_than_days``, ``source`` and ``PruneCriteria`` fields, as
-    ``hermes sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the
+    ``elnox sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the
     dashboard's bulk delete: hand-picked rows, compression chains whole) or ``empty`` (the dashboard's
     delete-empty sweep)."""
 
@@ -134,7 +134,7 @@ class SessionPruneResult(Result):
 
 
 canonical_method("session.prune", params=SessionPruneParams, result=SessionPruneResult,
-                 doc="Local operator only: the owner deletes the ended sessions `hermes sessions prune` "
+                 doc="Local operator only: the owner deletes the ended sessions `elnox sessions prune` "
                      "selected, skipping busy sessions and retained reset owners; or the dashboard's "
                      "bulk delete of named sessions, or its sweep of empty ones.")
 
@@ -275,45 +275,14 @@ class SessionAccountUsageParams(Params):
     session_id: str
 
 
-class NousUsageBar(Result):
-    """``agent.billing_usage.UsageBar``: one dollar bar (``topup`` has no cap, so total == remaining)."""
-
-    kind: Literal["plan", "topup"]
-    remaining_usd: float
-    total_usd: float
-    spent_usd: float = 0.0
-
-
-class NousUsageDollars(Result):
-    """``agent.billing_usage.UsageModel`` in numbers: the classic CLI's two-bar Nous balance block."""
-
-    available: bool
-    status: str = "free"
-    plan_name: str | None = None
-    renews_at: str | None = None
-    renews_display: str | None = None
-    subscription_remaining_usd: float | None = None
-    topup_remaining_usd: float | None = None
-    total_spendable_usd: float | None = None
-    plan_bar: NousUsageBar | None = None
-    topup_bar: NousUsageBar | None = None
-
-
 class SessionAccountUsage(Result):
-    """``gateway/session_usage.py::account_usage``: the account blocks of ``/usage``. ``lines``: the
-    route's provider plan limits. ``nous_lines``: the Nous balance whenever Nous is signed in on the
-    profile, after them (headed as a separate account off a Nous route). ``nous_route``: the route is
-    Nous inference, so the ``/topup`` CTA applies. ``nous_usage``: on a Nous route, the same account
-    read's dollar model, so the CLI draws its two bars without reading the account again."""
+    """Provider plan limits for the session’s inference route."""
 
     lines: list[str]
-    nous_lines: list[str] = []
-    nous_route: bool
-    nous_usage: NousUsageDollars | None = None
 
 
 canonical_method("session.account_usage", params=SessionAccountUsageParams, result=SessionAccountUsage,
-                 doc="The /usage account blocks for this session's route: provider plan limits, then the Nous balance.")
+                 doc="Provider plan limits for the session’s inference route.")
 
 
 class RollbackSessionDiffParams(Params):

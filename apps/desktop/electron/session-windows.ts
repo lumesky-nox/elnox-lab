@@ -21,14 +21,14 @@ const SESSION_WINDOW_MIN_HEIGHT = 620
 // throttling opt-out).
 //
 // Background throttling is deliberately NOT set here. It is managed at runtime
-// by main.ts (`setBackgroundThrottling` driven by the merged `hermes:active-work`
+// by main.ts (`setBackgroundThrottling` driven by the merged `elnox:active-work`
 // reports): while any turn is in flight visible chat windows are unthrottled,
 // including blurred or occluded windows. Hidden/minimized windows retain default
 // throttling unless bounded native work holds them awake. Once all turns finish,
 // Chromium's default throttling returns. A static `backgroundThrottling:
 // false` here would pin `document.visibilityState` to 'visible' forever,
 // turning every visibility-gated poll in the renderer into an always-on timer
-// (the "Hermes idles at 20% CPU while minimized" bug). The preload path is
+// (the "Elnox idles at 20% CPU while minimized" bug). The preload path is
 // injected because it depends on the Electron entry's __dirname.
 //
 // `autoplayPolicy: 'no-user-gesture-required'` is load-bearing for voice:

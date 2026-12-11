@@ -5,7 +5,7 @@ description: "Discover skill APIs across sellers, publish tested services, and b
 maintainer: snuff12
 tier: community
 category: tools
-requires_hermes: ">=0.22.7"
+requires_elnox: ">=0.22.7"
 version: "0.1.0"
 docs_url: https://github.com/snuff12/hermes-market-server/blob/ac916e764b13718e68cacf7588748cc841d83ed7/docs/public-hosting.md
 screenshots:

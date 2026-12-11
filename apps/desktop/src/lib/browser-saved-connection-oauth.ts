@@ -1,17 +1,18 @@
+import { LEGACY_CLOUD_CONNECTION_ERROR, isLegacyCloudConnection } from '@elnox/shared'
 import { atom } from 'nanostores'
 
-import type { DesktopOauthLoginOptions, DesktopOauthLoginResult, HermesApiRequest } from '@/global'
+import type { DesktopOauthLoginOptions, DesktopOauthLoginResult, ElnoxApiRequest } from '@/global'
 import type { BrowserSavedConnections } from '@/lib/browser-saved-connections'
 
 /**
  * Signing in to an oauth-mode saved gateway from the Webapp. The serving gateway runs the native
- * PKCE flow itself (`hermes_cli/gateway_connections_oauth.py`) and keeps the tokens; this tab only
+ * PKCE flow itself (`elnox_cli/gateway_connections_oauth.py`) and keeps the tokens; this tab only
  * opens the other gateway's sign-in page. Its redirect comes back to the serving machine's
  * loopback, which a browser on another machine cannot reach: that browser lands on its own
  * loopback, and the address it shows is pasted here (`$webappOauthPending`) to finish.
  */
 
-type Api = <T>(request: HermesApiRequest) => Promise<T>
+type Api = <T>(request: ElnoxApiRequest) => Promise<T>
 
 export interface WebappOauthPending {
   connectionId: string
@@ -37,10 +38,15 @@ async function savedConnectionFor(
   remoteUrl: string,
   identity?: DesktopOauthLoginOptions
 ): Promise<string> {
+  if (isLegacyCloudConnection({ kind: identity?.kind, url: remoteUrl })) {
+    throw new Error(LEGACY_CLOUD_CONNECTION_ERROR)
+  }
   const rows = await saved.gateways()
   const known = rows.find(row =>
     identity?.connectionId ? row.id === identity.connectionId : sameUrl(row.url, remoteUrl)
   )
+
+  if (known && isLegacyCloudConnection(known)) throw new Error(LEGACY_CLOUD_CONNECTION_ERROR)
 
   if (known && known.authMode === 'oauth' && sameUrl(known.url, remoteUrl)) {
     return known.id
@@ -57,7 +63,7 @@ async function savedConnectionFor(
   const result = await saved.connections.save({
     ...(known ? { id: known.id } : {}),
     authMode: 'oauth',
-    kind: identity?.kind === 'cloud' ? 'cloud' : 'remote',
+    kind: 'remote',
     label,
     url: remoteUrl
   })
@@ -128,6 +134,8 @@ export async function signOutSavedConnection(
   if (!row) {
     return { connected: false, error: 'No saved connection signs in at that address.', ok: false }
   }
+
+  if (isLegacyCloudConnection(row)) throw new Error(LEGACY_CLOUD_CONNECTION_ERROR)
 
   await api({ method: 'DELETE', path: route(row.id) })
 

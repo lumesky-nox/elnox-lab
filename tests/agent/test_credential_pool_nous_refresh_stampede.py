@@ -19,19 +19,19 @@ Two invariants pinned here:
 import json
 import logging
 
-import hermes_cli.auth as auth_mod
-from hermes_cli import auth_nous
+import elnox_cli.auth as auth_mod
+from elnox_cli import auth_nous
 from agent.credential_pool import CredentialPool, PooledCredential
 
-from tests.hermes_cli.test_auth_nous_provider import _invoke_jwt, _setup_nous_auth
+from tests.elnox_cli.test_auth_nous_provider import _invoke_jwt, _setup_nous_auth
 
 
 def test_forced_refresh_adopts_peer_rotation_instead_of_reposting(tmp_path, monkeypatch):
-    hermes_home = tmp_path / "hermes"
+    elnox_home = tmp_path / "elnox"
     peer_token = _invoke_jwt(seconds=3600)
     failed_token = _invoke_jwt(seconds=3000)  # what THIS process still holds
     _setup_nous_auth(
-        hermes_home,
+        elnox_home,
         access_token=peer_token,
         refresh_token="rt-after-peer-rotation",
         scope=auth_mod.DEFAULT_NOUS_SCOPE,
@@ -40,7 +40,7 @@ def test_forced_refresh_adopts_peer_rotation_instead_of_reposting(tmp_path, monk
         ).isoformat(),
         expires_in=3600,
     )
-    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.setenv("ELNOX_HOME", str(elnox_home))
 
     posts = []
 
@@ -104,31 +104,3 @@ def test_lock_timeout_during_nous_refresh_does_not_bench_entry(monkeypatch, capl
     assert pool._entries[0].last_status is None, "lock contention is not a credential failure"
 
 
-def test_agent_401_refresh_passes_failed_bearer_as_stale_hint(monkeypatch):
-    """Every 401-recovery caller must hand the auth store the bearer that
-    failed — without it ``_already_rotated_by_peer`` can never fire and each
-    subagent rotates the shared grant again (the "no crash, N refreshes"
-    variant of the Sep 2 stampede).
-    """
-    from run_agent import AIAgent
-
-    agent = AIAgent.__new__(AIAgent)
-    agent.provider = "nous"
-    agent.api_mode = "chat_completions"
-    agent.api_key = "jwt-that-just-401d"
-    agent.base_url = "https://inference-api.nousresearch.com/v1"
-    agent._client_kwargs = {}
-    monkeypatch.setattr(agent, "_replace_primary_openai_client", lambda **k: True)
-
-    seen = {}
-
-    def _fake_resolve(**kwargs):
-        seen.update(kwargs)
-        return {"api_key": "fresh", "base_url": agent.base_url}
-
-    monkeypatch.setattr(auth_mod, "resolve_nous_runtime_credentials", _fake_resolve)
-    monkeypatch.setattr(auth_nous, "resolve_nous_runtime_credentials", _fake_resolve)
-
-    assert agent._try_refresh_nous_client_credentials(force=True) is True
-    assert seen["force_refresh"] is True
-    assert seen["stale_access_token"] == "jwt-that-just-401d"

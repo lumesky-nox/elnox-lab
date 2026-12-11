@@ -9,7 +9,7 @@ maintainer: iLang Inc.
 tier: community
 category: tools
 docs_url: https://ilang.ai/
-requires_hermes: ">=0.21.6"
+requires_elnox: ">=0.21.6"
 readme: true
 platforms: []
 capabilities:

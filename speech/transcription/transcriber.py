@@ -87,7 +87,7 @@ _IDLE_UNLOAD_CHECK_INTERVAL = 30  # seconds between idle checks
 def _load_stt_config() -> dict:
     """Load the ``stt`` section from user config, falling back to defaults."""
     try:
-        from hermes_cli.config import load_config
+        from elnox_cli.config import load_config
         return load_config().get("stt") or {}
     except Exception:
         return {}
@@ -102,7 +102,7 @@ def _resolve_stt_language(
     provider_key: str, stt_config: Optional[dict[str, Any]] = None, *, extra_keys: tuple = ()
 ) -> Optional[str]:
     """Language hint for an STT provider, first non-empty wins (never ""): ``stt.<provider>.language``
-    (plus *extra_keys* aliases, e.g. ``language_code``) > ``stt.language`` > ``HERMES_LOCAL_STT_LANGUAGE``
+    (plus *extra_keys* aliases, e.g. ``language_code``) > ``stt.language`` > ``ELNOX_LOCAL_STT_LANGUAGE``
     env > None (provider auto-detects)."""
     if stt_config is None:
         stt_config = _load_stt_config()
@@ -131,7 +131,7 @@ def _has_openai_audio_backend() -> bool:
 
 
 def _is_local_stt_provider(provider: str) -> bool:
-    """Whether *provider* is exempt from Hermes's remote upload cap."""
+    """Whether *provider* is exempt from Elnox's remote upload cap."""
     return (provider or "").lower().strip() in {"local", "local_command"}
 
 
@@ -180,7 +180,7 @@ def _resolve_explicit_local() -> str:
     backend = _detect_local_backend()
     if not backend:
         logger.warning("STT provider 'local' configured but unavailable "
-                       "(install faster-whisper or set HERMES_LOCAL_STT_COMMAND)")
+                       "(install faster-whisper or set ELNOX_LOCAL_STT_COMMAND)")
     return backend or "none"
 
 
@@ -253,14 +253,13 @@ def _get_provider(stt_config: dict) -> str:
         return "none"
     explicit = "provider" in stt_config
     provider = stt_config.get("provider", DEFAULT_PROVIDER)
-    # The managed "Nous Subscription" selection is the OpenAI backend routed via the managed gateway.
-    if isinstance(provider, str) and provider.strip().lower() == "nous":
-        provider = "openai"
+    from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection
+    if read_selection("stt") == NOUS_MANAGED_PROVIDER or str(provider).strip().lower() == NOUS_MANAGED_PROVIDER:
+        return NOUS_MANAGED_PROVIDER
     if explicit and provider == "local":
         # Legacy DEFAULT_CONFIG seeded ``stt.provider: local`` on every install, so only a
         # raw config.yaml selection counts as explicit; otherwise autodetect (local-first anyway).
         try:
-            from tools.tool_backend_helpers import read_selection
             if read_selection("stt") is None:
                 explicit = False
         except Exception:  # pragma: no cover — helpers are in-repo
@@ -325,7 +324,7 @@ def _start_idle_unload_watcher(timeout_seconds: int) -> None:
                     _unload_local_model()
                     break
         _idle_unload_stop.clear()
-        _idle_unload_thread = threading.Thread(target=_watch, name="hermes-stt-idle-unload", daemon=True)
+        _idle_unload_thread = threading.Thread(target=_watch, name="elnox-stt-idle-unload", daemon=True)
         _idle_unload_thread.start()
 
 
@@ -448,7 +447,7 @@ def _transcribe_prepared_audio(
     with ExitStack() as cleanup:
         # Never overwrite a neighboring WAV or leave converted voice notes behind.
         if remote and Path(file_path).suffix.lower() == ".caf":
-            work_dir = cleanup.enter_context(TemporaryDirectory(prefix="hermes-caf-", ignore_cleanup_errors=True))
+            work_dir = cleanup.enter_context(TemporaryDirectory(prefix="elnox-caf-", ignore_cleanup_errors=True))
             converted = _convert_caf_to_wav(file_path, work_dir)
             if not converted:
                 return _error_result("CAF audio could not be converted to WAV.")
@@ -533,6 +532,9 @@ def _route_stt_provider(
     # Command providers: after built-ins (``stt.providers.openai.command`` can't override the
     # real handler) and BEFORE plugins, since config is more local than a plugin install.
     # User-declared command-type provider (``stt.providers.<name>: type: command``). See #17843.
+    from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, retired_managed_selection_error
+    if provider == NOUS_MANAGED_PROVIDER:
+        return {"success": False, "error": retired_managed_selection_error("stt")}
     command_provider_config = _resolve_command_stt_provider_config(provider, stt_config)
     if command_provider_config is not None:
         return _transcribe_command_stt(file_path, provider, command_provider_config, stt_config,
@@ -550,7 +552,7 @@ def _no_provider_error(provider: str, stt_config: dict[str, Any]) -> dict[str, A
     if "provider" in stt_config and provider_key and provider_key not in BUILTIN_STT_PROVIDERS and provider_key != "none":
         return _unregistered_stt_provider_error(provider_key)
     # An explicit openai selection flattened to "none" has a specific reason (e.g. managed gateway down).
-    # Surface it — with its `hermes tools` remediation — instead of the all-provider setup hint (#93045).
+    # Surface it — with its `elnox tools` remediation — instead of the all-provider setup hint (#93045).
     if provider_key == "none" and str(stt_config.get("provider") or "") == "openai" and _HAS_OPENAI:
         reason = _openai_audio_unavailable_reason()
         if reason is not None:

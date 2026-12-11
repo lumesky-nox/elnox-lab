@@ -18,8 +18,7 @@ import {
   type PairingUser,
   type ProfileScope,
   profileScopeKey,
-  type TelegramOnboardingApplyResponse
-} from '@/hermes'
+} from '@/elnox'
 import { useI18n } from '@/i18n'
 import { openExternalLink } from '@/lib/external-link'
 import { ExternalLink, Trash2 } from '@/lib/icons'
@@ -36,7 +35,6 @@ import { fieldCopy, introCopy, pairingKey, pairingLabel } from './platform-copy'
 import { PlatformAvatar } from './platform-icon'
 import { MessagingChips } from './portal-list'
 import { RelayLinkSetup } from './relay-link'
-import { TelegramQrSetup } from './telegram-qr-setup'
 
 export function MessagingField({
   edits,
@@ -237,7 +235,6 @@ interface PlatformSheetProps {
   onExitComplete: () => void
   onRevoke: (user: PairingUser) => void
   onSave: () => void
-  onTelegramApplied: (result: TelegramOnboardingApplyResponse) => void
   onToggle: (enabled: boolean) => void
   open: boolean
   pending: PairingUser[]
@@ -263,7 +260,6 @@ export function PlatformSheet({
   onExitComplete,
   onRevoke,
   onSave,
-  onTelegramApplied,
   onToggle,
   open,
   pending,
@@ -276,8 +272,6 @@ export function PlatformSheet({
   const { t } = useI18n()
   const m = t.messaging
   const [showAdvanced, setShowAdvanced] = useState(false)
-  const [telegramReady, setTelegramReady] = useState(false)
-  const [telegramFooter, setTelegramFooter] = useState<HTMLElement | null>(null)
   useRootAttribute('data-messaging-sheet', true)
   const viaRelay = Boolean(platform.relay_exclusive)
   const isSavingEnv = saving === `env:${platform.id}`
@@ -426,24 +420,16 @@ export function PlatformSheet({
             {!viaRelay ? (
               <SheetSetupSections
                 edits={edits}
-                footerSlot={telegramFooter}
                 onClear={onClear}
                 onEdit={onEdit}
-                onReadyChange={setTelegramReady}
-                onTelegramApplied={onTelegramApplied}
                 platform={platform}
                 saving={saving}
-                scopeProfile={scopeProfile}
                 showAdvanced={showAdvanced}
                 toggleAdvanced={() => setShowAdvanced(value => !value)}
               />
             ) : null}
 
-            {!viaRelay && telegramReady ? (
-              <footer className="msg-sheet-footer" ref={setTelegramFooter} />
-            ) : null}
-
-            {!viaRelay && !telegramReady ? (
+            {!viaRelay ? (
               <footer className="msg-sheet-footer">
                 <span className="msg-sheet-status">{hasEdits ? m.unsavedChanges : m.noChanges}</span>
                 <button
@@ -464,31 +450,22 @@ export function PlatformSheet({
   )
 }
 
-/** The drawer's sentence-case setup blocks: Quick setup (Telegram), credentials, then the
+/** The drawer's sentence-case setup blocks: credentials, then the
  *  Required / Recommended / Advanced field cards. */
 function SheetSetupSections({
   edits,
-  footerSlot,
   onClear,
   onEdit,
-  onReadyChange,
-  onTelegramApplied,
   platform,
   saving,
-  scopeProfile,
   showAdvanced,
   toggleAdvanced
 }: {
   edits: Record<string, string>
-  /** The sheet's footer element Telegram's ready-state actions render into. */
-  footerSlot: HTMLElement | null
   onClear: (key: string) => void
   onEdit: (key: string, value: string) => void
-  onReadyChange: (ready: boolean) => void
-  onTelegramApplied: (result: TelegramOnboardingApplyResponse) => void
   platform: MessagingPlatformInfo
   saving: null | string
-  scopeProfile: ProfileScope | undefined
   showAdvanced: boolean
   toggleAdvanced: () => void
 }) {
@@ -502,21 +479,6 @@ function SheetSetupSections({
 
   return (
     <>
-      {platform.id === 'telegram' ? (
-        <section className="msg-sheet-section" data-sheet-section="quick-setup">
-          <div className="msg-sheet-card">
-            <TelegramQrSetup
-              actionsSlot={footerSlot}
-              onApplied={onTelegramApplied}
-              onReadyChange={onReadyChange}
-              platform={platform}
-              scopeProfile={scopeProfile}
-              variant="sheet"
-            />
-          </div>
-        </section>
-      ) : null}
-
       <section className="msg-sheet-section">
         <h3 className="msg-sheet-section-title">{m.getCredentials}</h3>
         <p className="msg-sheet-help">{introCopy(platform, m)}</p>

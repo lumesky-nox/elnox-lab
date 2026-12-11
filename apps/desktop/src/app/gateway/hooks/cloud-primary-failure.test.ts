@@ -37,15 +37,15 @@ it("parks only a Cloud primary's cold start; a real failure keeps its reason and
   for (const real of [
     'Hermes Cloud agent access lost',
     'This Hermes Cloud machine is stopped. Start it in Hermes Cloud, then try again.',
-    'This Hermes needs an update',
-    'The local Hermes gateway failed to start'
+    'This Elnox needs an update',
+    'The local Elnox gateway failed to start'
   ]) {
     expect(parkCloudPrimaryBoot(new Error(real), () => null)).toBe(false)
   }
 
   for (const coldStart of [
-    'Timed out connecting to Hermes backend after 8000ms',
-    'Could not reach the remote Hermes gateway while refreshing its WebSocket ticket. Try reconnecting.'
+    'Timed out connecting to Elnox backend after 8000ms',
+    'Could not reach the remote Elnox gateway while refreshing its WebSocket ticket. Try reconnecting.'
   ]) {
     expect(parkCloudPrimaryBoot(new Error(coldStart), () => null)).toBe(true)
   }
@@ -60,7 +60,7 @@ it("parks only a Cloud primary's cold start; a real failure keeps its reason and
   expect(machineState('night-owl', true, 'closed', null, { cloud: true, failed })).toBe('closed')
   expect(machineState('night-owl', false, 'idle', null, { cloud: true, failed })).toBe('error')
   // Its cold start (or a good dial) clears it: asleep is Connected again.
-  notePrimaryDialOutcome(new Error('Timed out connecting to Hermes backend after 8000ms'), 'night-owl')
+  notePrimaryDialOutcome(new Error('Timed out connecting to Elnox backend after 8000ms'), 'night-owl')
   expect($cloudDialFailures.get()['night-owl']).toBeUndefined()
   expect(machineState('night-owl', true, 'closed', null, { cloud: true, failed: false })).toBe('open')
 })

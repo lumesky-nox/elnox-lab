@@ -1,8 +1,8 @@
+import { isLegacyCloudConnection } from '@elnox/shared'
 import { useStore } from '@nanostores/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { type ComponentProps, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 
-import { CloudSignInPendingStrip } from '@/app/settings/cloud-sign-in-pending'
 import { Button } from '@/components/ui/button'
 import { DialogCloseButton } from '@/components/ui/dialog'
 import { ErrorIcon } from '@/components/ui/error-state'
@@ -11,7 +11,6 @@ import { LogView } from '@/components/ui/log-view'
 import type { DesktopConnectionConfig, DesktopOauthLoginResult } from '@/global'
 import { useI18n } from '@/i18n'
 import { WEBAPP_LAUNCH_REQUIRED } from '@/lib/browser-launch-session'
-import { reestablishCloudAgentSession } from '@/lib/cloud-agent-session'
 import { DESKTOP_DOCS_URL } from '@/lib/docs'
 import { openExternalLink } from '@/lib/external-link'
 import { hostHas } from '@/lib/host-capabilities'
@@ -56,7 +55,6 @@ interface RecoveryActionsInput {
   bootError: string | null
   bundled: boolean
   canManageGateway: boolean
-  cloudDown: boolean
   copy: ReturnType<typeof useI18n>['t']['boot']['failure']
   label: string
   onOpenSettings: () => void
@@ -109,35 +107,6 @@ function resolveRecoveryActions(input: RecoveryActionsInput): { actions: Recover
           hint: copy.remoteSignInHint(input.label)
         }
       : { actions: [signInAction], hint: '' }
-  }
-
-  if (input.cloudDown) {
-    const portalAction: RecoveryAction = {
-      key: 'portal',
-      label: copy.cloudDownCheckPortal,
-      onClick: () => openExternalLink('https://portal.nousresearch.com'),
-      icon: <ExternalLink />
-    }
-
-    const discordAction: RecoveryAction = {
-      key: 'discord',
-      label: copy.cloudDownDiscord,
-      onClick: () => openExternalLink('https://discord.gg/NousResearch'),
-      variant: 'ghost'
-    }
-
-    return {
-      actions: canManageGateway
-        ? [
-            portalAction,
-            localAction,
-            { ...retryAction, variant: 'secondary' },
-            discordAction,
-            { ...settingsAction, variant: 'ghost' }
-          ]
-        : [portalAction, { ...retryAction, variant: 'secondary' }, discordAction],
-      hint: copy.cloudDownHint
-    }
   }
 
   if (!canManageGateway) {
@@ -194,7 +163,7 @@ export function StartupOverlay() {
 }
 
 /** A Webapp tab without a valid sign-in. The service is running, so there is nothing to recover or
- * dismiss: only hermes webapp signs the tab in. */
+ * dismiss: only elnox webapp signs the tab in. */
 function WebappSignInOverlay() {
   const copy = useI18n().t.boot.failure
 
@@ -235,8 +204,6 @@ export function BootFailureOverlay() {
   // to the full Settings page (keeps the user on the recovery surface, no z-index
   // juggling, no second connection form to maintain).
   const [view, setView] = useState<RecoveryView>('recovery')
-  // A Hermes Cloud browser sign-in started from this card is pending.
-  const [cloudBrowserPending, setCloudBrowserPending] = useState(false)
   // Dismissal hides the modal only. The latched boot error stays so recovery
   // can return, and a later clear or a different error shows the overlay again.
   const [dismissedError, setDismissedError] = useState<string | null>(null)
@@ -256,7 +223,7 @@ export function BootFailureOverlay() {
       return
     }
 
-    void window.hermesDesktop
+    void window.elnoxDesktop
       ?.getRecentLogs()
       .then(res => setLogs(res.lines ?? []))
       .catch(() => undefined)
@@ -272,7 +239,7 @@ export function BootFailureOverlay() {
 
     let cancelled = false
 
-    void window.hermesDesktop
+    void window.elnoxDesktop
       ?.getBootstrapState()
       .then(snapshot => {
         if (!cancelled && snapshot) {
@@ -302,7 +269,7 @@ export function BootFailureOverlay() {
     let cancelled = false
 
     void (async () => {
-      const desktop = window.hermesDesktop
+      const desktop = window.elnoxDesktop
 
       if (!desktop?.getConnectionConfig) {
         return
@@ -323,7 +290,7 @@ export function BootFailureOverlay() {
       setConnectionConfig(config)
       setRemoteFailure(isRemoteConfig(config))
 
-      if (!isRemoteReauthFailure(config, boot.error)) {
+      if (isLegacyCloudConnection({ mode: config.mode, url: config.remoteUrl }) || !isRemoteReauthFailure(config, boot.error)) {
         return
       }
 
@@ -370,7 +337,7 @@ export function BootFailureOverlay() {
       return
     }
 
-    await window.hermesDesktop?.resetBootstrap().catch(() => undefined)
+    await window.elnoxDesktop?.resetBootstrap().catch(() => undefined)
     window.location.reload()
   }
 
@@ -378,11 +345,11 @@ export function BootFailureOverlay() {
     setBusy('repair')
 
     try {
-      if (!window.hermesDesktop?.repairBootstrap) {
+      if (!window.elnoxDesktop?.repairBootstrap) {
         throw new Error(t.boot.errors.ipcBridgeUnavailable)
       }
 
-      const result = await window.hermesDesktop.repairBootstrap()
+      const result = await window.elnoxDesktop.repairBootstrap()
 
       // Main refuses repair on a bundled install (its stamp is authoritative;
       // our snapshot may be stale) — say what to do instead of the raw code.
@@ -405,78 +372,30 @@ export function BootFailureOverlay() {
   const switchToLocalGateway = async () => {
     setBusy('local')
     // Soft apply: tears down the primary and re-dials in place (shell stays).
-    await window.hermesDesktop?.applyConnectionConfig({ mode: 'local' }).catch(() => undefined)
+    await window.elnoxDesktop?.applyConnectionConfig({ mode: 'local' }).catch(() => undefined)
     setBusy(null)
   }
 
   // Clear this gateway's stale auth first, then re-establish it through the
-  // connection's owning login flow. Hermes Cloud reuses its desktop session
-  // (browser sign-in only when absent) and the per-agent token exchange;
-  // generic remote gateways use native/embedded OAuth.
-  // Reload after success so boot mints a fresh ticket against the new session.
-  // The cloud ladder is shared with Settings (reestablishCloudAgentSession) so
-  // the boot recovery and the in-Settings recovery cannot drift apart.
+  // gateway’s native or embedded OAuth flow, then reload to mint a fresh ticket.
   const signInRemote = async () => {
-    if (!remoteReauth) {
+    if (!remoteReauth || isLegacyCloudConnection({ mode: connectionConfig?.mode, url: remoteReauth.url })) {
       return
     }
 
     setBusy('signin')
 
     try {
-      const desktop = window.hermesDesktop
+      const desktop = window.elnoxDesktop
 
-      let connected: boolean
-      // Only the oauth arm reports a reason (DesktopOauthLoginResult.error);
-      // the incomplete sign-in notice below surfaces it. The cloud ladder
-      // reports an outcome, handled in its own branch.
-      let error: string | undefined
+      await desktop?.oauthLogoutConnectionConfig?.(remoteReauth.url)
+      // Re-authenticating may land a different account on this gateway.
+      clearAllSidebarSnapshots()
+      const result: DesktopOauthLoginResult | undefined = await desktop?.oauthLoginConnectionConfig(remoteReauth.url)
+      if (result?.cancelled) return
+      const error = result?.error
 
-      if (connectionConfig?.mode === 'cloud' && desktop?.cloud) {
-        // The ladder drops this gateway's lapsed bearer itself — logging out
-        // here as well would fire the IPC twice for the cloud path.
-        const outcome = await reestablishCloudAgentSession(desktop, remoteReauth.url, {
-          onBrowserSignIn: setCloudBrowserPending
-        })
-
-        // A Deny in the browser or Cancel sign-in is the user's choice: quiet.
-        if (outcome === 'cancelled') {
-          return
-        }
-
-        if (outcome === 'portal-incomplete') {
-          // The Cloud sign-in happens in the default browser, not a window.
-          notify({
-            kind: 'warning',
-            title: t.boot.failure.signInIncompleteTitle,
-            message: t.boot.failure.browserSignInIncompleteMessage
-          })
-
-          return
-        }
-
-        connected = true
-      } else {
-        await desktop?.oauthLogoutConnectionConfig?.(remoteReauth.url)
-        // Re-authenticating may land a different account on this gateway.
-        clearAllSidebarSnapshots()
-
-        const result: DesktopOauthLoginResult | undefined = await desktop?.oauthLoginConnectionConfig(remoteReauth.url)
-
-        // A Deny in the browser is the user's choice: quiet.
-        if (result?.cancelled) {
-          return
-        }
-
-        connected = result?.connected === true
-        error = result?.error
-      }
-
-      if (connected) {
-        if (connectionConfig?.mode === 'cloud') {
-          await desktop?.resetBootstrap().catch(() => undefined)
-        }
-
+      if (result?.connected) {
         notify({ kind: 'success', title: t.boot.failure.signedInTitle, message: t.boot.failure.signedInMessage })
         window.location.reload()
 
@@ -495,7 +414,7 @@ export function BootFailureOverlay() {
     }
   }
 
-  const openLogs = () => void window.hermesDesktop?.revealLogs().catch(() => undefined)
+  const openLogs = () => void window.elnoxDesktop?.revealLogs().catch(() => undefined)
 
   const dismiss = () => setDismissedError(boot.error)
 
@@ -514,17 +433,10 @@ export function BootFailureOverlay() {
     withProvider: copy.signInWithProvider
   })
 
-  // The electron boot path flags a Nous Cloud backend-down (502/503/504) with
-  // the structured isCloudBackendDown/statusCode it carries through boot
-  // progress. When set, the recovery screen leads with the cloud-specific
-  // guidance instead of the generic remote-failure copy (#85335).
-  const cloudDown = Boolean(boot.isCloudBackendDown)
-
   const { actions, hint } = resolveRecoveryActions({
     bootError: boot.error,
     bundled,
     canManageGateway,
-    cloudDown,
     copy,
     label,
     onOpenSettings: () => setView('connect'),
@@ -570,11 +482,11 @@ export function BootFailureOverlay() {
           <div>
             <DialogPrimitive.Title asChild>
               <h2 className="text-[0.9375rem] font-semibold tracking-tight">
-                {remoteReauth ? copy.remoteTitle : cloudDown ? copy.cloudDownTitle : copy.title}
+                {remoteReauth ? copy.remoteTitle : copy.title}
               </h2>
             </DialogPrimitive.Title>
             <p className="mt-1 text-[0.8125rem] leading-5 text-(--ui-text-tertiary)">
-              {remoteReauth ? copy.remoteDescription : cloudDown ? copy.cloudDownDescription : copy.description}
+              {remoteReauth ? copy.remoteDescription : copy.description}
             </p>
           </div>
         </div>
@@ -611,7 +523,6 @@ export function BootFailureOverlay() {
             {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
           </div>
 
-          <CloudSignInPendingStrip copy={t.settings.gateway} pending={cloudBrowserPending} />
 
           {logs.length > 0 ? (
             <div className="grid gap-2">

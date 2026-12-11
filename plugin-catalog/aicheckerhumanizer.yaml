@@ -13,7 +13,7 @@ description: >-
 maintainer: AI Checker Humanizer
 tier: community
 category: tools
-requires_hermes: ">=0.17.0"
+requires_elnox: ">=0.17.0"
 docs_url: https://aicheckerhumanizer.com/docs/api
 version: "0.1.0"
 capabilities:

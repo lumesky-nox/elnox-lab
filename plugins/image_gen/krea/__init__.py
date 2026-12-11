@@ -62,7 +62,7 @@ KREA_MODEL_IDS = frozenset(_MODELS)
 
 DEFAULT_MODEL = "krea-2-medium"
 
-# Hermes' 3 abstract ratios → Krea's enum (1:1, 4:3, 3:2, 16:9, 2.35:1, 4:5, 2:3, 9:16).
+# Elnox' 3 abstract ratios → Krea's enum (1:1, 4:3, 3:2, 16:9, 2.35:1, 4:5, 2:3, 9:16).
 _ASPECT_MAP = {"landscape": "16:9", "square": "1:1", "portrait": "9:16"}
 DEFAULT_RESOLUTION = "1K"  # Krea 2 is priced at 1K only; Krea 3 also takes 2K
 # Style refs are objects ({"url", "strength"}); bare URLs get Krea's recommended start (range -2..2).
@@ -93,7 +93,7 @@ _TERMINAL_STATES = {"completed", "failed", "cancelled"}
 # Krea Enhance — the optional ``upscale`` pass after generation (max 8K).
 _ENHANCE_PATH = "/generate/enhance/krea/enhance"
 _ENHANCE_SCALE_FACTOR = 2
-_USER_AGENT = "Hermes-Agent/1.0 (krea-image-gen)"
+_USER_AGENT = "Elnox-Agent/1.0 (krea-image-gen)"
 
 # Fatal poll outcome (``_poll_krea_job`` ``kind``) → (error_type, message builder).
 _POLL_FAILURES: dict[str, tuple[str, Callable[[str, Any], str]]] = {
@@ -134,41 +134,6 @@ def _resolve_model(explicit: Optional[str] = None) -> tuple[str, dict[str, Any]]
     return resolve_static_model(
         _MODELS, DEFAULT_MODEL, env_var="KREA_IMAGE_MODEL", config_key="krea", explicit=explicit,
         config=_load_krea_config())
-
-
-def _resolve_managed_krea_gateway():
-    """Managed gateway config on the managed path, else ``None``. Managed when the stored
-    ``image_gen`` selection is ``nous`` (or legacy ``use_gateway: true``), or never-configured with
-    no ``KREA_API_KEY``; an explicit vendor selection pins direct. Never raises (discovery scans)."""
-    try:
-        from tools.managed_tool_gateway import resolve_managed_tool_gateway
-        from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection
-    except Exception as exc:
-        logger.debug("Managed Krea gateway resolution unavailable: %s", exc)
-        return None
-    try:
-        selected = read_selection("image_gen")
-    except Exception:
-        selected = None
-    if selected is not None and selected != NOUS_MANAGED_PROVIDER:
-        return None
-    if selected is None and get_secret("KREA_API_KEY"):
-        return None
-    try:
-        return resolve_managed_tool_gateway("krea")
-    except Exception as exc:
-        logger.debug("Managed Krea gateway resolution failed: %s", exc)
-        return None
-
-
-def _managed_krea_gateway_ready() -> bool:
-    """Cheap, offline-friendly probe for managed Krea availability."""
-    try:
-        from tools.managed_tool_gateway import is_managed_tool_gateway_ready
-
-        return bool(is_managed_tool_gateway_ready("krea"))
-    except Exception:
-        return False
 
 
 def _resolve_creativity(value: Optional[str]) -> str:
@@ -427,7 +392,7 @@ def _submit_job(
                     "Krea's shared-key concurrency cap was hit — retry shortly." if status == 429 else
                     f"Model '{model_id}' may not be enabled/priced on the Nous Portal's Krea gateway. "
                     "Set KREA_API_KEY to use Krea directly, or pick a different model via "
-                    "`hermes tools` → Image Generation.")
+                    "`elnox tools` → Image Generation.")
                 return None, submit_fail(
                     f"Nous Subscription Krea gateway rejected '{model_id}' "
                     f"(HTTP {status}): {err_msg}. {hint}",
@@ -532,7 +497,8 @@ class KreaImageGenProvider(StaticImageGenProvider):
 
     def is_available(self) -> bool:
         # Direct key OR managed Nous gateway (portal users without a Krea key).
-        return bool(get_secret("KREA_API_KEY")) or _managed_krea_gateway_ready()
+        from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection
+        return read_selection("image_gen") != NOUS_MANAGED_PROVIDER and bool(get_secret("KREA_API_KEY"))
 
     def capabilities(self) -> dict[str, Any]:
         # Both dispatchers (managed and direct) name the stored ``image_gen.model`` explicitly; resolve
@@ -561,23 +527,13 @@ class KreaImageGenProvider(StaticImageGenProvider):
         if not prompt:
             return prompt_required_error("krea", aspect)
 
-        # Managed gateway owns the shared Krea credential and meters per generation (token =
-        # Nous access token); otherwise direct Krea with a BYO ``KREA_API_KEY``.
-        managed = _resolve_managed_krea_gateway()
-        if managed is not None:
-            base_url = managed.gateway_origin.rstrip("/")
-            auth_token = managed.nous_user_token
-        else:
-            base_url = BASE_URL
-            auth_token = get_secret("KREA_API_KEY")
-            if not auth_token:
-                return error_factory("krea", aspect)(
-                    "KREA_API_KEY not set. Run `hermes tools` → Image "
-                    "Generation → Krea to configure, get a key at "
-                    "https://www.krea.ai/settings/api-tokens, or sign in to "
-                    "a Nous account with the managed Krea gateway enabled "
-                    "(`hermes setup`).",
-                    "auth_required")
+        from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection, retired_managed_selection_error
+        if read_selection("image_gen") == NOUS_MANAGED_PROVIDER:
+            return error_factory("krea", aspect)(retired_managed_selection_error("image_gen"), "provider_unavailable")
+        base_url = BASE_URL
+        auth_token = get_secret("KREA_API_KEY")
+        if not auth_token:
+            return error_factory("krea", aspect)("Set KREA_API_KEY to use Krea directly.", "auth_required")
 
         model_id, meta = _resolve_model(kwargs.get("model"))
         fail = error_factory("krea", aspect, model=model_id, prompt=prompt)
@@ -585,13 +541,13 @@ class KreaImageGenProvider(StaticImageGenProvider):
             payload, err = _krea3_payload(prompt, krea_ar, image_url, reference_image_urls, kwargs, fail)
         else:
             payload, err = _krea2_payload(
-                prompt, krea_ar, image_url, reference_image_urls, kwargs, managed is not None, fail)
+                prompt, krea_ar, image_url, reference_image_urls, kwargs, False, fail)
         if err is not None:
             return err
 
         # 1. Submit job.
         job_id, err = _submit_job(
-            base_url, auth_token, meta["path"], payload, managed is not None, model_id, fail)
+            base_url, auth_token, meta["path"], payload, False, model_id, fail)
         if err is not None:
             return err
 
@@ -618,7 +574,7 @@ class KreaImageGenProvider(StaticImageGenProvider):
         upscaled = False
         if _upscale_requested(kwargs.get("upscale"), meta):
             enhanced_url = _enhance_image(
-                base_url, auth_token, result_image_url, prompt, managed=managed is not None)
+                base_url, auth_token, result_image_url, prompt, managed=False)
             if enhanced_url:
                 result_image_url = enhanced_url
                 upscaled = True

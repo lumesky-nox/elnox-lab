@@ -28,7 +28,7 @@ it("records a Cloud row's real failure from any dial, never a cold start or a no
   expect(noteCloudRowDialOutcome('box', stopped)).toBe(false)
   expect($cloudDialFailures.get().box).toBeUndefined()
 
-  expect(noteCloudRowDialOutcome('night-owl', new Error('Timed out connecting to Hermes backend after 8000ms'))).toBe(
+  expect(noteCloudRowDialOutcome('night-owl', new Error('Timed out connecting to Elnox backend after 8000ms'))).toBe(
     false
   )
   expect($cloudDialFailures.get()['night-owl']).toBeUndefined()

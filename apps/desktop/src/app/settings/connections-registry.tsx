@@ -1,3 +1,4 @@
+import { isElnoxCloudUrl } from '@elnox/shared'
 import { useStore } from '@nanostores/react'
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
@@ -29,7 +30,6 @@ import { usePortalShell } from '@/store/shell-variant'
 import { cloudMachineLink } from '../../../electron/cloud-machines-types'
 import { connectionTargetKey } from '../../../electron/connection-target'
 
-import { useCloudRegistryWiring } from './cloud-machines-panel'
 import { ConnectionEditorFields } from './connection-editor'
 import { type ConnectionKindMeta, ConnectionRow, ConnectionsEmpty } from './connection-row'
 import { disconnectSavedConnection } from './disconnect-connection'
@@ -44,7 +44,7 @@ export interface EditorState {
   label: string
   host: string
   keyPath: string
-  remoteHermesPath: string
+  remoteElnoxPath: string
   // ssh remote profile, hydrated on edit so the duplicate key matches the
   // main-process one (user@host:port + profile); the editor doesn't expose it.
   remoteProfile: string
@@ -68,7 +68,7 @@ function editorFromConnection(conn: DesktopRegistryConnection): EditorState {
     // would silently resurrect the old values.
     host: conn.host ? `${conn.user ? `${conn.user}@` : ''}${conn.host}${conn.port ? `:${conn.port}` : ''}` : '',
     keyPath: conn.keyPath || '',
-    remoteHermesPath: conn.remoteHermesPath || '',
+    remoteElnoxPath: conn.remoteElnoxPath || '',
     remoteProfile: conn.remoteProfile || '',
     headers: (conn.headerNames || []).map(name => ({ name, stored: true, value: '' }))
   }
@@ -81,7 +81,7 @@ function emptyEditor(kind: DesktopConnectionKind): EditorState {
     label: '',
     host: '',
     keyPath: '',
-    remoteHermesPath: '',
+    remoteElnoxPath: '',
     remoteProfile: '',
     headers: []
   }
@@ -187,7 +187,7 @@ function scrollableAncestor(element: HTMLElement): HTMLElement | null {
  * registry repair changed the list: show it without a spinner or closing an open editor.
  */
 function useRegistryChanges(
-  bridge: Window['hermesDesktop']['connections'],
+  bridge: Window['elnoxDesktop']['connections'],
   publish: (next: DesktopConnectionsRegistry) => void
 ): void {
   useEffect(
@@ -211,6 +211,10 @@ function duplicateMessage(
 }
 
 /** The rows the search shows: only past the threshold does the query filter. */
+function visibleConnection(connection: DesktopRegistryConnection): boolean {
+  return connection.kind !== 'cloud' && !cloudMachineLink(connection) && !isElnoxCloudUrl(connection.url)
+}
+
 function searchedConnections(
   sorted: DesktopRegistryConnection[],
   query: string,
@@ -300,7 +304,7 @@ export function ConnectionsRegistrySection({
 
   const remote = useRemoteSetup({
     host: 'registry',
-    enabled: editor?.kind === 'remote' || editor?.kind === 'cloud',
+    enabled: editor?.kind === 'remote',
     onNotice: notify,
     // The registry draft can sign in BEFORE it is saved: the login carries
     // the draft's identity so the main process settles the id the save will
@@ -313,7 +317,7 @@ export function ConnectionsRegistrySection({
       connectionId: editor?.id ?? null,
       label: editor?.label ?? '',
       kind: editor?.kind,
-      authMode: editor?.kind === 'cloud' ? 'oauth' : remoteAuthModeRef.current
+      authMode: remoteAuthModeRef.current
     }),
     onOAuthLoginSettled: settledId => {
       setEditor(prev => (prev && !prev.id ? { ...prev, id: settledId } : prev))
@@ -322,8 +326,7 @@ export function ConnectionsRegistrySection({
 
   remoteAuthModeRef.current = remote.credentials.authMode
 
-  const bridge = window.hermesDesktop?.connections
-  const cloud = useCloudRegistryWiring(editor, s.removeConfirmDesc, registry?.connections)
+  const bridge = window.elnoxDesktop?.connections
   const hasLocal = Boolean(registry?.connections.some(c => c.kind === 'local'))
 
   const publishRegistry = useCallback((next: DesktopConnectionsRegistry) => {
@@ -358,7 +361,7 @@ export function ConnectionsRegistrySection({
     setDupeError(null)
     remote.reset({
       url: saved?.url || '',
-      authMode: next?.kind === 'cloud' ? 'oauth' : saved?.authMode || 'token',
+      authMode: saved?.authMode || 'token',
       tokenSet: saved?.tokenSet ?? false,
       tokenPreview: saved?.tokenPreview ?? null
     })
@@ -397,11 +400,11 @@ export function ConnectionsRegistrySection({
           payload.id = editor.id
         }
 
-        if (editor.kind === 'remote' || editor.kind === 'cloud') {
+        if (editor.kind === 'remote') {
           payload.url = remote.payload.remoteUrl
-          payload.authMode = editor.kind === 'cloud' ? 'oauth' : remote.credentials.authMode
+          payload.authMode = remote.credentials.authMode
 
-          if (editor.kind === 'remote' && remote.payload.remoteToken) {
+          if (remote.payload.remoteToken) {
             payload.token = remote.payload.remoteToken
           }
 
@@ -426,7 +429,7 @@ export function ConnectionsRegistrySection({
           // of truth — never send separate user/port (see editorFromConnection).
           payload.host = editor.host
           payload.keyPath = editor.keyPath || undefined
-          payload.remoteHermesPath = editor.remoteHermesPath.trim()
+          payload.remoteElnoxPath = editor.remoteElnoxPath.trim()
         }
 
         const result = await bridge.save(payload)
@@ -480,16 +483,13 @@ export function ConnectionsRegistrySection({
         onRegistry: publishRegistry
       })
 
-      if (cloud.origins.has(target.id) || target.kind === 'cloud') {
-        void cloud.refreshSnapshot()
-      }
     } catch (err) {
       notifyError(err, s.removeFailed)
     } finally {
       setBusyId(null)
       setRemoveTarget(null)
     }
-  }, [activeConnectionId, bridge, cloud, publishRegistry, removeTarget, s.removeFailed])
+  }, [activeConnectionId, bridge, publishRegistry, removeTarget, s.removeFailed])
 
   const makePrimary = useCallback(
     async (id: string) => {
@@ -570,9 +570,9 @@ export function ConnectionsRegistrySection({
     [s]
   )
 
-  // Fan out `hermes update` to every eligible source; per-connection results
+  // Fan out `elnox update` to every eligible source; per-connection results
   // land as individual toasts so one dead box doesn't hide the others. Every
-  // listed machine updates and restarts, so ask first and name them; Hermes
+  // listed machine updates and restarts, so ask first and name them; Elnox
   // Cloud updates its own agents and is skipped by the fan-out.
   const updateAll = useCallback(async () => {
     if (!bridge?.updateAll) {
@@ -584,7 +584,7 @@ export function ConnectionsRegistrySection({
     // pointed elsewhere meanwhile is refused, so nothing is updated without being named.
     const listed = registry?.connections ?? []
     // A Hermes Cloud machine (by its machine link: an adopted `remote` row too) is updated by the platform.
-    const targets = listed.filter(connection => connection.kind !== 'cloud' && !cloudMachineLink(connection))
+    const targets = listed.filter(visibleConnection)
 
     const confirmed = await confirm({
       cancelLabel: t.common.cancel,
@@ -641,7 +641,7 @@ export function ConnectionsRegistrySection({
   }, [bridge, kindMeta, registry?.connections, s, t.common.cancel])
 
   const sortedConnections = useMemo(
-    () => sortConnectionsForDisplay(registry?.connections ?? []),
+    () => sortConnectionsForDisplay(registry?.connections.filter(visibleConnection) ?? []),
     [registry?.connections]
   )
 
@@ -701,7 +701,7 @@ export function ConnectionsRegistrySection({
     <div className="flex justify-center py-4">
       <Loader className="size-6 text-(--ui-text-tertiary)" label={t.common.loading} type="rose-curve" />
     </div>
-  ) : !registry || registry.connections.length === 0 ? (
+  ) : !registry || sortedConnections.length === 0 ? (
     <ConnectionsEmpty title={s.empty} />
   ) : displayedConnections.length === 0 ? (
     <ConnectionsEmpty title={s.noSearchResults} />
@@ -709,7 +709,6 @@ export function ConnectionsRegistrySection({
     displayedConnections.map(conn => (
       <ConnectionRow
         busy={busyId === conn.id}
-        cloudOrigin={cloud.origins.get(conn.id)}
         conn={conn}
         isCurrent={activeConnectionId === conn.id}
         isPrimary={registry.primary === conn.id}
@@ -727,7 +726,6 @@ export function ConnectionsRegistrySection({
 
   const editorFields = editor && (
     <ConnectionEditorFields
-      cloud={cloud.editorCloud}
       dupeError={dupeError}
       editor={editor}
       hasLocal={hasLocal}
@@ -756,7 +754,7 @@ export function ConnectionsRegistrySection({
     <>
       <ConfirmDialog
         confirmLabel={s.removeConnection}
-        description={removeTarget ? cloud.removeDescription(removeTarget) : ''}
+        description={removeTarget ? s.removeConfirmDesc(removeTarget.label) : ''}
         destructive
         onClose={() => setRemoveTarget(null)}
         onConfirm={() => remove()}
@@ -810,7 +808,7 @@ export function ConnectionsRegistrySection({
             >
               <Plus className="size-3.5" /> {s.addConnection}
             </Button>
-            {bridge?.updateAll && (registry?.connections.length ?? 0) > 1 && (
+            {bridge?.updateAll && (sortedConnections.length) > 1 && (
               <Button
                 disabled={updatingAll}
                 onClick={() => {
@@ -841,7 +839,7 @@ export function ConnectionsRegistrySection({
     )
   }
 
-  const updateAllRow = bridge.updateAll && (registry?.connections.length ?? 0) > 1 && (
+  const updateAllRow = bridge.updateAll && (sortedConnections.length) > 1 && (
     <SettingsAddRow
       disabled={updatingAll}
       icon="refresh"

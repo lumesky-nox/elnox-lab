@@ -18,7 +18,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ResponsiveTabs } from '@/components/ui/tab-dropdown'
-import type { ProfileScope } from '@/hermes'
+import type { ProfileScope } from '@/elnox'
 import {
   approvePairing,
   getMessagingPlatforms,
@@ -28,9 +28,8 @@ import {
   type MessagingPlatformUpdateResponse,
   type PairingUser,
   revokePairing,
-  type TelegramOnboardingApplyResponse,
   updateMessagingPlatform
-} from '@/hermes'
+} from '@/elnox'
 import { type Translations, useI18n } from '@/i18n'
 import { openExternalLink } from '@/lib/external-link'
 import { AlertTriangle, ExternalLink, RefreshCw, Save } from '@/lib/icons'
@@ -43,7 +42,7 @@ import { $changeEventsAvailable, $pairingChangeTick, $platformsChangeTick } from
 import { notify, notifyError } from '@/store/notifications'
 import { $settingsRequestProfile } from '@/store/settings-scope'
 import { usePortalShell } from '@/store/shell-variant'
-import { $gatewayRestarting, runGatewayRestart, watchGatewayRestartOutcome } from '@/store/system-actions'
+import { $gatewayRestarting } from '@/store/system-actions'
 
 import { useRefreshHotkey } from '../hooks/use-refresh-hotkey'
 import { useRouteEnumParam } from '../hooks/use-route-enum-param'
@@ -70,7 +69,6 @@ import { PlatformAvatar } from './platform-icon'
 import { MessagingPortal } from './portal-view'
 import { RelayLinkSetup } from './relay-link'
 import { MessagingField, PlatformHint } from './sheets'
-import { TelegramQrSetup } from './telegram-qr-setup'
 import { usePendingRestart } from './use-pending-restart'
 
 interface MessagingViewProps extends React.ComponentProps<'section'> {
@@ -650,54 +648,6 @@ export function MessagingView({ embedded = false, setStatusbarItemGroup: _setSta
     }
   }
 
-  // QR onboarding wrote the token + allowlist and asked the backend to restart
-  // the gateway. restart_started only means the child spawned; watch its exit
-  // so a failed restart lands in the banner instead of a silent "stopped".
-  async function handleTelegramApplied(result: TelegramOnboardingApplyResponse) {
-    await refreshPlatforms(true)
-
-    if (result.restart_started) {
-      const connectedBot = result.bot_username ? `${m.states.connected}: @${result.bot_username}` : null
-
-      notify({
-        kind: 'success',
-        title: m.setupSaved('Telegram'),
-        message: [connectedBot, m.telegramQr.savedRestarting].filter(Boolean).join(' · ')
-      })
-      pendingRestart.setNeeded(false)
-      const ok = await watchGatewayRestartOutcome(restartScope)
-
-      if (!ok) {
-        pendingRestart.setNeeded(true)
-        notify({
-          kind: 'error',
-          title: m.restartFailedManual,
-          message: m.restartFailedManualDetail,
-          action: { label: m.restartAgain, onClick: () => void runGatewayRestart(restartScope) },
-          secondaryAction: {
-            label: m.openLogs,
-            onClick: () => void window.hermesDesktop?.revealLogs?.().catch(() => undefined)
-          }
-        })
-      }
-
-      void refreshPlatforms(true)
-
-      return
-    }
-
-    if (result.needs_restart) {
-      // Backend could not spawn the restart (or is too old to try): fall back
-      // to the app's own restart action, same as the manual-save path.
-      await pendingRestart.restartNow()
-
-      if (result.restart_error) {
-        notifyError(new Error(result.restart_error), m.telegramQr.savedRestartFailed(`: ${result.restart_error}`))
-        pendingRestart.setNeeded(true)
-      }
-    }
-  }
-
   // Approve/revoke paint from a snapshot immediately, then let the
   // authoritative refresh have the last word. A failed write restores the
   // snapshot so the row never silently disappears on an error.
@@ -770,7 +720,6 @@ export function MessagingView({ embedded = false, setStatusbarItemGroup: _setSta
         }))
       }
       onRevoke={setPendingRevoke}
-      onTelegramApplied={result => void handleTelegramApplied(result)}
       pendingByPlatform={pendingByPlatform}
       restartNotice={restartNotice}
       saving={saving}
@@ -829,7 +778,6 @@ export function MessagingView({ embedded = false, setStatusbarItemGroup: _setSta
         onQueryChange={setQuery}
         onRevoke={setPendingRevoke}
         onSave={platform => void handleSave(platform)}
-        onTelegramApplied={result => void handleTelegramApplied(result)}
         onToggle={(platform, enabled) => void handleToggle(platform, enabled)}
         pendingByPlatform={pendingByPlatform}
         platforms={platforms}
@@ -1057,7 +1005,6 @@ function MessagingDetailContent({
   onClear,
   onEdit,
   onRevoke,
-  onTelegramApplied,
   pendingByPlatform,
   restartNotice,
   saving,
@@ -1073,7 +1020,6 @@ function MessagingDetailContent({
   onClear: (platform: MessagingPlatformInfo, key: string) => void
   onEdit: (platformId: string, key: string, value: string) => void
   onRevoke: (user: PairingUser) => void
-  onTelegramApplied: (result: TelegramOnboardingApplyResponse) => void
   pendingByPlatform: Record<string, PairingUser[]>
   restartNotice: React.ReactNode
   saving: null | string
@@ -1096,7 +1042,6 @@ function MessagingDetailContent({
           onClear={key => onClear(selected, key)}
           onEdit={(key, value) => onEdit(selected.id, key, value)}
           onRevoke={onRevoke}
-          onTelegramApplied={onTelegramApplied}
           pending={pendingByPlatform[selected.id] ?? []}
           platform={selected}
           saving={saving}
@@ -1192,7 +1137,6 @@ function PlatformDetail({
   onClear,
   onEdit,
   onRevoke,
-  onTelegramApplied,
   pending,
   platform,
   saving,
@@ -1205,7 +1149,6 @@ function PlatformDetail({
   onClear: (key: string) => void
   onEdit: (key: string, value: string) => void
   onRevoke: (user: PairingUser) => void
-  onTelegramApplied: (result: TelegramOnboardingApplyResponse) => void
   pending: PairingUser[]
   platform: MessagingPlatformInfo
   saving: string | null
@@ -1329,10 +1272,8 @@ function PlatformDetail({
           edits={edits}
           onClear={onClear}
           onEdit={onEdit}
-          onTelegramApplied={onTelegramApplied}
           platform={platform}
           saving={saving}
-          scopeProfile={scopeProfile}
         />
       )}
     </>
@@ -1343,18 +1284,14 @@ function DirectSetupSections({
   edits,
   onClear,
   onEdit,
-  onTelegramApplied,
   platform,
-  saving,
-  scopeProfile
+  saving
 }: {
   edits: Record<string, string>
   onClear: (key: string) => void
   onEdit: (key: string, value: string) => void
-  onTelegramApplied: (result: TelegramOnboardingApplyResponse) => void
   platform: MessagingPlatformInfo
   saving: string | null
-  scopeProfile: ProfileScope | undefined
 }) {
   const { t } = useI18n()
   const m = t.messaging
@@ -1367,15 +1304,6 @@ function DirectSetupSections({
 
   return (
     <>
-      {platform.id === 'telegram' && (
-        <section>
-          <SectionTitle>{m.telegramQr.quickSetup}</SectionTitle>
-          <div className="mt-3">
-            <TelegramQrSetup onApplied={onTelegramApplied} platform={platform} scopeProfile={scopeProfile} />
-          </div>
-        </section>
-      )}
-
       <section>
         <SectionTitle>{m.getCredentials}</SectionTitle>
         <p className="mt-1 text-[length:var(--conversation-caption-font-size)] leading-(--conversation-caption-line-height) text-(--ui-text-tertiary)">

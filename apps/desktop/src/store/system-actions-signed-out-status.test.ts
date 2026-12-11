@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type * as HermesApi from '@/hermes'
+import type * as ElnoxApi from '@/elnox'
 
 const getStatus = vi.fn()
-const hermesApi = vi.fn()
+const elnoxApi = vi.fn()
 const confirm = vi.fn()
 
-vi.mock('@/hermes', async importOriginal => ({
-  ...(await importOriginal<typeof HermesApi>()),
+vi.mock('@/elnox', async importOriginal => ({
+  ...(await importOriginal<typeof ElnoxApi>()),
   getStatus: () => getStatus(),
-  hermesApi: (request: unknown) => hermesApi(request)
+  elnoxApi: (request: unknown) => elnoxApi(request)
 }))
 
 vi.mock('@/store/confirm', () => ({ confirm: (request: unknown) => confirm(request) }))
@@ -29,11 +29,11 @@ describe('confirmSharedGatewayRestart on a signed-out status read', () => {
     getStatus
       .mockResolvedValueOnce(SIGNED_OUT_STATUS)
       .mockResolvedValueOnce({ active_sessions: 0, gateway_shared_with: ['default', 'alpha'], install_id: 'i' })
-    hermesApi.mockResolvedValue({})
+    elnoxApi.mockResolvedValue({})
     confirm.mockResolvedValue(true)
 
     await expect(confirmSharedGatewayRestart()).resolves.toEqual(['default', 'alpha'])
-    expect(hermesApi).toHaveBeenCalledWith({ path: '/api/auth/me' })
+    expect(elnoxApi).toHaveBeenCalledWith({ path: '/api/auth/me' })
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
@@ -42,6 +42,6 @@ describe('confirmSharedGatewayRestart on a signed-out status read', () => {
 
     await expect(confirmSharedGatewayRestart()).resolves.toBeNull()
     expect(getStatus).toHaveBeenCalledTimes(1)
-    expect(hermesApi).not.toHaveBeenCalled()
+    expect(elnoxApi).not.toHaveBeenCalled()
   })
 })

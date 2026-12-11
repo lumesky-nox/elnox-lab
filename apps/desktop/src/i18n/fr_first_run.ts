@@ -2,19 +2,16 @@ import type { FirstRunCopy } from './types_first_run'
 
 export const frFirstRun: FirstRunCopy = {
   guide: {
-    title: 'Configurer Hermes',
+    title: 'Configurer Elnox',
     resume: 'Reprendre la configuration',
     upgradeRequired:
-      'Hermes sur cet ordinateur doit être mis à jour pour la configuration sans session. Sur cet ordinateur, exécutez hermes update, redémarrez Hermes, puis réessayez. Vos conversations restent inchangées.',
+      'Elnox sur cet ordinateur doit être mis à jour pour la configuration sans session. Sur cet ordinateur, exécutez elnox update, redémarrez Elnox, puis réessayez. Vos conversations restent inchangées.',
     intro:
       'Quelques préférences facultatives, puis votre chat habituel. La configuration ne crée jamais de conversation.',
     appearance: 'Apparence',
     model: 'Choisir un modèle',
     ready: 'Votre modèle est prêt.',
     providerNeeded: 'Connectez un fournisseur ou utilisez le modèle gratuit avant d’envoyer un message.',
-    freeModel: 'Utiliser le modèle gratuit',
-    freeUnavailable:
-      'Le modèle gratuit n’est pas disponible ici. Connectez un fournisseur ou choisissez-en un plus tard.',
     providers: 'Connecter un fournisseur',
     finish: 'Terminer la configuration',
     skip: 'Ignorer la configuration',
@@ -60,7 +57,7 @@ export const frFirstRun: FirstRunCopy = {
     notNow: 'Pas maintenant'
   },
   intro: {
-    greeting: 'Bonjour, je suis Hermes.',
+    greeting: 'Bonjour, je suis Elnox.',
     plan: 'Configurons tout pour vous. Ensuite, nous ferons quelque chose de génial.'
   },
   rerun: {

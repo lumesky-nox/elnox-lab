@@ -46,7 +46,7 @@ def emit_on_tool_start(
 ) -> None:
     """Emit the non-blocking ``on_tool_start`` observer hook after authorization (fail-open)."""
     try:
-        from hermes_cli.lifecycle import has_hook, invoke_hook
+        from elnox_cli.lifecycle import has_hook, invoke_hook
         if not has_hook("on_tool_start"):
             return
         invoke_hook(
@@ -258,14 +258,10 @@ def _browser_vault(agent, args: dict, ctx: InlineToolContext) -> Any:
 def _manage_connections(agent, args: dict, ctx: InlineToolContext) -> Any:
     # The GUI callback lives on the agent; registry dispatch never forwards it.
     from tools.connectors import manage_connections
-    from tools.connectors.gateway import config as gateway_config
 
     result = manage_connections(
         args, session_id=getattr(agent, "session_id", None), tool_call_id=ctx.tool_call_id,
-        turn_id=getattr(agent, "_current_turn_id", None) or None,
         connection_callback=getattr(agent, "connection_callback", None),
-        connectors_available=gateway_config.connectors_available,
-        card_surface=getattr(agent, "platform", None) == "desktop",
     )
     _scope_in_connected_mcp_servers(agent, result)
     return result

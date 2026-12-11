@@ -82,7 +82,7 @@ describe('registerAppLocale', () => {
     const disposePlugin = registerAppLocale(
       'pl',
       { translations: { common: { save: 'Zachowaj' } } },
-      'plugin:hermes-lang-pl'
+      'plugin:elnox-lang-pl'
     )
 
     expect(resolveTranslations('pl').common.save).toBe('Zachowaj')

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const desktopWindow = window as unknown as { hermesDesktop?: Window['hermesDesktop'] }
-const initialHermesDesktop = desktopWindow.hermesDesktop
+const desktopWindow = window as unknown as { elnoxDesktop?: Window['elnoxDesktop'] }
+const initialElnoxDesktop = desktopWindow.elnoxDesktop
 
-type ZoomBridge = NonNullable<Window['hermesDesktop']['zoom']>
+type ZoomBridge = NonNullable<Window['elnoxDesktop']['zoom']>
 type ZoomPayload = Awaited<ReturnType<ZoomBridge['get']>>
 
 function installZoomBridge(zoom: ZoomBridge): void {
-  desktopWindow.hermesDesktop = { zoom } as unknown as Window['hermesDesktop']
+  desktopWindow.elnoxDesktop = { zoom } as unknown as Window['elnoxDesktop']
 }
 
 beforeEach(() => {
@@ -16,10 +16,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  if (initialHermesDesktop) {
-    desktopWindow.hermesDesktop = initialHermesDesktop
+  if (initialElnoxDesktop) {
+    desktopWindow.elnoxDesktop = initialElnoxDesktop
   } else {
-    delete desktopWindow.hermesDesktop
+    delete desktopWindow.elnoxDesktop
   }
 })
 

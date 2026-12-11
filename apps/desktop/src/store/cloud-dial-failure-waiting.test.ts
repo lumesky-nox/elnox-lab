@@ -37,8 +37,8 @@ it('asleep, waking, refused and unserved answers never record a failure; a sleep
     new UnservedProfileError('default'),
     new CloudSignInRequiredError('night-owl', 'cloud_scope_required'),
     new Error('Passive read: Cloud machine "night-owl" is not confirmed awake'),
-    new Error('Timed out connecting to Hermes backend after 8000ms'),
-    new Error('Hermes gateway is not connected')
+    new Error('Timed out connecting to Elnox backend after 8000ms'),
+    new Error('Elnox gateway is not connected')
   ]) {
     expect(noteCloudRowDialOutcome('night-owl', waiting)).toBe(false)
     expect($cloudDialFailures.get()['night-owl']).toBeUndefined()
@@ -52,7 +52,7 @@ it('asleep, waking, refused and unserved answers never record a failure; a sleep
     noteCloudRowDialOutcome(
       'night-owl',
       new Error(
-        "Error invoking remote method 'hermes:connection:for': Error: This Hermes Cloud machine is stopped. Start it in Hermes Cloud, then try again."
+        "Error invoking remote method 'elnox:connection:for': Error: This Hermes Cloud machine is stopped. Start it in Hermes Cloud, then try again."
       )
     )
   ).toBe(true)

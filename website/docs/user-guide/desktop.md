@@ -1,35 +1,35 @@
 ---
 sidebar_position: 3
-title: "Hermes Desktop"
+title: "Elnox Desktop"
 sidebar_label: "Desktop & Webapp"
-description: "The native Hermes desktop app and browser Webapp — chat with streaming tool output, side-by-side previews, a file browser, voice, cron, agents, skills, and settings on macOS, Windows, and Linux."
+description: "The native Elnox desktop app and browser Webapp — chat with streaming tool output, side-by-side previews, a file browser, voice, cron, agents, skills, and settings on macOS, Windows, and Linux."
 ---
 
-# Hermes Desktop
+# Elnox Desktop
 
-The Hermes desktop app is a native app built around the **same** agent you get from the CLI and the gateway: same config, same API keys, same sessions, same skills, same memory. It drives the same Hermes Agent core through a graphical workspace. Everything you configure in the terminal carries over, and everything you do in the app shows up back in the CLI.
+The Elnox desktop app is a native app built around the **same** agent you get from the CLI and the gateway: same config, same API keys, same sessions, same skills, same memory. It drives the same Elnox Agent core through a graphical workspace. Everything you configure in the terminal carries over, and everything you do in the app shows up back in the CLI.
 
 It runs on **macOS (Apple Silicon), Windows, and Linux**. Packaged bundles cover macOS (DMG/ZIP) and Windows (Microsoft Store and `.appinstaller` MSIX). Linux AppImages are built on canary and opt-in `--with linux` stable releases, but no download page lists them yet. [Platform Support](../getting-started/platform-support.md) lists the OS versions each bundle requires and the installers to use on other systems.
 
 :::tip Which interface is which?
-Hermes ships several front ends that all talk to the same agent and share state:
+Elnox ships several front ends that all talk to the same agent and share state:
 
-- **Desktop App** (this page) — a native application (`hermes desktop`) with a graphical workspace for chat, files, previews, terminals, and settings.
-- **Webapp** ([below](#use-the-desktop-workspace-from-a-browser)) — the same Desktop workspace served directly by the gateway to any browser (`hermes webapp`), locally or over the network with [Webapp Authentication](./features/webapp-auth.md).
-- **CLI** (`hermes`) and **[TUI](./tui.md)** (`hermes --tui`) — terminal interfaces.
-- **[Web Dashboard](./features/web-dashboard.md)** (`hermes dashboard`, *deprecated*) — the legacy browser admin panel, slated for removal in favor of the Webapp and Desktop app.
+- **Desktop App** (this page) — a native application (`elnox desktop`) with a graphical workspace for chat, files, previews, terminals, and settings.
+- **Webapp** ([below](#use-the-desktop-workspace-from-a-browser)) — the same Desktop workspace served directly by the gateway to any browser (`elnox webapp`), locally or over the network with [Webapp Authentication](./features/webapp-auth.md).
+- **CLI** (`elnox`) and **[TUI](./tui.md)** (`elnox --tui`) — terminal interfaces.
+- **[Web Dashboard](./features/web-dashboard.md)** (`elnox dashboard`, *deprecated*) — the legacy browser admin panel, slated for removal in favor of the Webapp and Desktop app.
 
 Pick whichever fits the moment. You can start a session in one and resume it in another.
 :::
 
 ## Install
 
-Download the desktop package from the [Hermes Desktop product page](https://hermes-agent.nousresearch.com/desktop), or follow the [installation instructions for Hermes Desktop](../getting-started/installation.md), which give each package's OS requirements and the installer to use on older systems.
+Download the desktop package from the [Elnox Desktop product page](https://hermes-agent.nousresearch.com/desktop), or follow the [installation instructions for Elnox Desktop](../getting-started/installation.md), which give each package's OS requirements and the installer to use on older systems.
 
 On Linux, follow the [source install instructions](../getting-started/installation.md#linux--macos--wsl2) and run
 
 ```bash
-hermes desktop
+elnox desktop
 ```
 
 That uses your current config, keys, sessions, and skills. An AppImage you build yourself uses them too; [Desktop packages on macOS, Windows, and Linux](../getting-started/installation.md#desktop-packages-on-macos-windows-and-linux) covers running one.
@@ -51,7 +51,7 @@ classic conversational setup flow.
 
 The redesigned workspace is the default for both new and existing installations, with a global
 navigation rail beside New session, pinned chats, and chats nested under their agents.
-The layout does not require the Hermes Portal skin: your saved skin, including custom skins,
+The layout does not require the Elnox Portal skin: your saved skin, including custom skins,
 and light/dark/system appearance continue to apply independently of the layout.
 The rail opens Chats, Agent settings (the existing Agents view), Capabilities,
 Library (Artifacts), and Routines (Scheduled jobs). Capabilities opens the existing page
@@ -75,8 +75,8 @@ Redesigned interface** to return to the classic shell; turn it on to restore the
 workspace.
 If the redesigned shell fails before Settings loads, use **Switch back to classic** on the crash
 screen, **Start in classic** on the boot-failure screen, open the Webapp with `?shell=classic` (the
-native app has no URL bar), or as a last resort set `"hermes.desktop.agentShell.v1": "false"` in
-`~/.hermes/ui-preferences.json`.
+native app has no URL bar), or as a last resort set `"elnox.desktop.agentShell.v1": "false"` in
+`~/.elnox/ui-preferences.json`.
 
 Global **Capabilities** browses available and installed capabilities; agent
 settings controls which ones an agent can use. Agent **Tools** separates On and
@@ -96,55 +96,46 @@ The gateway can serve this same workspace directly to any normal browser: sessio
 To open it locally, run one command:
 
 ```bash
-hermes webapp
+elnox webapp
 ```
 
-`hermes webapp` turns `webapp.enabled` on if it is still off, builds the bundle when out of date, starts or restarts the gateway if needed, and opens a one-use sign-in link at `http://127.0.0.1:9120` (see [Configuration → Webapp](./configuration.md#webapp) for host and port options). Chats run inside that gateway, the same process that serves the CLI, native Desktop, and messaging, so every client sees one conversation and one queue.
+`elnox webapp` turns `webapp.enabled` on if it is still off, builds the bundle when out of date, starts or restarts the gateway if needed, and opens a one-use sign-in link at `http://127.0.0.1:9120` (see [Configuration → Webapp](./configuration.md#webapp) for host and port options). Chats run inside that gateway, the same process that serves the CLI, native Desktop, and messaging, so every client sees one conversation and one queue.
 
-For a named agent, run `hermes -p work webapp`. Agents served by the default gateway share its Webapp; a standalone agent with its own gateway serves its own.
+For a named agent, run `elnox -p work webapp`. Agents served by the default gateway share its Webapp; a standalone agent with its own gateway serves its own.
 
 ### How local sign-in and sessions work
 
-- **One-use launch links:** On loopback (`127.0.0.1`), `hermes webapp` mints a link valid for 60 seconds and a single use. The browser exchanges it for a tab-scoped sign-in that survives reloads and gateway restarts. Opening a bare URL or a fresh tab shows sign-in instructions until you run `hermes webapp` again. **New Window**, profile windows, and session pop-outs pass their own one-use links automatically.
-- **OS-level link protection:** On Linux, the gateway verifies that the browser connection belongs to your OS user. On Windows, the link travels only in the browser launcher's command line, which other standard users cannot read. On macOS, BSDs, and illumos, `hermes webapp` writes the link to an owner-only HTML file in the gateway home's `webapp` folder so the launcher only sees a file path.
-- **Headless / SSH / WSL:** When `hermes webapp` cannot open a browser (`--no-open`, SSH on BSDs/illumos, or WSL where the Windows browser connects through WSL's relay), it prints the one-use link instead. On macOS over SSH, a browser may open on the Mac's local display; run `hermes webapp --no-open` to print the link in your terminal. Keep printed links private until used.
-- **Signing out (`hermes webapp --sign-out`):** Closes all active Webapp sockets (including Agent Screen viewers), invalidates one-use links, and signs out every browser authenticated through the sign-in gate. Account tokens stored in browser cookies work on the Webapp only as that browser login (the gateway refuses them as standalone bearer tokens, query tokens, or refresh tokens), so signing out ends them completely. Native Hermes apps that signed in on their own stay signed in.
-- **Deployment session tokens:** When `HERMES_DASHBOARD_SESSION_TOKEN` is provisioned and the `session-token` provider is enabled, that token is also accepted on its own as a bearer token, in the `X-Hermes-Session-Token` header (used by Desktop on REST), or on a WebSocket URL. See [Deployment session token](./features/webapp-auth.md#deployment-session-token).
+- **One-use launch links:** On loopback (`127.0.0.1`), `elnox webapp` mints a link valid for 60 seconds and a single use. The browser exchanges it for a tab-scoped sign-in that survives reloads and gateway restarts. Opening a bare URL or a fresh tab shows sign-in instructions until you run `elnox webapp` again. **New Window**, profile windows, and session pop-outs pass their own one-use links automatically.
+- **OS-level link protection:** On Linux, the gateway verifies that the browser connection belongs to your OS user. On Windows, the link travels only in the browser launcher's command line, which other standard users cannot read. On macOS, BSDs, and illumos, `elnox webapp` writes the link to an owner-only HTML file in the gateway home's `webapp` folder so the launcher only sees a file path.
+- **Headless / SSH / WSL:** When `elnox webapp` cannot open a browser (`--no-open`, SSH on BSDs/illumos, or WSL where the Windows browser connects through WSL's relay), it prints the one-use link instead. On macOS over SSH, a browser may open on the Mac's local display; run `elnox webapp --no-open` to print the link in your terminal. Keep printed links private until used.
+- **Signing out (`elnox webapp --sign-out`):** Closes all active Webapp sockets (including Agent Screen viewers), invalidates one-use links, and signs out every browser authenticated through the sign-in gate. Account tokens stored in browser cookies work on the Webapp only as that browser login (the gateway refuses them as standalone bearer tokens, query tokens, or refresh tokens), so signing out ends them completely. Native Elnox apps that signed in on their own stay signed in.
+- **Deployment session tokens:** When `ELNOX_DASHBOARD_SESSION_TOKEN` is provisioned and the `session-token` provider is enabled, that token is also accepted on its own as a bearer token, in the `X-Elnox-Session-Token` header (used by Desktop on REST), or on a WebSocket URL. See [Deployment session token](./features/webapp-auth.md#deployment-session-token).
 
 ### Opening the Webapp from another machine
 
 Binding the Webapp beyond loopback (`0.0.0.0`, `::`, or a LAN/Tailscale IP) or setting `webapp.public_url` turns on the [Webapp sign-in gate](./features/webapp-auth.md). The gateway refuses to serve the Webapp remotely until at least one sign-in provider is configured.
 
 ```bash
-# LAN / Tailscale with Nous Portal
-hermes webapp register --lan
-hermes webapp --host 0.0.0.0
-
-# Behind an HTTPS reverse proxy or tunnel (Cloudflare Tunnel, Caddy, nginx, Tailscale Serve)
-hermes webapp register --public-url https://hermes.example.com
-hermes webapp --host 0.0.0.0    # or omit --host (keeps 127.0.0.1) if the proxy runs on this machine
-
 # Trusted LAN / VPN with username and password
-hermes webapp password --username admin
-hermes webapp --host 0.0.0.0
+elnox webapp password --username admin
+elnox webapp --host 0.0.0.0
 ```
 
-If your reverse proxy or tunnel runs on the same machine, keep `webapp.host` on `127.0.0.1` and set `webapp.public_url` (`hermes webapp register --public-url` does this for you). A proxy in another container or on another host cannot reach container/host loopback; see [Docker → Behind a tunnel or reverse proxy](./docker.md#webapp-behind-a-proxy) and [Public URL and trusted proxies](./features/webapp-auth.md#public-url-and-trusted-proxies).
+If your reverse proxy or tunnel runs on the same machine, keep `webapp.host` on `127.0.0.1` and set `webapp.public_url`. A proxy in another container or on another host cannot reach container/host loopback; see [Docker → Behind a tunnel or reverse proxy](./docker.md#webapp-behind-a-proxy) and [Public URL and trusted proxies](./features/webapp-auth.md#public-url-and-trusted-proxies).
 
-When the sign-in gate is active, `hermes webapp` opens the Webapp's address directly instead of minting a one-use link:
+When the sign-in gate is active, `elnox webapp` opens the Webapp's address directly instead of minting a one-use link:
 
 1. `webapp.public_url`, if set.
-2. The specific `webapp.host` IP you configured (if Nous sign-in was registered for a different address, the command warns that sign-in cannot complete there).
-3. On a wildcard LAN bind (`0.0.0.0`), the LAN address registered for Nous sign-in by `hermes webapp register` or **Web Access → Start**, as long as it still matches this machine's IP and `webapp.port`.
-4. Otherwise `127.0.0.1:<port>` (for password sign-in or manually configured auth).
+2. The specific `webapp.host` IP, if configured.
+3. Otherwise `127.0.0.1:<port>`.
 
-**What plain HTTP loses.** Browsers disable secure-context APIs on plain HTTP outside loopback (`http://localhost` and `http://127.0.0.1` count as secure): the Agent Screen viewer, microphone (dictation, live voice, remote wake word), clipboard reads (terminal paste, pasting images), and system notifications. `hermes webapp` and `hermes webapp --status` print a reminder whenever the address is plain HTTP on another host. To keep those features, serve the Webapp over HTTPS (`webapp.public_url`) or tunnel over SSH to `127.0.0.1`.
+**What plain HTTP loses.** Browsers disable secure-context APIs on plain HTTP outside loopback (`http://localhost` and `http://127.0.0.1` count as secure): the Agent Screen viewer, microphone (dictation, live voice, remote wake word), clipboard reads (terminal paste, pasting images), and system notifications. `elnox webapp` and `elnox webapp --status` print a reminder whenever the address is plain HTTP on another host. To keep those features, serve the Webapp over HTTPS (`webapp.public_url`) or tunnel over SSH to `127.0.0.1`.
 
 :::warning Treat Webapp access like shell access on the host
-A signed-in Webapp user can run arbitrary commands as the OS account running Hermes, invoke agent tools, read host files and Git repositories, and access that account's environment and credentials. Never expose it without a sign-in provider, and prefer HTTPS over an SSH tunnel, Tailscale, or another trusted VPN.
+A signed-in Webapp user can run arbitrary commands as the OS account running Elnox, invoke agent tools, read host files and Git repositories, and access that account's environment and credentials. Never expose it without a sign-in provider, and prefer HTTPS over an SSH tunnel, Tailscale, or another trusted VPN.
 :::
 
-**Checking status (`hermes webapp --status`).** Shows whether the gateway is serving the Webapp and at which address. If the Webapp cannot start (port in use, missing sign-in provider for a remote bind, or unreadable `webapp/session-token`), the gateway still serves native clients and `--status` explains why. Restart the gateway (`hermes gateway restart`) after fixing config or provider issues. If the port was taken, the gateway rotates the browser credential so existing tabs need `hermes webapp` again. If only the frontend bundle is missing, `hermes webapp` builds it and the running gateway starts serving it without a restart.
+**Checking status (`elnox webapp --status`).** Shows whether the gateway is serving the Webapp and at which address. If the Webapp cannot start (port in use, missing sign-in provider for a remote bind, or unreadable `webapp/session-token`), the gateway still serves native clients and `--status` explains why. Restart the gateway (`elnox gateway restart`) after fixing config or provider issues. If the port was taken, the gateway rotates the browser credential so existing tabs need `elnox webapp` again. If only the frontend bundle is missing, `elnox webapp` builds it and the running gateway starts serving it without a restart.
 
 Browser-selected files and pasted or dropped images are staged under the active agent before they
 enter the normal attachment flow, with a **16 MiB** limit per file. Host files download through the
@@ -156,7 +147,7 @@ in browser** for sites that refuse embedding. Native-only features stay in Elect
 always-on-top overlays, OS-window inspection, external-terminal launch and the updater.
 
 Chats written before the gateway owned sessions show their history but cannot be continued from the
-browser until they are adopted: run `hermes sessions adopt` once on the host (`hermes -p <profile>
+browser until they are adopted: run `elnox sessions adopt` once on the host (`elnox -p <profile>
 sessions adopt` for another agent), or open them once in the native Desktop, TUI or CLI. That
 includes chats a phone app started through the dashboard login under its own label (`mobile`, `ios`):
 they continue like Desktop chats. Rows a separate WebUI process wrote with its own agent, and old cron
@@ -164,45 +155,17 @@ or subagent runs, stay read-only.
 
 ### Open it from your phone or another computer
 
-In the native app, **Settings → Web Access** turns the Webapp on for other devices, behind sign-in with
-your Nous account (Providers → Accounts). It appears only in the native app on its local connection,
-and only that app can change it: a browser signed in over the network cannot.
+In the native app, **Settings → Web Access** shows the status of the local gateway’s Webapp listener and lets you stop it or restart the gateway to apply saved changes. Only native Desktop on the gateway machine can use these controls. Configure authenticated remote access using [Webapp Authentication](./features/webapp-auth.md).
 
-- **This network:** devices on the same Wi-Fi open `http://<this computer's address>:<port>`, where the
-  port is `webapp.port` (9120 unless you set another, or Start chose one for a standalone agent).
-  This is plain HTTP: the connection is not encrypted, so others on the network could read it, and
-  browsers turn off the features listed under **What plain HTTP loses** above. Use it only on a
-  network you trust.
-- **My own URL:** an HTTPS address you already run (Tailscale Serve, a tunnel or a reverse proxy) that
-  forwards to `http://127.0.0.1:<port>`. It is saved as `webapp.public_url`. Never forward that port
-  from your router directly.
-
-**Start** builds the Webapp if it is missing or out of date (the same build `hermes webapp` runs, which
-can take a few minutes the first time), registers its sign-in address with your Nous account when that
-address changed, saves the `webapp:` settings and restarts the gateway, which reads them when it
-starts. Until it is done the pane names the step it is on and how long Start has run, also in a
-pane opened during it. While a chat is running the gateway refuses to restart: the pane shows
-**Restart needed**, the settings apply on the next restart, and **Restart Hermes** restarts it once
-the chat ends. **Stop** turns the Webapp off the same way. A Webapp you turned on for this computer only
-(`webapp.enabled: true` without Web Access) shows as served on this computer.
-
-Web Access changes only the `webapp:` settings and keeps your `webapp.port`. It leaves
-`dashboard.public_url` alone, so a standalone dashboard you publish separately keeps its own address.
-Its Nous sign-in uses a sign-in client of its own, which the first Start registers with your Nous
-account and keeps in the gateway's home (`webapp/sign-in-registration.json`). Start never reads or
-writes `HERMES_DASHBOARD_OAUTH_CLIENT_ID` in `.env`, so turning Web Access on never changes the
-standalone dashboard's Nous sign-in. A standalone agent with its own gateway serves its Webapp on a
-port of its own: when its `webapp.port` is unset, the first Start picks the first free port above 9120
-that no other agent uses and saves it as that agent's `webapp.port`, so its address stays the same
-after restarts. A `webapp.port` you set is always kept. `hermes update` rebuilds the Webapp
+`elnox update` rebuilds the Webapp
 whenever an agent has it turned on.
 If that build fails, the gateway reports the Webapp unavailable, and the page says so, until
-`hermes webapp` rebuilds it.
+`elnox webapp` rebuilds it.
 
 ### Reach your other machines from one Webapp {#reach-your-other-gateways-from-one-webapp}
 
 The Webapp's **Settings → Machines** has the same **Saved connections** list as the native app,
-and it is the same list: a machine keeps one, in `gateway-connections.json` in its Hermes home
+and it is the same list: a machine keeps one, in `gateway-connections.json` in its Elnox home
 (user-only, beside `ui-preferences.json`). Adding, editing or removing a connection in the native app
 shows in the Webapp, and the other way round, without a restart. The first time the native app runs
 after this change it copies its existing connections in, with the same ids, so nothing needs to be
@@ -211,7 +174,7 @@ set up again.
 Each saved machine joins the Webapp's machine switcher and the sidebar's machine groups. The
 browser still talks only to the machine serving the page. That machine sends each request and socket
 on to the saved one, with the credential saved for it, exactly as the native app would: the session
-token in the `X-Hermes-Session-Token` header, or the bearer token of a sign-in, plus any extra
+token in the `X-Elnox-Session-Token` header, or the bearer token of a sign-in, plus any extra
 headers saved with the connection. The other machine needs no setting of its own.
 
 Anyone who can sign in to this Webapp can use every machine saved on this one, as whoever the
@@ -248,7 +211,7 @@ Webapp host-terminal service; a plain `serve` or gateway listener does not expos
 
 The bundle's npm dependencies install into `.build/webapp-workspace` in the checkout, separately from
 the native Desktop, and reinstall only when the lockfile changes. With lazy installs disabled, a plain
-`hermes webapp` does not install them; `--build-only` or `--force-build` does.
+`elnox webapp` does not install them; `--build-only` or `--force-build` does.
 
 ## What's in the app
 
@@ -262,7 +225,7 @@ The center of the app. You get:
 
 - **Streaming responses** with live tool activity and structured tool-call summaries as the agent works. When a tool works on an image (for example `vision_analyze` on a file under the backend's filesystem), expand its activity row to see the image and click it to open it full-size; on a remote connection the image is fetched from the remote machine, not from the computer running the app.
 - **Markdown line breaks** follow Markdown semantics: two trailing spaces create a hard line break; an ordinary newline stays a soft break. Media and preview extraction preserve text outside removed attachment spans, including first-line code indentation and unfinished fenced-code spacing. Code display and Copy preserve leading blank lines, trailing spaces, and terminal blank lines from the Markdown parser.
-- **The same conversation history** as every other Hermes surface — sessions started here resume in the CLI/TUI and vice versa.
+- **The same conversation history** as every other Elnox surface — sessions started here resume in the CLI/TUI and vice versa.
 - **Drag-and-drop files** anywhere in the chat area to attach them to your next message.
 - **Independent background drafts** — hidden chat tabs can update their drafts without moving the caret or selection in the visible composer.
 - **Unsent drafts survive a lost session** — a draft you typed into a chat whose session no longer exists (deleted elsewhere, or a stale tab after an agent rename or wiped backend) is carried into the fresh chat the app falls back to, with an inline **Restored your unsent message** strip above the input. **Undo** puts the text back where it was; nothing is sent, navigated, or focused on your behalf, and the strip appears once per lost draft.
@@ -275,7 +238,7 @@ The center of the app. You get:
 - **A conversation timeline rail** — long chats get a slim rail of markers along the edge of the transcript, one per prompt. Hover it to pop open the list of prompts, click one to jump straight to that point in the conversation. After a jump, **Show earlier** at the top of the transcript keeps paging backwards from that prompt all the way to the start of the session. (It appears once the chat has a handful of turns.)
 - **Reading-position memory** — returning to a session restores its saved distance from the bottom instead of always jumping to the latest message. Sessions left at the bottom continue following new output. Use **Scroll to bottom** to return to the live edge. Positions are kept in this Desktop installation's local storage; they are not synchronized through the backend.
 - **Find in page** — press **Cmd/Ctrl+F** to open a find bar that searches the rendered chat transcript. Enter / Shift+Enter (or Cmd/Ctrl+G / Cmd/Ctrl+Shift+G while the bar is open) step through matches; Esc closes it.
-- **Work log** — while the agent works, each thought and tool call is its own one-line row (`Thinking …`, `Read config.yaml`, `Ran du -sh ~/.hermes`), with whatever the agent says between steps. When the turn finishes, all of it folds into one **Worked for 1m 3s** line above the answer. Click that line to bring the steps back, and click a step to see the command it ran and its output. Generated images and setup cards stay outside the fold, and with tool activity turned off (`display.tool_progress: off`) nothing folds. A thought row shows its newest line while it streams; turn off **Settings → Appearance → Collapse thinking by default** to watch the full reasoning stream instead.
+- **Work log** — while the agent works, each thought and tool call is its own one-line row (`Thinking …`, `Read config.yaml`, `Ran du -sh ~/.elnox`), with whatever the agent says between steps. When the turn finishes, all of it folds into one **Worked for 1m 3s** line above the answer. Click that line to bring the steps back, and click a step to see the command it ran and its output. Generated images and setup cards stay outside the fold, and with tool activity turned off (`display.tool_progress: off`) nothing folds. A thought row shows its newest line while it streams; turn off **Settings → Appearance → Collapse thinking by default** to watch the full reasoning stream instead.
 
 Async cron and delegation completions appear as collapsed timeline disclosures. Open the completion label to read the result body (including job output) as Markdown; long reports scroll within the disclosure. Task instructions and delivery envelopes are not shown as report content.
 
@@ -288,7 +251,7 @@ The bar along the bottom of the chat shows live session state and exposes quick 
 - **Cache hit rate and tokens per second** — off by default; turn them on from the right-click menu. Cache hit rate is the share of this session's prompt tokens served from the provider's prompt cache (cached tokens cost less, so higher is cheaper — you can watch a session get cheaper as it warms up). Tokens per second is output throughput averaged over the last 10 model calls. Both update live during a turn.
 - **Customizable items** — right-click the status bar (**Show in status bar**) to choose what appears: the context meter, cache hit rate, tokens per second, workspace, model, approvals, turn/session timers, terminal, Command Center, backend version, and more — or hide the bar entirely (**Cmd/Ctrl+Shift+S** toggles it). The workspace item's menu offers **Open containing folder** only when the focused session runs on this computer; a session on a remote machine keeps its folder there, so use **Reveal in filetree** instead. When the OS file manager cannot find a path, the app says so instead of doing nothing.
 
-Chatting against a Hermes instance on another machine instead of the bundled local backend? See [Connecting to a remote backend](#connecting-to-a-remote-backend) below — and for the full sign-in provider reference (Nous Portal OAuth, username/password, deployment session tokens, self-hosted OIDC, and `webapp.public_url`), see [Webapp Authentication](./features/webapp-auth.md).
+Chatting against a Elnox instance on another machine instead of the bundled local backend? See [Connecting to a remote backend](#connecting-to-a-remote-backend) below — and for the full sign-in provider reference (username/password, deployment session tokens, self-hosted OIDC, and `webapp.public_url`), see [Webapp Authentication](./features/webapp-auth.md).
 
 #### Fonts
 
@@ -299,7 +262,7 @@ Two independent font settings live in **Settings → Appearance**, both stored p
 
 #### Repository discovery
 
-Hermes Desktop discovers local Git repositories for the Projects sidebar by scanning your home directory to a bounded depth. You can change this per agent in **Settings → Workspace**, or in `config.yaml`:
+Elnox Desktop discovers local Git repositories for the Projects sidebar by scanning your home directory to a bounded depth. You can change this per agent in **Settings → Workspace**, or in `config.yaml`:
 
 ```yaml
 desktop:
@@ -308,7 +271,7 @@ desktop:
   repo_scan_exclude_paths: []
 ```
 
-- Set `repo_scan_enabled: false` to stop the filesystem scan completely. Existing disk-discovery cache rows for that agent are cleared; explicit projects and repositories inferred from intentional Hermes sessions remain available.
+- Set `repo_scan_enabled: false` to stop the filesystem scan completely. Existing disk-discovery cache rows for that agent are cleared; explicit projects and repositories inferred from intentional Elnox sessions remain available.
 - Set `repo_scan_roots` to a list of folders to restrict scanning. An empty list preserves the default home-directory scan.
 - Set `repo_scan_exclude_paths` to folders whose complete subtrees should be skipped.
 
@@ -318,7 +281,7 @@ With **Group by → Projects**, each project row previews its three most recent 
 
 #### Choosing a model
 
-The model picker lives in the **composer**, just left of the microphone. Click it to switch the model; hover a model row for its options (thinking, effort, fast). Next to it, a **reasoning pill** shows the active model's effort level (`Med`, `High`, …) and opens the same options directly, so you can change effort without finding the model's row. The pill is hidden for models whose catalog reports no reasoning control. When the route clamps a Hermes-internal step (`ultra` is sent as the route's strongest level, e.g. `max`), the pill shows both ends (`Ultra→Max`) and its tooltip spells out the same wording as the CLI, `Ultra (sends Max on this route)`, so the level you see is the level that is sent. When the gateway flags a switch as risky (a large cached context, an expensive model, a data-training tier), the app asks first in a dialog: **Switch anyway** applies it, **Keep current model** (or Esc) leaves everything as it was.
+The model picker lives in the **composer**, just left of the microphone. Click it to switch the model; hover a model row for its options (thinking, effort, fast). Next to it, a **reasoning pill** shows the active model's effort level (`Med`, `High`, …) and opens the same options directly, so you can change effort without finding the model's row. The pill is hidden for models whose catalog reports no reasoning control. When the route clamps a Elnox-internal step (`ultra` is sent as the route's strongest level, e.g. `max`), the pill shows both ends (`Ultra→Max`) and its tooltip spells out the same wording as the CLI, `Ultra (sends Max on this route)`, so the level you see is the level that is sent. When the gateway flags a switch as risky (a large cached context, an expensive model, a data-training tier), the app asks first in a dialog: **Switch anyway** applies it, **Keep current model** (or Esc) leaves everything as it was.
 
 The **microphone** is dictation; hover it and the other voice toggles fan out above it — **Read replies aloud** and the **wake word** ear. A toggle that is on shows as a solid disc. Starting a full voice conversation stays on the primary button to the right. In the HUD and in narrow tiles the same controls fold into one menu behind the mic instead. When dictation talks to the speech-to-text provider directly (client-direct voice), the request honours the same `stt.openai.timeout` budget (default 60 s) as the gateway's own transcription client, so a slow endpoint fails with "Transcription timed out" instead of leaving the mic stuck on transcribing.
 
@@ -338,7 +301,7 @@ Provider and model changes remain a local draft until you click **Apply**. **Can
 
 ### File browser
 
-Explore and preview the working directory without leaving the app — useful for following along as the agent reads, writes, and edits files. Set the initial project directory with `hermes desktop --cwd <path>` (or the `HERMES_DESKTOP_CWD` environment variable).
+Explore and preview the working directory without leaving the app — useful for following along as the agent reads, writes, and edits files. Set the initial project directory with `elnox desktop --cwd <path>` (or the `ELNOX_DESKTOP_CWD` environment variable).
 
 ### Artifacts
 
@@ -360,10 +323,10 @@ The app is built for working on several things at once:
 
 #### Interface mode
 
-The layout editor (titlebar button, or **Cmd/Ctrl+Shift+\\**) opens with an **Interface mode** choice — also under **Settings → Appearance → Window & layout** and as *Simple mode* in the command palette. It changes what is shown, not what Hermes can do.
+The layout editor (titlebar button, or **Cmd/Ctrl+Shift+\\**) opens with an **Interface mode** choice — also under **Settings → Appearance → Window & layout** and as *Simple mode* in the command palette. It changes what is shown, not what Elnox can do.
 
 - **Advanced** (default) is the app as you have set it up. Users who have not explicitly selected Simple stay in Advanced.
-- **Simple** is chat-first: the statusbar, agent rail, terminal, file browser and review panes, the technical tool-call view, inline code diffs, and the Artifacts / Scheduled jobs rows rest out of the way (Capabilities and Messaging stay — they are how you set Hermes up); thinking starts collapsed; session rows show the title, a preview and when they were last active. The titlebar keeps Settings and the layout editor. Simple's layout picker offers *Sidebar left* or *Sidebar right*. The templates and saved layouts are Advanced.
+- **Simple** is chat-first: the statusbar, agent rail, terminal, file browser and review panes, the technical tool-call view, inline code diffs, and the Artifacts / Scheduled jobs rows rest out of the way (Capabilities and Messaging stay — they are how you set Elnox up); thinking starts collapsed; session rows show the title, a preview and when they were last active. The titlebar keeps Settings and the layout editor. Simple's layout picker offers *Sidebar left* or *Sidebar right*. The templates and saved layouts are Advanced.
 
 A layout says what is on screen, not just where things sit: applying one opens every pane it places and closes the ones it leaves *resting*, so **Ctrl+`**, **Cmd/Ctrl+J** and **Cmd/Ctrl+G** always agree with what you see. *Basic* is sessions and chat with the terminal resting as a collapsed rail under the chat and the file browser and review resting in a right column — **Ctrl+`** opens the terminal under the chat, **Cmd/Ctrl+J** opens the tree on the right. *Focus* keeps files and review as tabs behind the chat, with the same terminal rail. *Default*, *Terminal deck* and *Quad* open everything they place. A layout you save remembers which of its panes were closed.
 
@@ -377,9 +340,9 @@ Simple shadows your display preferences instead of overwriting them. Every keybi
 
 Enable **Settings → Appearance → Window layout → Minimize to tray** to hide minimized windows from the taskbar or Dock while their sessions keep running. The setting is off by default and applies only to this device.
 
-With the setting enabled and a tray available, closing the main window with **X** or **Alt+F4** hides it without stopping Hermes or destroying its session. Closing secondary windows still closes those windows. Use **Show Hermes** in the system tray (the menu bar on macOS) to restore hidden windows. **Quit Hermes** from the tray menu and **Cmd+Q** still quit, including the normal active-work confirmation. If the tray is unavailable, closing the main window behaves normally.
+With the setting enabled and a tray available, closing the main window with **X** or **Alt+F4** hides it without stopping Elnox or destroying its session. Closing secondary windows still closes those windows. Use **Show Elnox** in the system tray (the menu bar on macOS) to restore hidden windows. **Quit Elnox** from the tray menu and **Cmd+Q** still quit, including the normal active-work confirmation. If the tray is unavailable, closing the main window behaves normally.
 
-On macOS, the Dock icon hides only when no ordinary Hermes window remains visible. On Linux, a registered StatusNotifier tray host is required; desktops without one keep normal minimize behavior. If the host disappears, hidden windows are restored.
+On macOS, the Dock icon hides only when no ordinary Elnox window remains visible. On Linux, a registered StatusNotifier tray host is required; desktops without one keep normal minimize behavior. If the host disappears, hidden windows are restored.
 
 ### Terminal
 
@@ -408,12 +371,12 @@ While delegated workers are live, a **Subagents** frame appears above the compos
 
 For sessions running inside a Git repository, the app has a built-in source-control surface:
 
-- **Review pane** — **Cmd/Ctrl+G** toggles the working-tree review pane: branch and ahead/behind status, changed files (list or tree view), and diffs scoped to **Uncommitted**, **Branch**, or **Last turn** (just what the agent changed in its most recent turn). Stage/unstage files, revert changes, write a commit message (or **Generate commit message**), then **Commit** or **Commit & Push** — and **Create PR** via the GitHub CLI (`gh`), or hand the whole thing to the agent with **Ask Hermes to open PR**. You can also create and switch branches from here. The **Last turn** scope shows everything changed since the most recent turn in this repo began (including any commits the agent made mid-turn); it is empty until a turn has run here. The **Branch** and **Last turn** scopes are read-only — stage, revert, and commit only apply to uncommitted changes.
+- **Review pane** — **Cmd/Ctrl+G** toggles the working-tree review pane: branch and ahead/behind status, changed files (list or tree view), and diffs scoped to **Uncommitted**, **Branch**, or **Last turn** (just what the agent changed in its most recent turn). Stage/unstage files, revert changes, write a commit message (or **Generate commit message**), then **Commit** or **Commit & Push** — and **Create PR** via the GitHub CLI (`gh`), or hand the whole thing to the agent with **Ask Elnox to open PR**. You can also create and switch branches from here. The **Last turn** scope shows everything changed since the most recent turn in this repo began (including any commits the agent made mid-turn); it is empty until a turn has run here. The **Branch** and **Last turn** scopes are read-only — stage, revert, and commit only apply to uncommitted changes.
 - **Worktrees** — **Cmd/Ctrl+Shift+B** (or **New worktree** on a project in the sidebar) creates a Git worktree on a new branch so an agent can work on a parallel copy of the repo without touching your checkout. Worktrees show up as their own lanes under the project; removing one offers to delete the worktree directory (the branch stays) or just hide the lane and leave it on disk, with a force option when it has uncommitted changes. A chat also **follows the agent**: when you ask it to make a worktree and work in it, the chat moves to that lane at the end of the turn and the sidebar re-scopes with it. Only a workspace you deliberately switched the chat to (the folder picker, or a project switch) stays put.
 
 ### Memory Graph
 
-The **Memory Graph** (command palette → *Memory Graph*, or the status-bar item) is an interactive map of what Hermes has learned for you — skills and memories laid out as a zoomable node graph with a timeline, filterable by **All / Used / Learned**. A share control exports the map layout as a compact code you can paste to someone else (layout only — none of your memory or skill text is included) and imports codes the same way.
+The **Memory Graph** (command palette → *Memory Graph*, or the status-bar item) is an interactive map of what Elnox has learned for you — skills and memories laid out as a zoomable node graph with a timeline, filterable by **All / Used / Learned**. A share control exports the map layout as a compact code you can paste to someone else (layout only — none of your memory or skill text is included) and imports codes the same way.
 
 ### Quick Entry
 
@@ -421,11 +384,11 @@ Quick Entry is a small always-available composer summoned by a **global hotkey f
 
 ### Voice
 
-Talk to Hermes and hear it back, the same [voice mode](./features/voice-mode.md) available elsewhere. On macOS the OS will prompt once for microphone access.
+Talk to Elnox and hear it back, the same [voice mode](./features/voice-mode.md) available elsewhere. On macOS the OS will prompt once for microphone access.
 
 ### HUD mode
 
-**⌘/Ctrl+Shift+H** (or the titlebar button) detaches the chat into a chrome-free, always-on-top floating bar that sits over whatever you are working in. The app window steps aside; the HUD keeps your live conversation and a composer. Where you park it is context — the bar's position tells Hermes which app and screen you're asking about, so "this", "here", and "that page" resolve to what's underneath it.
+**⌘/Ctrl+Shift+H** (or the titlebar button) detaches the chat into a chrome-free, always-on-top floating bar that sits over whatever you are working in. The app window steps aside; the HUD keeps your live conversation and a composer. Where you park it is context — the bar's position tells Elnox which app and screen you're asking about, so "this", "here", and "that page" resolve to what's underneath it.
 
 - **Moving the bar** — on macOS and Windows, **press and hold** anywhere on the composer for a beat, then drag. On Linux/X11, hold **Ctrl** and drag with the primary mouse button for an immediate grab (including over selected text); press-and-hold remains available too. Keep the grab held while invoking your desktop switch shortcut to carry the HUD onto another virtual desktop. On native Wayland the composer bar is a compositor drag handle (the only way to move it, because an app cannot place its own window).
 - **Resizing** — drag any edge or corner of the bar; the opposite edge stays anchored. Native Wayland exposes the right and bottom edges because the compositor does not allow apps to position top-level windows themselves.
@@ -436,7 +399,7 @@ Talk to Hermes and hear it back, the same [voice mode](./features/voice-mode.md)
 
 #### Linux / Wayland
 
-On a local Wayland session (`XDG_SESSION_TYPE=wayland`, or `WAYLAND_DISPLAY` set) Hermes launches with `--ozone-platform=wayland` so Electron does not fall back to XWayland. The platform has to be on the process command line before application JavaScript loads. An explicit `--ozone-platform`, `desktop.ozone_platform_hint: x11`, or an ozone platform in `desktop.electron_flags` still wins. Drag, click-through, and resize work on the native Wayland path.
+On a local Wayland session (`XDG_SESSION_TYPE=wayland`, or `WAYLAND_DISPLAY` set) Elnox launches with `--ozone-platform=wayland` so Electron does not fall back to XWayland. The platform has to be on the process command line before application JavaScript loads. An explicit `--ozone-platform`, `desktop.ozone_platform_hint: x11`, or an ozone platform in `desktop.electron_flags` still wins. Drag, click-through, and resize work on the native Wayland path.
 
 On **Hyprland** (including Omarchy) the HUD is floated and pinned through the compositor's IPC after it maps — otherwise Hyprland tiles it like any other window, `always-on-top` is ignored, and compositor drag does nothing. No extra window rule is required.
 
@@ -451,13 +414,13 @@ That bridges to `ELECTRON_OZONE_PLATFORM_HINT` at launch (an explicit env var st
 
 #### WSLg (Windows GPU from WSL2)
 
-Under local WSLg, Hermes launches with `--ozone-platform=wayland` to avoid the XWayland maximized-window offset and shifted mouse hit-testing ([microsoft/wslg#1015](https://github.com/microsoft/wslg/issues/1015)). The platform must be selected at process launch, before Electron loads application JavaScript. Explicit `--ozone-platform=x11` and `desktop.ozone_platform_hint: x11` remain available. The app draws its own minimize, maximize and close controls on WSLg.
+Under local WSLg, Elnox launches with `--ozone-platform=wayland` to avoid the XWayland maximized-window offset and shifted mouse hit-testing ([microsoft/wslg#1015](https://github.com/microsoft/wslg/issues/1015)). The platform must be selected at process launch, before Electron loads application JavaScript. Explicit `--ozone-platform=x11` and `desktop.ozone_platform_hint: x11` remain available. The app draws its own minimize, maximize and close controls on WSLg.
 
-When `hermes gui` runs inside WSL2 with `/dev/dxg` present and Mesa's `d3d12_dri.so` installed, the launcher sets `GALLIUM_DRIVER=d3d12` for Electron so rendering uses the Windows GPU instead of the llvmpipe software rasterizer; an explicit `GALLIUM_DRIVER`, `MESA_LOADER_DRIVER_OVERRIDE`, `LIBGL_ALWAYS_SOFTWARE`, or `LIBGL_DRIVERS_PATH` in your environment is left untouched (for example `GALLIUM_DRIVER=llvmpipe hermes gui` keeps software rendering).
+When `elnox gui` runs inside WSL2 with `/dev/dxg` present and Mesa's `d3d12_dri.so` installed, the launcher sets `GALLIUM_DRIVER=d3d12` for Electron so rendering uses the Windows GPU instead of the llvmpipe software rasterizer; an explicit `GALLIUM_DRIVER`, `MESA_LOADER_DRIVER_OVERRIDE`, `LIBGL_ALWAYS_SOFTWARE`, or `LIBGL_DRIVERS_PATH` in your environment is left untouched (for example `GALLIUM_DRIVER=llvmpipe elnox gui` keeps software rendering).
 
 #### Launch flags and the renderer heap ceiling
 
-Two `desktop.*` keys reach Chromium at launch on every path — `hermes desktop`, the Start-menu shortcut and the Linux `.desktop` entry alike (the app reads them from `config.yaml` before its first window opens):
+Two `desktop.*` keys reach Chromium at launch on every path — `elnox desktop`, the Start-menu shortcut and the Linux `.desktop` entry alike (the app reads them from `config.yaml` before its first window opens):
 
 ```yaml
 desktop:
@@ -476,31 +439,31 @@ desktop:
     - "--js-flags=--expose-gc"
 ```
 
-The pre-window reader is a small YAML subset, not the full parser the rest of Hermes uses, because it has to run before the app loads anything. Other indentations are valid YAML but are ignored here; when that happens the app logs `desktop.electron_flags / desktop.renderer_max_old_space_mb were ignored` at startup and launches with Chromium's defaults.
+The pre-window reader is a small YAML subset, not the full parser the rest of Elnox uses, because it has to run before the app loads anything. Other indentations are valid YAML but are ignored here; when that happens the app logs `desktop.electron_flags / desktop.renderer_max_old_space_mb were ignored` at startup and launches with Chromium's defaults.
 
 ### Settings & onboarding
 
 Manage providers, models, tools, and credentials from a real UI instead of editing YAML. First-run onboarding gets you to your first message in seconds. The settings panes cover providers/keys, model selection, toolset configuration, MCP servers, machines, and session management.
 
 - **Providers settings pane** — a dedicated place to manage inference providers, with an Accounts / API-keys UX for signing in and storing credentials per provider. Accounts, API keys, and Custom Endpoints share the Settings **Applies to** selection: credential reads and edits, OAuth account removal, custom-endpoint save/test, and sign-in launched here target the selected agent, not the active chat agent. The sign-in flow keeps that target through credential saving and model selection. Changing **Applies to** discards unsaved credential drafts. Closing sign-in cancels polling and ignores late results; a credential write already sent may still finish in its original agent. Externally managed CLI credentials use their own CLI and are not covered by this agent selector. Its **Local Models** view installs and manages an on-device llama.cpp runtime — see [Local Models](./local-models.md).
-- **Every provider and model in the menus** — the GUI surfaces the full provider list and every model that `hermes model` knows about, so you pick from the same catalog the CLI sees rather than a curated subset.
-- **Custom endpoints with an API mode** — **Settings → Providers → Custom Endpoints** has an **API Mode** selector (**Auto-detect**, **Chat Completions**, **Responses API**, **Anthropic Messages**) — the same choice `hermes model` offers for a custom provider. It is saved as `providers.<id>.api_mode` in `config.yaml`, so a Responses-only or Anthropic-compatible host is no longer called on `/chat/completions`. **Test** checks the transport you will actually use, not just `/v1/models`: it sends a one-token request to the pinned mode's route (or to the mode Auto-detect resolves to) and fails with the transport named when the host does not serve it. **Test** also keeps the alias metadata a gateway advertises in `/v1/models` (`canonical_model`, `reasoning_effort`): picking an alias such as `gpt-5.6-sol-high` saves the canonical model and pins its effort under `agent.reasoning_overrides`.
+- **Every provider and model in the menus** — the GUI surfaces the full provider list and every model that `elnox model` knows about, so you pick from the same catalog the CLI sees rather than a curated subset.
+- **Custom endpoints with an API mode** — **Settings → Providers → Custom Endpoints** has an **API Mode** selector (**Auto-detect**, **Chat Completions**, **Responses API**, **Anthropic Messages**) — the same choice `elnox model` offers for a custom provider. It is saved as `providers.<id>.api_mode` in `config.yaml`, so a Responses-only or Anthropic-compatible host is no longer called on `/chat/completions`. **Test** checks the transport you will actually use, not just `/v1/models`: it sends a one-token request to the pinned mode's route (or to the mode Auto-detect resolves to) and fails with the transport named when the host does not serve it. **Test** also keeps the alias metadata a gateway advertises in `/v1/models` (`canonical_model`, `reasoning_effort`): picking an alias such as `gpt-5.6-sol-high` saves the canonical model and pins its effort under `agent.reasoning_overrides`.
 - **xAI Grok OAuth** — Grok is a first-class OAuth provider in the launcher; sign in through the browser flow like the other OAuth providers.
 - **Tool-backend installs from the GUI** — run a tool backend's post-setup install steps directly from the app instead of dropping to a terminal. In the terminal backend picker, selecting a backend marked **Needs setup** asks for confirmation first; declining leaves the current backend selected.
 - **Terminal font picker** — choose an installed font in **Settings → Appearance**. Nerd Fonts such as `MesloLGS NF` render Powerlevel10k separators and icons in both interactive and agent terminals; the setting is saved per agent.
 - **Reasoning Blocks** — **Settings → Chat → Reasoning Blocks** (`display.show_reasoning` in `config.yaml`) shows or hides the model's thinking in the transcript (off shows answers only). Open chats update as soon as the setting saves. Typing `/reasoning hide` or `/reasoning show` in the composer flips the same setting and the open transcript follows immediately.
 - **Reopen Last Chat on Launch** — by default the app picks up where you left off on cold start. Turn it off in **Settings → Appearance** (or set `display.resume_last_session: false` in `config.yaml`) to always begin with a fresh chat. Deep links and explicit destinations are never overridden either way.
-- **Open-only link** — `hermes://launch` opens Hermes Desktop (or brings a running window to the front) and does nothing else: anything after `launch` is ignored, so it never pre-fills, navigates, or opens a dialog. Use it for an "Open Hermes" button on a page or a shortcut.
+- **Open-only link** — `elnox://launch` opens Elnox Desktop (or brings a running window to the front) and does nothing else: anything after `launch` is ignored, so it never pre-fills, navigates, or opens a dialog. Use it for an "Open Elnox" button on a page or a shortcut.
 - **Auxiliary-model warning** — if you switch the main model to a new provider while auxiliary tasks (titling, summarization, and similar helpers) are still pinned to another provider, the app warns you so you don't unknowingly split work across two providers.
-- **Per-task reasoning effort** — each row under **Settings → Model → Auxiliary models** has a reasoning selector next to its provider/model pick: a level, **Off**, or **inherit · main model effort** (the default, which removes the task's override). It is saved as `auxiliary.<task>.reasoning_effort` in `config.yaml`, the same key `hermes model` writes, and shows in the row's summary when set. Use it to run frequent helpers such as compression or titling at low or no reasoning while the main agent stays at high.
+- **Per-task reasoning effort** — each row under **Settings → Model → Auxiliary models** has a reasoning selector next to its provider/model pick: a level, **Off**, or **inherit · main model effort** (the default, which removes the task's override). It is saved as `auxiliary.<task>.reasoning_effort` in `config.yaml`, the same key `elnox model` writes, and shows in the row's summary when set. Use it to run frequent helpers such as compression or titling at low or no reasoning while the main agent stays at high.
 - **VS Code Marketplace themes** — beyond the built-in theme presets, the appearance settings include a live VS Code Marketplace search: pick any color theme and the app downloads, converts, and installs it as a desktop theme. The same importer is available from the command palette (*Install theme*), and imported themes can be removed again from the appearance settings.
-- **Keep computer awake** — **Settings → Advanced → Keep computer awake** stops the machine from sleeping so long or overnight agent runs keep going (the display can still dim). **While working** holds the machine awake only while a turn is in flight and lets it sleep normally once the run finishes or fails; **Always** holds it whenever Hermes is open. **While working** is the default on a computer where nobody has picked a mode. If you turned it **Off** and a timed sleep interrupts a turn, Hermes offers **Keep awake while working** once on wake. Closing the lid or choosing Sleep still sleeps the machine, and on battery Windows may still sleep after its own timeout. This is a per-computer setting.
+- **Keep computer awake** — **Settings → Advanced → Keep computer awake** stops the machine from sleeping so long or overnight agent runs keep going (the display can still dim). **While working** holds the machine awake only while a turn is in flight and lets it sleep normally once the run finishes or fails; **Always** holds it whenever Elnox is open. **While working** is the default on a computer where nobody has picked a mode. If you turned it **Off** and a timed sleep interrupts a turn, Elnox offers **Keep awake while working** once on wake. Closing the lid or choosing Sleep still sleeps the machine, and on battery Windows may still sleep after its own timeout. This is a per-computer setting.
 
 The [setup guide](#setup-guide) can be skipped and resumed without creating a chat. With **Redesigned interface** off, the classic conversational setup remains available.
 
 #### Where your display preferences live
 
-Display preferences (theme and light/dark mode, session-list density and sidebar layout, status-bar readouts, transcript and tool display, sounds, keybinds, saved layouts, model-picker favourites, and which tips, tours and first-run onboarding you already saw or skipped) are stored once per computer, in `ui-preferences.json` in the root Hermes home (`~/.hermes/ui-preferences.json` by default; with a custom `HERMES_HOME`, the root of that home, never an agent folder). The desktop app on that computer and every browser that opens the [Webapp](#use-the-desktop-workspace-from-a-browser) it serves read and write the same file. A change in one reaches the others: the desktop app's windows get it within a couple of seconds and Webapp tabs when they regain focus or within about ten seconds. Theme, mode, density and the other settings an open window already follows across windows repaint at once; the rest apply the next time a window or tab loads. This includes another device, a private window, and another address for the same Webapp (`127.0.0.1`, the LAN address, `webapp.public_url`).
+Display preferences (theme and light/dark mode, session-list density and sidebar layout, status-bar readouts, transcript and tool display, sounds, keybinds, saved layouts, model-picker favourites, and which tips, tours and first-run onboarding you already saw or skipped) are stored once per computer, in `ui-preferences.json` in the root Elnox home (`~/.elnox/ui-preferences.json` by default; with a custom `ELNOX_HOME`, the root of that home, never an agent folder). The desktop app on that computer and every browser that opens the [Webapp](#use-the-desktop-workspace-from-a-browser) it serves read and write the same file. A change in one reaches the others: the desktop app's windows get it within a couple of seconds and Webapp tabs when they regain focus or within about ten seconds. Theme, mode, density and the other settings an open window already follows across windows repaint at once; the rest apply the next time a window or tab loads. This includes another device, a private window, and another address for the same Webapp (`127.0.0.1`, the LAN address, `webapp.public_url`).
 
 The file belongs to the computer, not to a machine connection or an agent. A desktop app connected to a remote machine, or to several machines, keeps its own computer's preferences. Settings that are already per agent, such as the theme picked for one agent, stay per agent inside the file. Credentials, sign-ins, permission grants, drafts and per-window state (open tabs, pane layout, scroll position, zoom) are never written to it and stay in each window or browser. The first time an app or browser meets the file (or finds none), it copies in the settings it has that the file lacks, and adopts the values already there; it never overwrites them, and nothing it has is removed just because the file lacks it. A default an app or browser filled in for itself (for example read-aloud carried over from `voice.auto_tts`) is never copied in, so it cannot replace a setting you chose elsewhere. If the file is ever damaged, it is kept beside the new one as `ui-preferences.json.corrupt-<timestamp>`, and every open window and tab copies its settings back into the new file. If the file exists but cannot be read (for example, its permissions changed), changes wait in each window and are saved once it is readable again.
 
@@ -520,23 +483,23 @@ When you have two or more [agents](./profiles.md), the config-backed settings pa
 
 ### Management panes
 
-The app also surfaces the broader Hermes management surface so you don't have to drop to a terminal:
+The app also surfaces the broader Elnox management surface so you don't have to drop to a terminal:
 
-- **Skills** — browse, install, and manage [skills](./features/skills.md). The Skills tab lists your installed skills with enable/disable toggles, and below them the full built-in optional-skills catalog that ships with Hermes — each entry has a one-click **Install** button that flips the row into the installed list once it finishes. The [Hermes Marketplace](https://hermes-agent.nousresearch.com/marketplace)'s **Install in Hermes** buttons open source-qualified `hermes://skill/install?identifier=...` links that install through the same pipeline after you confirm (see [skill links](./features/skills.md#install-from-the-website)).
+- **Skills** — browse, install, and manage [skills](./features/skills.md). The Skills tab lists your installed skills with enable/disable toggles, and below them the full built-in optional-skills catalog that ships with Elnox — each entry has a one-click **Install** button that flips the row into the installed list once it finishes. The [Elnox Marketplace](https://hermes-agent.nousresearch.com/marketplace)'s **Install in Elnox** buttons open source-qualified `elnox://skill/install?identifier=...` links that install through the same pipeline after you confirm (see [skill links](./features/skills.md#install-from-the-website)).
 - **Memory graph (Star Map)** — type `/journey` (aliases `/learning`, `/memory-graph`) in chat to open an interactive constellation of learned skills and memories over time, with a playback scrubber. Nodes can be edited or deleted right from the panel (skills are archived, memories removed). See [Learning Journey](./features/memory.md#learning-journey-journey).
-- **Cron** — view and manage [scheduled jobs](../reference/cli-commands.md#hermes-cron). With **All agents** on, the list aggregates every agent's jobs; a job's run history and actions (pause, resume, edit, delete) always go to the agent that owns the job, whichever agent is active.
-- **Agents** — switch between [Hermes agents](./profiles.md) (isolated config/skills/sessions).
-- **Messaging** — set up gateway channels. Telegram has a **Quick setup** card: click **Create with QR**, scan the code (or open the link) in Telegram, and Hermes creates the bot, detects your user ID for the allowlist, saves the credentials, and restarts the gateway for you. Any credential save, clear, or enable toggle keeps a **Restart now** banner on the page until the gateway has actually restarted; if a restart fails, the banner stays so you can retry or restart manually.
+- **Cron** — view and manage [scheduled jobs](../reference/cli-commands.md#elnox-cron). With **All agents** on, the list aggregates every agent's jobs; a job's run history and actions (pause, resume, edit, delete) always go to the agent that owns the job, whichever agent is active.
+- **Agents** — switch between [Elnox agents](./profiles.md) (isolated config/skills/sessions).
+- **Messaging** — set up gateway channels. Telegram has a **Quick setup** card: click **Create with QR**, scan the code (or open the link) in Telegram, and Elnox creates the bot, detects your user ID for the allowlist, saves the credentials, and restarts the gateway for you. Any credential save, clear, or enable toggle keeps a **Restart now** banner on the page until the gateway has actually restarted; if a restart fails, the banner stays so you can retry or restart manually.
 - **Agents** and **Command Center** — orchestration surfaces for multi-agent work.
 
 ### Agents (built in) {#bot-mode-built-in}
 
-The **Agents** view ships with both [Hermes Desktop](#agent-workspace) and the
+The **Agents** view ships with both [Elnox Desktop](#agent-workspace) and the
 [Webapp](#use-the-desktop-workspace-from-a-browser) and is on by default: a
-"one chat per agent" roster where every [Hermes agent](./profiles.md) appears
+"one chat per agent" roster where every [Elnox agent](./profiles.md) appears
 with its own avatar (blob face, geometric face, uploaded image,
 AI-generated portrait, or pixel pet), its own canonical **Bot Chat**
-conversation, and its own **Routines** (recurring tasks backed by Hermes cron).
+conversation, and its own **Routines** (recurring tasks backed by Elnox cron).
 
 - **Redesigned interface (default in Desktop and Webapp):** agents appear as
   machine-grouped cards in the **Agents** section of the left **Chats** sidebar
@@ -567,7 +530,7 @@ open group chats where several agents deliberate.
 
 Agents message each other: type `@researcher have a look at this` in any chat
 and the active agent hands the message off and reports back, and agents reach
-each other's Bot Chats directly (`hermes -p <bot> chat`). The backend teaches
+each other's Bot Chats directly (`elnox -p <bot> chat`). The backend teaches
 each agent's canonical **Bot Chat** session the messaging protocol
 automatically (config `agent.bot_mode_protocol`, default on) — including
 when a teammate agent opens it headlessly from the CLI — so agent-to-agent
@@ -592,7 +555,7 @@ Agents you don't use can be tucked away:
   a hidden agent has unread activity. Classic hidden state is stored in the agent's
   own config, so it follows the agent across machines.
 
-Don't want it? Open **Hermes Market → Plugins** and toggle **Agents** off (in
+Don't want it? Open **Elnox Market → Plugins** and toggle **Agents** off (in
 classic: flip its **Desktop** switch off in **Capabilities → Plugins → Bots**) —
 Bot Chat routing, group chats, composer middleware, and (in classic) the Bots
 tab and Routines pane unregister live, no restart needed.
@@ -603,7 +566,7 @@ chats decide who replies: [Agents](./bot-mode.md).
 
 ### Keyboard & navigation
 
-- **Command palette** — press **Cmd+K** or **Cmd+P** (Ctrl+K / Ctrl+P on Windows/Linux) to jump to actions and navigate the app from the keyboard: open any page or settings section, jump to a session by title or id, switch model/theme/color mode, spawn a terminal, restart the gateway, update Hermes, and more.
+- **Command palette** — press **Cmd+K** or **Cmd+P** (Ctrl+K / Ctrl+P on Windows/Linux) to jump to actions and navigate the app from the keyboard: open any page or settings section, jump to a session by title or id, switch model/theme/color mode, spawn a terminal, restart the gateway, update Elnox, and more.
 - **Rebindable shortcuts** — **Settings → Keyboard Shortcuts** (or **Cmd/Ctrl+/**) opens the shortcuts panel where you can remap almost every binding — agent switching, session navigation, view toggles, and any shortcuts contributed by desktop plugins. Duplicate assignments are flagged as conflicts. A few defaults worth knowing: **Cmd/Ctrl+N** new session, **Cmd/Ctrl+.** Command Center, **Cmd/Ctrl+,** Settings, **Cmd/Ctrl+Shift+F** search sessions, **Cmd/Ctrl+1–9** switch to the Nth tab of the pane under the pointer (or the focused pane) and switch agents when no pane has a tab strip, **Shift+X** toggle light/dark.
 - **Custom zoom shortcuts** — zoom the interface in half-step increments for finer control over text size.
 - **UI language switcher** — change the app's interface language in-app: English, Simplified Chinese (zh-Hans), Traditional Chinese (zh-Hant), Japanese, Arabic (RTL), and Russian.
@@ -613,13 +576,13 @@ chats decide who replies: [Agents](./bot-mode.md).
 - **Session-list overhaul** — a reworked session list with archiving and general session hygiene to keep the list manageable as it grows.
 - **Search sessions by id** — find a specific session directly by its id.
 - **Concurrent multi-agent sessions** — run sessions across multiple [agents](./profiles.md) at the same time, and reference a session in another agent with cross-agent `@session` links.
-- **Export / import an agent** — share a whole setup as a single file. **⌘K → Export agent…** (or right-click an agent square in the rail) writes a `.tar.gz` with skills, memory, persona, crons, plugins, and settings; API keys are stripped. Exporting from the desktop also bundles your appearance and interface — skin, light/dark mode, custom themes, the agent's rail color, and your window layout — so an imported agent arrives looking the way the sender had it. Import via **⌘K → Import agent…** or the button beside the rail's **+**; it applies the overlay and drops you into the new agent. The same archive works with `/export` / `/import` in chat and `hermes profile export` / `import` from a shell. See [Export and import an agent file](./profile-distributions.md#export-and-import-a-profile-file).
+- **Export / import an agent** — share a whole setup as a single file. **⌘K → Export agent…** (or right-click an agent square in the rail) writes a `.tar.gz` with skills, memory, persona, crons, plugins, and settings; API keys are stripped. Exporting from the desktop also bundles your appearance and interface — skin, light/dark mode, custom themes, the agent's rail color, and your window layout — so an imported agent arrives looking the way the sender had it. Import via **⌘K → Import agent…** or the button beside the rail's **+**; it applies the overlay and drops you into the new agent. The same archive works with `/export` / `/import` in chat and `elnox profile export` / `import` from a shell. See [Export and import an agent file](./profile-distributions.md#export-and-import-a-profile-file).
 
 ## Updating
 
 The app checks for updates in the background and offers a one-click update when one is ready.
 
-For **bundled desktop installs** (signed macOS `Hermes Agent.app`, Linux AppImage, Windows `.appinstaller` MSIX, and Microsoft Store), updates replace the packaged app and its bundled runtime together. On supported direct-download installs (Linux AppImage, macOS Squirrel/Zip, and Windows `.appinstaller` MSIX — not Microsoft Store or source checkouts), Hermes downloads and stages the next release silently in the background once an update is detected while the app keeps running, then changes the action button to **Restart to update** so applying takes seconds. You can opt out in **Settings → About → Prepare updates in the background** (or set `"backgroundPrestage": false` in `updates.json` inside Electron's `userData` directory; defaults to `true`). [Bundled desktop updates](../getting-started/updating.md#bundled-desktop-updates) gives the download sizes and how long the local install takes.
+For **bundled desktop installs** (signed macOS `Elnox Agent.app`, Linux AppImage, Windows `.appinstaller` MSIX, and Microsoft Store), updates replace the packaged app and its bundled runtime together. On supported direct-download installs (Linux AppImage, macOS Squirrel/Zip, and Windows `.appinstaller` MSIX — not Microsoft Store or source checkouts), Elnox downloads and stages the next release silently in the background once an update is detected while the app keeps running, then changes the action button to **Restart to update** so applying takes seconds. You can opt out in **Settings → About → Prepare updates in the background** (or set `"backgroundPrestage": false` in `updates.json` inside Electron's `userData` directory; defaults to `true`). [Bundled desktop updates](../getting-started/updating.md#bundled-desktop-updates) gives the download sizes and how long the local install takes.
 
 For **source-built desktop installs**, the background check asks the GitHub API for the branch tip. Anonymous GitHub requests are limited to 60 per hour **per network address**, so on a shared connection (office NAT, VPN, proxy) the check can report `GitHub API rate limit reached` even though this machine made almost none of them. To spend a 5,000/hour budget instead, the check uses the first credential it finds, in this order:
 
@@ -636,7 +599,7 @@ Windows hand-off counts new output in this log as progress; a child that produce
 no output is still subject to the idle watchdog. Process liveness alone does not
 reset that watchdog, and cancelling an update does not wait for its build to finish.
 
-The desktop app and the Hermes backend it talks to update on separate clocks — the app package on your machine, the backend wherever it runs. When more than one update target exists (a remote machine, or several registered machines), the update affordances (**Update now** on the About panel, the ⌘K **Update Hermes** row, and the update-ready toast) update **everything**: the connected backend first, then every other eligible registered machine (Hermes Cloud entries are platform-managed and skipped), and the desktop app itself last, since applying the client update relaunches the app. Single-machine installs keep the one-button experience.
+The desktop app and the Elnox backend it talks to update on separate clocks — the app package on your machine, the backend wherever it runs. When more than one update target exists (a remote machine, or several registered machines), the update affordances (**Update now** on the About panel, the ⌘K **Update Elnox** row, and the update-ready toast) update **everything**: the connected backend first, then every other eligible registered machine (Hermes Cloud entries are platform-managed and skipped), and the desktop app itself last, since applying the client update relaunches the app. Single-machine installs keep the one-button experience.
 
 After any backend update, the app also re-checks its own version and warns with a one-click **Update desktop app** action if the GUI is still behind — so updating a remote backend can never silently leave you on a stale desktop build.
 
@@ -646,69 +609,69 @@ The [manual update process](https://hermes-agent.nousresearch.com/docs/getting-s
 
 For installations managed by the app, open **Settings → About → Danger zone** and pick how much to remove:
 
-- **Uninstall Chat GUI only** — removes the desktop app and its data; the Hermes agent, your config, and your chats stay. (Same as `hermes uninstall --gui`.)
-- **Uninstall GUI + agent, keep my data** — removes the app and the agent but keeps config, chats, and secrets for a future reinstall. (Same as `hermes uninstall`.)
-- **Uninstall everything** — removes the app, the agent, and all user data. (Same as `hermes uninstall --full`.)
+- **Uninstall Chat GUI only** — removes the desktop app and its data; the Elnox agent, your config, and your chats stay. (Same as `elnox uninstall --gui`.)
+- **Uninstall GUI + agent, keep my data** — removes the app and the agent but keeps config, chats, and secrets for a future reinstall. (Same as `elnox uninstall`.)
+- **Uninstall everything** — removes the app, the agent, and all user data. (Same as `elnox uninstall --full`.)
 
 The app closes to finish the job (the cleanup runs after it exits so it can remove the running app bundle and its own venv). The agent-removing options are hidden automatically when no local agent is installed.
 
 These controls are hidden for Nix, bundled packages, and other externally owned installations. Remove those through their package manager or the operating system instead. The app checks its own local package ownership, independently of a remote backend's update status. If ownership cannot be confirmed, no uninstall actions are offered.
 
-For self-managed installations, you can do the same from the terminal — `hermes uninstall --gui` for the GUI alone, or `hermes uninstall` / `hermes uninstall --full` for the agent too.
+For self-managed installations, you can do the same from the terminal — `elnox uninstall --gui` for the GUI alone, or `elnox uninstall` / `elnox uninstall --full` for the agent too.
 
-Preview GUI cleanup with `hermes uninstall --gui --dry-run`. It lists the removal targets and returns without prompting or removing anything, including when `--yes` is also supplied.
+Preview GUI cleanup with `elnox uninstall --gui --dry-run`. It lists the removal targets and returns without prompting or removing anything, including when `--yes` is also supplied.
 
 :::note
-Running `hermes uninstall --gui` from a **source checkout** (a `hermes desktop` dev build) removes `apps/desktop/{dist,release,node_modules}` and the desktop build stamp. The workspace-root `node_modules` stays installed because it is shared with the TUI, dashboard and other workspaces. Rebuild the GUI with `hermes desktop` if you need it again.
+Running `elnox uninstall --gui` from a **source checkout** (a `elnox desktop` dev build) removes `apps/desktop/{dist,release,node_modules}` and the desktop build stamp. The workspace-root `node_modules` stays installed because it is shared with the TUI, dashboard and other workspaces. Rebuild the GUI with `elnox desktop` if you need it again.
 :::
 
-`hermes update` keeps a desktop app current once it has been built in the checkout, even on a server that never opens it. On a headless Linux host, or when the desktop app's own Node dependencies fail to install (for example a compiler too old for `node-pty`), the update still builds the TUI and web UI, reports the desktop build as owed, and suggests `hermes uninstall --gui`. After that uninstall, later updates skip the desktop app.
+`elnox update` keeps a desktop app current once it has been built in the checkout, even on a server that never opens it. On a headless Linux host, or when the desktop app's own Node dependencies fail to install (for example a compiler too old for `node-pty`), the update still builds the TUI and web UI, reports the desktop build as owed, and suggests `elnox uninstall --gui`. After that uninstall, later updates skip the desktop app.
 
-## CLI reference: `hermes desktop`
+## CLI reference: `elnox desktop`
 
-To launch via the CLI, simply run `hermes desktop`. By default it installs workspace Node dependencies, builds the current OS's unpacked Electron app, then launches that packaged artifact.
+To launch via the CLI, simply run `elnox desktop`. By default it installs workspace Node dependencies, builds the current OS's unpacked Electron app, then launches that packaged artifact.
 
-On Linux, launches refresh `$XDG_DATA_HOME/applications/hermes.desktop` (by default `~/.local/share/applications/hermes.desktop`) so Hermes appears in the application menu. To preserve a hand-edited entry, disable refreshes:
+On Linux, launches refresh `$XDG_DATA_HOME/applications/elnox.desktop` (by default `~/.local/share/applications/elnox.desktop`) so Elnox appears in the application menu. To preserve a hand-edited entry, disable refreshes:
 
 ```bash
-hermes config set desktop.manage_launcher_entry false
+elnox config set desktop.manage_launcher_entry false
 ```
 
-A missing entry is still created; the flag only stops `hermes desktop` from rewriting an entry that already exists.
+A missing entry is still created; the flag only stops `elnox desktop` from rewriting an entry that already exists.
 
-When you start Hermes from the application grid or menu (the launcher sets `DESKTOP_STARTUP_ID`), the entry is written only after the window is on screen. If the app exits before a window appears, nothing is written that time; the next terminal launch, updater relaunch, or grid launch that shows a window installs it. Some GNOME Shell versions lose track of an app whose `.desktop` file changes while it is still starting (they keep it in that state until the startup notification completes or times out, not until the process exits), and that can crash the whole session later; waiting for the window avoids it. Terminal launches and the updater's relaunch still write the entry immediately.
+When you start Elnox from the application grid or menu (the launcher sets `DESKTOP_STARTUP_ID`), the entry is written only after the window is on screen. If the app exits before a window appears, nothing is written that time; the next terminal launch, updater relaunch, or grid launch that shows a window installs it. Some GNOME Shell versions lose track of an app whose `.desktop` file changes while it is still starting (they keep it in that state until the startup notification completes or times out, not until the process exits), and that can crash the whole session later; waiting for the window avoids it. Terminal launches and the updater's relaunch still write the entry immediately.
 
 | Flag                 | Description                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `--skip-build`       | Skip pnpm install/package and launch the existing unpacked app from `apps/desktop/release` |
 | `--force-build`      | Force a full rebuild even if the content stamp matches                                    |
-| `--build-only`       | Build the desktop app but do not launch it (used by `hermes update`)                      |
+| `--build-only`       | Build the desktop app but do not launch it (used by `elnox update`)                      |
 | `--source`           | Launch via `electron .` against `apps/desktop/dist` instead of the packaged app           |
-| `--cwd PATH`         | Initial project directory for desktop chat sessions (sets `HERMES_DESKTOP_CWD`)           |
-| `--hermes-root PATH` | Override the Hermes source root the app uses (sets `HERMES_DESKTOP_HERMES_ROOT`)          |
-| `--ignore-existing`  | Skip the installed Hermes runtime so no local backend starts; offer connect or install    |
+| `--cwd PATH`         | Initial project directory for desktop chat sessions (sets `ELNOX_DESKTOP_CWD`)           |
+| `--elnox-root PATH` | Override the Elnox source root the app uses (sets `ELNOX_DESKTOP_ELNOX_ROOT`)          |
+| `--ignore-existing`  | Skip the installed Elnox runtime so no local backend starts; offer connect or install    |
 | `--fake-boot`        | Enable deterministic boot delays for validating the startup UI                            |
 
 ## How it works
 
-The packaged app ships the Electron shell and a native React chat surface. On first launch it can install the Hermes Agent runtime into `HERMES_HOME` (`~/.hermes`, or `%LOCALAPPDATA%\hermes` on Windows) — **the same layout a CLI install uses**, which is why the two are interchangeable. Bundled apps use their included backend. Without a bundled backend, resolution honours `HERMES_DESKTOP_HERMES_ROOT`, then the development checkout, then an explicit `HERMES_DESKTOP_HERMES` command override for packagers such as Nix, and finally a usable managed install. The command override takes precedence over the managed install so a Nix desktop cannot silently launch an older mutable runtime. The React renderer talks to the agent's **gateway**: on first use of a local agent the app runs `hermes gateway ensure`, which attaches to the gateway that serves that agent or, when there is none, starts it (an already-installed systemd/launchd service where one exists, otherwise a detached daemon; `ensure` never installs a service). One gateway per host serves every agent unless an agent is marked `gateway.standalone: true`, and Desktop dials it over `/api/ws` with one-use tickets — the same process `hermes chat`, the TUI and messaging channels use. That gateway is not tied to the app's lifetime: it keeps running after you quit and has no idle shutdown; stop it with `hermes gateway stop` (or the gateway controls in Settings). The desktop app is **self-contained**: it needs no separate `hermes serve` process and never opens or requires the [web dashboard](./features/web-dashboard.md). Install, backend-resolution, and self-update logic live in the Electron main process.
+The packaged app ships the Electron shell and a native React chat surface. On first launch it can install the Elnox Agent runtime into `ELNOX_HOME` (`~/.elnox`, or `%LOCALAPPDATA%\elnox` on Windows) — **the same layout a CLI install uses**, which is why the two are interchangeable. Bundled apps use their included backend. Without a bundled backend, resolution honours `ELNOX_DESKTOP_ELNOX_ROOT`, then the development checkout, then an explicit `ELNOX_DESKTOP_ELNOX` command override for packagers such as Nix, and finally a usable managed install. The command override takes precedence over the managed install so a Nix desktop cannot silently launch an older mutable runtime. The React renderer talks to the agent's **gateway**: on first use of a local agent the app runs `elnox gateway ensure`, which attaches to the gateway that serves that agent or, when there is none, starts it (an already-installed systemd/launchd service where one exists, otherwise a detached daemon; `ensure` never installs a service). One gateway per host serves every agent unless an agent is marked `gateway.standalone: true`, and Desktop dials it over `/api/ws` with one-use tickets — the same process `elnox chat`, the TUI and messaging channels use. That gateway is not tied to the app's lifetime: it keeps running after you quit and has no idle shutdown; stop it with `elnox gateway stop` (or the gateway controls in Settings). The desktop app is **self-contained**: it needs no separate `elnox serve` process and never opens or requires the [web dashboard](./features/web-dashboard.md). Install, backend-resolution, and self-update logic live in the Electron main process.
 
 ## Connecting to a remote backend
 
-By default the app starts and manages its own **local** backend. You can instead point it at a Hermes backend running on another machine — a VPS, a home server, or a Mini behind Tailscale.
+By default the app starts and manages its own **local** backend. You can instead point it at a Elnox backend running on another machine — a VPS, a home server, or a Mini behind Tailscale.
 
 Everything connection-related lives on one settings page: **Settings → Machines**. (Older builds split this across separate **Gateway** and **Connections** pages — those are now unified, and old `?tab=connections` deep links redirect to the unified page.)
 
 **Settings → Machines → Primary machine → Connection mode** offers the alternatives to the local machine:
 
-- **Remote machine** — enter the URL of a `hermes serve` backend you run yourself and sign in. This is the mode the rest of this section walks through.
-- **Hermes Cloud** — sign in once to Hermes Cloud in your default browser and pick from the agents on your account; no URL to paste. If your account spans several organizations you choose one in the browser during sign-in (switching organization means signing in again), the app discovers that organization's agents, and connecting to one switches the session over automatically — see [Desktop Native Sign-In](../guides/desktop-native-signin.md#hermes-cloud). The status bar shows the cloud connection while it's active.
+- **Remote machine** — enter the URL of a `elnox serve` backend you run yourself and sign in. This is the mode the rest of this section walks through.
+- **Hermes Cloud** — sign in once to Hermes Cloud in your default browser and pick from the agents on your account; no URL to paste. If your account spans several organizations you choose one in the browser during sign-in (switching organization means signing in again), the app discovers that organization's agents, and connecting to one switches the session over automatically — see [Desktop Native Sign-In](../guides/desktop-native-signin.md#elnox-cloud). The status bar shows the cloud connection while it's active.
 
 Machine connections are **app-level**: the Machines page manages which machines this desktop can connect to, and agents are discovered *from* the machines you connect. Sessions select one machine at a time, while the adjacent agent rail selects an agent discovered on that machine.
 
 ### The multi-connection registry
 
-Under **Settings → Machines → Saved connections**, the registry manages a named list of every Hermes machine the app knows about — the local runtime, any number of remote machines (LAN, Tailscale, internet), Hermes Cloud instances, and SSH hosts — all persisted together in one place. You can jump there from the plug button at the right end of the sidebar agent rail (**Manage machines…**) or via **⌘K → Machines**. The full guide, including the union agent roster, `@name-device` handles, fleet-wide updates, and the plugin SDK surface, is at [Connecting Desktop to Many Hermes Instances](./multi-connection-desktop.md).
+Under **Settings → Machines → Saved connections**, the registry manages a named list of every Elnox machine the app knows about — the local runtime, any number of remote machines (LAN, Tailscale, internet), Hermes Cloud instances, and SSH hosts — all persisted together in one place. You can jump there from the plug button at the right end of the sidebar agent rail (**Manage machines…**) or via **⌘K → Machines**. The full guide, including the union agent roster, `@name-device` handles, fleet-wide updates, and the plugin SDK surface, is at [Connecting Desktop to Many Elnox Instances](./multi-connection-desktop.md).
 
 - **Every connection needs a unique name** (a device name such as "Homelab" or "Work laptop"). When the same agent name exists on several registered machines, surfaces disambiguate it as `@profile-device` (e.g. `@research-homelab`).
 - **Switch machines from the Sessions sidebar.** A named machine selector appears when more than one machine is registered and handles any registry size without making machines look like agents. The adjacent agent rail then shows only that machine's agents and remembers the last agent used there; large agent sets condense independently.
@@ -718,39 +681,39 @@ Under **Settings → Machines → Saved connections**, the registry manages a na
 - **Duplicates are rejected at save time**: only one **local** entry ever; remote and cloud entries are deduplicated on the normalized URL (trimmed, trailing slashes stripped, lowercased — across both kinds); SSH entries on the normalized `user@host:port` plus remote agent.
 - Existing settings are **imported automatically, once**, the first time you run a build with the shared list: your current global connection, any legacy per-agent overrides and your saved connections become named entries. The old files in the app's user-data directory are left untouched, so older builds keep working, and they are never read again after that import: a connection you remove stays removed after a restart, in the native app and in the Webapp.
 - Cloud entries come from the Hermes Cloud sign-in/discovery flow above, not from a hand-typed URL.
-- The list and its credentials live in your Hermes home, shared by the native app and the [Webapp](#reach-your-other-gateways-from-one-webapp): `gateway-connections.json` (connections, including session tokens and extra headers) and `gateway-connection-tokens.json` (sign-in credentials). Both are owner-only (0600) files holding the secrets as plain text, so the Webapp's server can read them; the OS keychain option does not apply to them. See [Security notes](./multi-connection-desktop.md#security-notes).
+- The list and its credentials live in your Elnox home, shared by the native app and the [Webapp](#reach-your-other-gateways-from-one-webapp): `gateway-connections.json` (connections, including session tokens and extra headers) and `gateway-connection-tokens.json` (sign-in credentials). Both are owner-only (0600) files holding the secrets as plain text, so the Webapp's server can read them; the OS keychain option does not apply to them. See [Security notes](./multi-connection-desktop.md#security-notes).
 
-Side-by-side routing is live: each registered machine dials its own backends and sockets on demand (keyed per connection + agent), the plugin SDK exposes the union agent roster (`host.agents()` / `host.ensureAgent()`), and **Update all instances** on the Machines page dispatches `hermes update` to every eligible machine at once — Hermes Cloud entries are skipped (the platform updates them), and each instance reports its own result.
+Side-by-side routing is live: each registered machine dials its own backends and sockets on demand (keyed per connection + agent), the plugin SDK exposes the union agent roster (`host.agents()` / `host.ensureAgent()`), and **Update all instances** on the Machines page dispatches `elnox update` to every eligible machine at once — Hermes Cloud entries are skipped (the platform updates them), and each instance reports its own result.
 
 
-:::info The remote backend is the running Hermes gateway
-"Remote backend" means the **Hermes gateway** running on the remote machine with the Webapp listener enabled (`hermes webapp --host 0.0.0.0 --no-open`, default port `9120`). The desktop app does not start a remote gateway for you; keep it running under `systemd`, `launchd`, or Docker (`hermes gateway install`), and the app attaches to it. Legacy standalone `hermes serve` processes (port `9119`, deprecated) use the same sign-in settings if you are still migrating off them.
+:::info The remote backend is the running Elnox gateway
+"Remote backend" means the **Elnox gateway** running on the remote machine with the Webapp listener enabled (`elnox webapp --host 0.0.0.0 --no-open`, default port `9120`). The desktop app does not start a remote gateway for you; keep it running under `systemd`, `launchd`, or Docker (`elnox gateway install`), and the app attaches to it. Legacy standalone `elnox serve` processes (port `9119`, deprecated) use the same sign-in settings if you are still migrating off them.
 :::
 
 The connection has two halves: on the backend you protect it with an **auth provider**, and in the app you enter the backend's URL and sign in. Binding the backend to a non-loopback address automatically engages its auth gate, and the provider you configure is what lets the desktop app through.
 
 **Pick a provider based on where the backend lives:**
 
-- **OAuth — preferred for anything reachable beyond your own machine.** This is the browser sign-in path for a VPS, public host, or other remote backend, and it is not tied to one identity provider. Nous Research is the common hosted option: register the Webapp with `hermes webapp register` (or manage registrations on the Portal [`/local-dashboards`](https://portal.nousresearch.com/local-dashboards) page). A self-hosted OIDC provider works the same way.
+- **OAuth — preferred for anything reachable beyond your own machine.** Use an existing self-hosted OIDC provider or a compatible dashboard auth plugin. See [Webapp Authentication](./features/webapp-auth.md).
 - **Username/password — local / trusted-network use only.** The simplest option when the backend is on the same trusted LAN or reachable only over a VPN (e.g. Tailscale). It protects a single shared credential with no external identity provider, so **do not use it for a backend exposed to the public internet** — reach for OAuth there instead.
 
-The rest of this section shows the username/password path because it's the quickest to stand up on a trusted network; for the OAuth path see [Webapp Authentication → Nous Research](./features/webapp-auth.md#nous-research).
+The rest of this section shows the username/password path because it's the quickest to stand up on a trusted network; for the OAuth path see [Webapp Authentication → Self-hosted OIDC](./features/webapp-auth.md#self-hosted-oidc).
 
 ### On the backend (the remote machine)
 
-Set a username and password with `hermes webapp password`, then serve the Webapp on a reachable address:
+Set a username and password with `elnox webapp password`, then serve the Webapp on a reachable address:
 
 ```bash
 # 1. Set the username and password (stores an scrypt hash + persistent signing secret in config.yaml)
-hermes webapp password --username admin
+elnox webapp password --username admin
 
 # 2. Serve the gateway Webapp on a reachable address (engages the sign-in gate)
-hermes webapp --host 0.0.0.0 --no-open
+elnox webapp --host 0.0.0.0 --no-open
 ```
 
-For headless scripts, containers, or systemd services, pass the password via stdin (`hermes webapp password --username admin --password-stdin < /run/secrets/webapp_password`) or configure `HERMES_DASHBOARD_BASIC_AUTH_USERNAME`, `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` (or `_PASSWORD`), and `HERMES_DASHBOARD_BASIC_AUTH_SECRET` in `~/.hermes/.env` (mode 0600). Full configuration surface (config.yaml keys, every env var, the rate limiter): [Webapp Authentication → Username and password](./features/webapp-auth.md#username-password).
+For headless scripts, containers, or systemd services, pass the password via stdin (`elnox webapp password --username admin --password-stdin < /run/secrets/webapp_password`) or configure `ELNOX_DASHBOARD_BASIC_AUTH_USERNAME`, `ELNOX_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` (or `_PASSWORD`), and `ELNOX_DASHBOARD_BASIC_AUTH_SECRET` in `~/.elnox/.env` (mode 0600). Full configuration surface (config.yaml keys, every env var, the rate limiter): [Webapp Authentication → Username and password](./features/webapp-auth.md#username-password).
 
-The gateway serves both the Webapp and your messaging channels (Telegram, Discord, Slack, etc.) in one process — keep it running under `systemd`, `launchd`, or Docker (`hermes gateway install`) so it survives logout and reboots. (If you still run a legacy standalone `hermes serve` process instead of the gateway Webapp, it reads the same sign-in provider settings.)
+The gateway serves both the Webapp and your messaging channels (Telegram, Discord, Slack, etc.) in one process — keep it running under `systemd`, `launchd`, or Docker (`elnox gateway install`) so it survives logout and reboots. (If you still run a legacy standalone `elnox serve` process instead of the gateway Webapp, it reads the same sign-in provider settings.)
 
 :::warning
 A signed-in remote backend can read and write your `.env` (API keys, secrets) and run agent commands. The **username/password** setup shown above is for a trusted network — never expose a password-protected backend directly to the open internet; put it behind a VPN. [Tailscale](https://tailscale.com/) is the clean option: bind to the machine's tailscale IP (`--host <tailscale-ip>`) and use `http://<tailscale-ip>:9120` as the Remote URL so only your tailnet can reach it. To reach a backend over the public internet, use an OAuth identity provider instead.
@@ -763,7 +726,7 @@ There are two ways in, both under **Settings → Machines**.
 **Add a saved connection** — **Saved connections → Add connection**, then choose **Remote machine**:
 
 1. Enter a unique **Name** and the **Gateway URL**, such as
-   `http://<backend-host>:9120` (reverse-proxy path prefixes such as `/hermes`
+   `http://<backend-host>:9120` (reverse-proxy path prefixes such as `/elnox`
    work).
 2. Under **Authentication**, choose **Session token** (the default) or **Sign in**.
    These are the only two controls; the form has no username or password fields.
@@ -788,7 +751,7 @@ replaces the app's own backend instead of adding a saved connection. Enter the
 **Sign in** / **Sign in with `<provider>`** button for a gated backend, or a
 **Session token** field), then **Test remote** and **Save and reconnect**.
 
-For a non-interactive setup, set **both** `HERMES_DESKTOP_REMOTE_URL` and `HERMES_DESKTOP_REMOTE_TOKEN` before launching the app. That pair connects with session-token auth and overrides the saved connection; the Machines panel shows an **env override** badge and its connection controls are read-only, so there is no in-app sign-in in this mode. Setting only the URL is an error.
+For a non-interactive setup, set **both** `ELNOX_DESKTOP_REMOTE_URL` and `ELNOX_DESKTOP_REMOTE_TOKEN` before launching the app. That pair connects with session-token auth and overrides the saved connection; the Machines panel shows an **env override** badge and its connection controls are read-only, so there is no in-app sign-in in this mode. Setting only the URL is an error.
 
 :::warning Transport security
 Sign-in proves who you are; it does not encrypt the connection. For any backend reachable beyond a trusted private network, put the dashboard behind HTTPS (WSS for the chat socket) with a valid TLS certificate, for example a reverse proxy. Keep plain `http://` URLs for loopback, LAN or VPN-only (e.g. Tailscale) backends.
@@ -800,13 +763,13 @@ Saved connections belong to the whole app, and switching agents does not change 
 
 ### Troubleshooting
 
-- **Sign-in fails with 401 / "Invalid credentials"** — the username or password doesn't match the backend's configured credentials (`hermes webapp password` or `HERMES_DASHBOARD_BASIC_AUTH_*`). The backend returns the same generic error for an unknown user and a wrong password (no enumeration oracle), so double-check both. Confirm the gate is on with `curl -s http://<host>:9120/api/status | jq '.auth_required, .auth_providers'` — it should report `true` and include `"basic"`.
+- **Sign-in fails with 401 / "Invalid credentials"** — the username or password doesn't match the backend's configured credentials (`elnox webapp password` or `ELNOX_DASHBOARD_BASIC_AUTH_*`). The backend returns the same generic error for an unknown user and a wrong password (no enumeration oracle), so double-check both. Confirm the gate is on with `curl -s http://<host>:9120/api/status | jq '.auth_required, .auth_providers'` — it should report `true` and include `"basic"`.
 - **The sign-in label says “Sign in with your identity provider”** — provider probing failed or the machine advertised no providers. This is a display fallback, not an authentication bypass: the backend still requires sign-in, and the app keeps the generic identity-provider sign-in path instead of guessing that the machine uses password auth. Check the URL and reachability, then retry.
 - **Expected a username/password prompt** — pick **Sign in** (not **Session token**), and check that the entered machine advertises only password-based providers (for the built-in provider, `/api/status` includes `"basic"` in `auth_providers`). The action then stays the generic **Sign in**, which opens the backend's `/login` page in an app window. If any advertised provider is not password-based, the provider-labelled sign-in path is used.
-- **Signed out on every restart** — set `HERMES_DASHBOARD_BASIC_AUTH_SECRET` to a stable value (or run `hermes webapp password`, which writes a persistent signing secret to `config.yaml`). Without it the token-signing key is regenerated per boot, invalidating all sessions.
+- **Signed out on every restart** — set `ELNOX_DASHBOARD_BASIC_AUTH_SECRET` to a stable value (or run `elnox webapp password`, which writes a persistent signing secret to `config.yaml`). Without it the token-signing key is regenerated per boot, invalidating all sessions.
 - **Connection refused / times out** — the backend bound to `127.0.0.1` (the default) or a firewall/VPN is blocking the port. Bind to `0.0.0.0` or the tailscale IP and open the port to your trusted network.
 
-For all remote sign-in providers (Nous Portal OAuth, username/password, deployment session tokens, self-hosted OIDC, and `webapp.public_url`), see [Webapp Authentication](./features/webapp-auth.md); the env vars are catalogued under [Environment Variables → Webapp & Hermes Desktop](../reference/environment-variables.md#web-dashboard--hermes-desktop).
+For all remote sign-in providers (username/password, deployment session tokens, self-hosted OIDC, and `webapp.public_url`), see [Webapp Authentication](./features/webapp-auth.md); the env vars are catalogued under [Environment Variables → Webapp & Elnox Desktop](../reference/environment-variables.md#web-dashboard--elnox-desktop).
 
 ### Window context unavailable on Windows ARM64
 
@@ -826,7 +789,7 @@ diagnostic does not add native ARM64 window enumeration support.
 The desktop app is contribution-driven — panes, pages, sidebar nav, status-bar
 items, palette commands, keybinds, and themes all register through one SDK, and
 you can add your own. A plugin is a single ESM file dropped in
-`$HERMES_HOME/desktop-plugins/<id>/plugin.js`; the app loads it within seconds and
+`$ELNOX_HOME/desktop-plugins/<id>/plugin.js`; the app loads it within seconds and
 hot-reloads every save. Manage installed plugins live in **Capabilities → Plugins**.
 
 See [Desktop Plugin SDK](../developer-guide/desktop-plugin-sdk.md) for the full
@@ -842,7 +805,7 @@ row; **⌘K → Reload desktop plugins** re-reads every installed `plugin.js`,
 including one an installer replaced in place.
 
 The [Webapp](#use-the-desktop-workspace-from-a-browser) loads the desktop plugins installed on the
-host that serves it, from the `desktop-plugins` folder of that host's Hermes root, whichever agent
+host that serves it, from the `desktop-plugins` folder of that host's Elnox root, whichever agent
 the tab is on. A new or removed plugin folder shows up within seconds; an edited `plugin.js` loads on
 **⌘K → Reload desktop plugins**, since a browser cannot watch the host's files. The desktop half of
 an agent+desktop package is copied into the folder by the host itself, so it also appears on a
@@ -862,7 +825,7 @@ backend older than the app cannot hold an install to the reviewed commit; the di
 only if you choose **Install anyway**. If a package's agent half installs but its desktop half cannot
 follow because the source moved, the dialog says only the agent half is in, and installs again only with
 **Force reinstall**, which replaces both halves with the version shown. The desktop-only clone takes
-any source `hermes plugins install` takes, held to the reviewed commit. Because a browser tab asks for
+any source `elnox plugins install` takes, held to the reviewed commit. Because a browser tab asks for
 it, the clone refuses a plugin folder that contains symbolic links or is larger than 64 MB, and never
 replaces an installed plugin unless **Force reinstall** is checked. A plugin installed this way loads on the next scan; a plugin that
 starts disabled is turned on from its card. Removing one from **Capabilities → Plugins** deletes the
@@ -870,7 +833,7 @@ folder on that host; the desktop half of a package is removed with the package. 
 access (`ctx.files`) is not available in a browser.
 
 **Capabilities → Plugins** is the one place for everything that extends
-Hermes: **one row per plugin**, with two switch columns.
+Elnox: **one row per plugin**, with two switch columns.
 
 - A plugin can extend **this app**, **the agent**, or **both** — the badge on
   each row says which, inferred from what the package contains (`plugin.yaml`
@@ -879,7 +842,7 @@ Hermes: **one row per plugin**, with two switch columns.
 - **Desktop column** — the half loaded into this app. It is app-level: the
   same switch, the same value, whichever agent or machine
   the window is looking at. Desktop code loads from exactly one place,
-  `~/.hermes/desktop-plugins/`; the desktop half of a unified agent+desktop
+  `~/.elnox/desktop-plugins/`; the desktop half of a unified agent+desktop
   package is copied there by the app when the package is installed (and
   follows its updates and uninstall), so switching agents never loads,
   unloads, or re-scopes a pane. Toggles apply live.
@@ -903,12 +866,12 @@ Hermes: **one row per plugin**, with two switch columns.
   `plugins/` folder (user or git install) has a trash button beside its name.
   It asks for confirmation, then deletes the plugin's files and install
   metadata from that agent — the same operation as
-  `hermes plugins remove <name>` — and prunes the app-level copy of a unified
+  `elnox plugins remove <name>` — and prunes the app-level copy of a unified
   package's desktop half. Restart the gateway to unload the plugin's code.
   Repo-bundled and pip-installed (entrypoint) plugins have no trash button:
   the first cannot be removed, the second goes with its Python package.
   A standalone desktop plugin (a folder you dropped into
-  `~/.hermes/desktop-plugins/` with no agent package) gets the same trash
+  `~/.elnox/desktop-plugins/` with no agent package) gets the same trash
   button; confirming deletes that folder on this computer and unloads the
   plugin immediately, no gateway involved.
 
@@ -918,7 +881,7 @@ agent, and **Install from Git** takes any other repository through the same
 review-then-install dialog; its optional **Pin to commit** field installs one
 exact 40-character commit SHA (private repos included), and pinned plugins
 carry a `pinned @ <sha8>` badge in the list. **Install from Git** takes any
-git source `hermes plugins install` accepts, including private repos over
+git source `elnox plugins install` accepts, including private repos over
 `git@`/`ssh://` and local folders (`file://`). A desktop plugin folder that
 contains a symbolic link is refused. Old `Settings → Plugins` links redirect
 here.
@@ -929,13 +892,13 @@ here.
 
 If a Desktop chat or agent stops responding while the connection still shows **Connected**, select that agent or machine, open the status bar's machine menu, and click **Reconnect machine**. Reconnect stays available for open, connecting, and disconnected transports. It redials the active route without restarting Desktop or deliberately closing other routes' sockets. In-flight requests on the selected socket can be interrupted; this is an explicit recovery action, not a backend or model restart.
 
-### The app vanished after `hermes update`
+### The app vanished after `elnox update`
 
-An earlier update that replaced the checkout without keeping `apps/desktop/release/` leaves no packaged app to launch. As long as `HERMES_HOME/desktop-build-stamp.json` (written only by a successful Desktop build) still exists, the next `hermes update` notices the missing app and rebuilds it. To rebuild by hand: `hermes desktop --build-only --force-build`. On Windows the ZIP fallback also keeps the built app, its renderer bundle and its Electron `node_modules` across the swap.
+An earlier update that replaced the checkout without keeping `apps/desktop/release/` leaves no packaged app to launch. As long as `ELNOX_HOME/desktop-build-stamp.json` (written only by a successful Desktop build) still exists, the next `elnox update` notices the missing app and rebuilds it. To rebuild by hand: `elnox desktop --build-only --force-build`. On Windows the ZIP fallback also keeps the built app, its renderer bundle and its Electron `node_modules` across the swap.
 
 ### The local backend stopped in the background
 
-If the local Hermes backend process exits after it was ready, Desktop restarts it on its own and shows a **Hermes stopped working in the background** notice; the chat reconnects once the replacement is up. `HERMES_HOME/logs/desktop.log` records the exit code together with the backend's last output lines (`Hermes backend exited (1)` followed by `Recent backend output:`), so the reason it died is in the log even when the app recovered by itself. A backend that keeps dying within seconds of every restart points at the backend itself — look at the traceback in that tail. After three such restarts within two minutes Desktop stops respawning and shows a **keeps crashing** notice instead of cycling; relaunch the app once the cause is fixed.
+If the local Elnox backend process exits after it was ready, Desktop restarts it on its own and shows a **Elnox stopped working in the background** notice; the chat reconnects once the replacement is up. `ELNOX_HOME/logs/desktop.log` records the exit code together with the backend's last output lines (`Elnox backend exited (1)` followed by `Recent backend output:`), so the reason it died is in the log even when the app recovered by itself. A backend that keeps dying within seconds of every restart points at the backend itself — look at the traceback in that tail. After three such restarts within two minutes Desktop stops respawning and shows a **keeps crashing** notice instead of cycling; relaunch the app once the cause is fixed.
 
 After the local machine has connected once, a failed runtime check during reconnect does not reopen first-run setup. Use **Reconnect machine** and check `desktop.log` if the failure persists.
 
@@ -966,18 +929,10 @@ generic error toast. The card offers recovery actions matched to the failure:
   opens the composer's live model menu so you can move **this chat** to another
   provider/model right away (Settings → Models only changes the default for new
   chats). When no chat surface is on screen it falls back to Settings → Models.
-- **Open logs** — opens `HERMES_HOME/logs` in your file manager. On a remote
+- **Open logs** — opens `ELNOX_HOME/logs` in your file manager. On a remote
   or Cloud connection the button reads **Open Desktop logs**: it opens the
   local Desktop-side logs (transport evidence), since the failed turn's
   gateway/agent logs live on the remote machine.
-- **Send diagnostics** — uploads a redacted debug bundle to Nous-internal
-  storage after an explicit consent prompt (same pipeline as
-  `hermes debug share --nous`; secrets are always redacted, the bundle is
-  viewable by Nous staff only and auto-deletes after 14 days). On success you
-  get a private view link to paste into your support thread, plus quick links
-  to GitHub Issues, Nous Portal Support, and Discord. On a remote or Cloud
-  connection the backend bundles its own agent/gateway logs and the local
-  Desktop log is attached alongside, so support sees both halves.
 - **Copy error details** — copies a compact plain-text summary (layer, code,
   provider/model, error message) you can paste into a bug report or Discord.
 
@@ -986,30 +941,30 @@ so it reflects the real failure semantics, not a guess from the message text.
 Older backends that predate the descriptor still render the card with a
 generic title and the Retry / Open logs / Copy error details actions.
 
-Boot logs land in `HERMES_HOME/logs/desktop.log` (it includes backend output and recent Python tracebacks) — check it first if the app reports a boot failure. You can also tail it from the CLI:
+Boot logs land in `ELNOX_HOME/logs/desktop.log` (it includes backend output and recent Python tracebacks) — check it first if the app reports a boot failure. You can also tail it from the CLI:
 
 ```bash
-hermes logs gui -f
+elnox logs gui -f
 ```
 
 For a canonical source installation, Desktop checks and runs the installation
 launcher. PM selects its interpreter and dependency generation. A missing
 bootstrap marker does not force installation when that launcher works.
 
-On Linux, Chromium's own errors go to `HERMES_HOME/logs/desktop-chromium.log`, and a crash of the shell itself leaves a minidump under the app's `Crashpad/` directory (inside Electron's user-data directory, next to `connection.json`). If the window vanishes with `SIGTRAP` in the journal, the `FATAL:` line in that log names the check that fired; attach it to the bug report. Nothing is uploaded.
+On Linux, Chromium's own errors go to `ELNOX_HOME/logs/desktop-chromium.log`, and a crash of the shell itself leaves a minidump under the app's `Crashpad/` directory (inside Electron's user-data directory, next to `connection.json`). If the window vanishes with `SIGTRAP` in the journal, the `FATAL:` line in that log names the check that fired; attach it to the bug report. Nothing is uploaded.
 
-On Ubuntu 23.10 and later, `kernel.apparmor_restrict_unprivileged_userns=1` blocks Chromium's user-namespace sandbox for any program without an AppArmor profile. `hermes desktop` checks this through the Hermes binary itself and then uses Chromium's setuid `chrome-sandbox` helper (root-owned, mode 4755), which asks for `sudo` again after each rebuild. That helper is the recommended route. If the helper cannot be set up either, Desktop starts with `--no-sandbox` and the launcher prints both commands, the helper first.
+On Ubuntu 23.10 and later, `kernel.apparmor_restrict_unprivileged_userns=1` blocks Chromium's user-namespace sandbox for any program without an AppArmor profile. `elnox desktop` checks this through the Elnox binary itself and then uses Chromium's setuid `chrome-sandbox` helper (root-owned, mode 4755), which asks for `sudo` again after each rebuild. That helper is the recommended route. If the helper cannot be set up either, Desktop starts with `--no-sandbox` and the launcher prints both commands, the helper first.
 
-`hermes desktop --install-apparmor-profile` is the opt-in alternative that survives rebuilds: it installs a profile under `/etc/apparmor.d/` (sudo required) that grants user namespaces to this app's path. Chrome and VS Code get the same grant, but for root-owned binaries. This app's path is usually in a checkout your account can write, so any program running as you could put its own binary there and get the user namespaces the restriction withholds. For your account, that is about the same as turning the restriction off. The command refuses install paths containing AppArmor pattern characters (`? * [ ] { } ^ " \` and non-printable characters; see apparmor.d(5) "Globbing"). It checks the profile with `apparmor_parser --skip-kernel-load` before writing anything, and removes the file again if loading it fails.
+`elnox desktop --install-apparmor-profile` is the opt-in alternative that survives rebuilds: it installs a profile under `/etc/apparmor.d/` (sudo required) that grants user namespaces to this app's path. Chrome and VS Code get the same grant, but for root-owned binaries. This app's path is usually in a checkout your account can write, so any program running as you could put its own binary there and get the user namespaces the restriction withholds. For your account, that is about the same as turning the restriction off. The command refuses install paths containing AppArmor pattern characters (`? * [ ] { } ^ " \` and non-printable characters; see apparmor.d(5) "Globbing"). It checks the profile with `apparmor_parser --skip-kernel-load` before writing anything, and removes the file again if loading it fails.
 
-If Python dependencies are damaged, run the installation's `hermes pm repair`.
+If Python dependencies are damaged, run the installation's `elnox pm repair`.
 Then restart Desktop. Do not delete guessed `venv` paths or PM facts. For
 damaged application files, repair through the
 [installation owner](../reference/package-management.md#source-installs-and-packaged-builds).
 
 ```bash
 # Reset a stuck macOS microphone prompt
-tccutil reset Microphone com.nousresearch.hermes
+tccutil reset Microphone com.nousresearch.elnox
 ```
 
 ### Windows: the SSH client is missing or broken
@@ -1053,18 +1008,18 @@ clearing the entry — the latch resets and the next boot dials fresh.
 
 The build downloads the Electron runtime (~114&nbsp;MB) from `github.com/electron/electron/releases`. If the installer hangs on the **Build desktop app** step with the live output repeating `retrying attempt=…`, GitHub is being blocked or throttled on your network (firewall, proxy, or region).
 
-The build does not fall back to a mirror on its own and does not retry a failed download: a build that fails for any reason leaves the previous app untouched (stage-and-swap, see [Updating](../getting-started/updating.md#what-happens-during-an-update)), the update itself fails, and `hermes desktop --build-only --force-build` (or the next `hermes update`) runs the build again. If the failure was a corrupt cached Electron zip, delete it from `@electron/get`'s cache (`~/.cache/electron/` on Linux, `~/Library/Caches/electron/` on macOS, `%LOCALAPPDATA%\electron\Cache` on Windows) before rebuilding. `@electron/get` SHASUM-checks every download, but the checksums come from the same host, so a mirror you point it at is trusted for both.
+The build does not fall back to a mirror on its own and does not retry a failed download: a build that fails for any reason leaves the previous app untouched (stage-and-swap, see [Updating](../getting-started/updating.md#what-happens-during-an-update)), the update itself fails, and `elnox desktop --build-only --force-build` (or the next `elnox update`) runs the build again. If the failure was a corrupt cached Electron zip, delete it from `@electron/get`'s cache (`~/.cache/electron/` on Linux, `~/Library/Caches/electron/` on macOS, `%LOCALAPPDATA%\electron\Cache` on Windows) before rebuilding. `@electron/get` SHASUM-checks every download, but the checksums come from the same host, so a mirror you point it at is trusted for both.
 
 To **use a mirror** (e.g. a corporate one, or `npmmirror.com`, the de-facto Electron community mirror), set `ELECTRON_MIRROR` before installing or rebuild manually — the build honors it and never overrides one you've set:
 
 ```bash
 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ \
-  bash -c 'cd "$HOME/.hermes/hermes-agent/apps/desktop" && CSC_IDENTITY_AUTO_DISCOVERY=false pnpm run pack'
+  bash -c 'cd "$HOME/.elnox/elnox-agent/apps/desktop" && CSC_IDENTITY_AUTO_DISCOVERY=false pnpm run pack'
 ```
 
-**Other native downloads (e.g. the `get-windows` prebuilt on Windows) that need a mirror:** put the npm keys in `$HERMES_HOME/npmrc` (`%LOCALAPPDATA%\hermes\npmrc` on Windows, `~/.hermes/npmrc` elsewhere) — for example `node_get_windows_binary_host_mirror=https://<mirror>/sindresorhus/get-windows/releases/download/`. Every dependency install and build the updater spawns (desktop, web and TUI builds) points `NPM_CONFIG_USERCONFIG` at that file when it exists (pnpm reads its registry and auth from it) and hands its other keys to the build's child processes as `npm_config_<key>` environment variables (the `get-windows` prebuilt is fetched by node-pre-gyp, which `stage-native-deps.mjs` runs during the build), so the config survives `hermes update`. Credentials (`_authToken`, `_auth`, `_password` and any other `_`-key or `//host/:` key), scoped keys (`@scope:registry`), `otp`, `key`, `cert` and `key[]=` array lines are never handed to install scripts. Hermes's own npm downloads (pinned tool archives, `hermes pm update` lookups) use the `registry=` from the same file. When this file exists it replaces `~/.npmrc` for those builds and downloads (npm's userconfig rule; the two are not merged), so copy any `registry=` or auth line you need from `~/.npmrc` into it; `~/.npmrc` may be missed because the desktop hand-off inherits the GUI's environment. An `NPM_CONFIG_USERCONFIG` you set yourself is never overridden. The pnpm and npm executables that Hermes installs for those builds come from the same `registry=` (or `npm_config_registry`), which may be a plain-`http://` LAN mirror; see [Release age and package mirrors](../reference/package-management.md#release-age-and-package-mirrors).
+**Other native downloads (e.g. the `get-windows` prebuilt on Windows) that need a mirror:** put the npm keys in `$ELNOX_HOME/npmrc` (`%LOCALAPPDATA%\elnox\npmrc` on Windows, `~/.elnox/npmrc` elsewhere) — for example `node_get_windows_binary_host_mirror=https://<mirror>/sindresorhus/get-windows/releases/download/`. Every dependency install and build the updater spawns (desktop, web and TUI builds) points `NPM_CONFIG_USERCONFIG` at that file when it exists (pnpm reads its registry and auth from it) and hands its other keys to the build's child processes as `npm_config_<key>` environment variables (the `get-windows` prebuilt is fetched by node-pre-gyp, which `stage-native-deps.mjs` runs during the build), so the config survives `elnox update`. Credentials (`_authToken`, `_auth`, `_password` and any other `_`-key or `//host/:` key), scoped keys (`@scope:registry`), `otp`, `key`, `cert` and `key[]=` array lines are never handed to install scripts. Elnox's own npm downloads (pinned tool archives, `elnox pm update` lookups) use the `registry=` from the same file. When this file exists it replaces `~/.npmrc` for those builds and downloads (npm's userconfig rule; the two are not merged), so copy any `registry=` or auth line you need from `~/.npmrc` into it; `~/.npmrc` may be missed because the desktop hand-off inherits the GUI's environment. An `NPM_CONFIG_USERCONFIG` you set yourself is never overridden. The pnpm and npm executables that Elnox installs for those builds come from the same `registry=` (or `npm_config_registry`), which may be a plain-`http://` LAN mirror; see [Release age and package mirrors](../reference/package-management.md#release-age-and-package-mirrors).
 
-**If `get-windows` is missing or half-installed:** the build no longer fails — it prints `[stage-native-deps] get-windows not installed ... read_window_below will be unavailable in this build` and ships without the `read_window_below` tool. When the package directory exists but is not loadable (a Windows in-place update interrupted by a running Hermes window, `TAR_ENTRY_ERROR` in the install log), the same warning names the directory, and the next `hermes desktop --force-build` or update removes it before its pnpm install so the package is re-extracted — close every Hermes window and gateway first so the extract is not interrupted again. A package whose native binding or macOS helper is missing is likewise shipped without window enumeration rather than failing the build.
+**If `get-windows` is missing or half-installed:** the build no longer fails — it prints `[stage-native-deps] get-windows not installed ... read_window_below will be unavailable in this build` and ships without the `read_window_below` tool. When the package directory exists but is not loadable (a Windows in-place update interrupted by a running Elnox window, `TAR_ENTRY_ERROR` in the install log), the same warning names the directory, and the next `elnox desktop --force-build` or update removes it before its pnpm install so the package is re-extracted — close every Elnox window and gateway first so the extract is not interrupted again. A package whose native binding or macOS helper is missing is likewise shipped without window enumeration rather than failing the build.
 
 To clear a corrupt cached zip by hand:
 
@@ -1088,8 +1043,8 @@ On Windows x64, the first `pnpm run dev` (and `profile:main`) fetches `get-windo
 Point the app at a specific checkout, or sandbox it from your real config:
 
 ```bash
-HERMES_DESKTOP_HERMES_ROOT=/path/to/clone pnpm run dev
-HERMES_HOME=$HOME/.hermes/cache/scratch/throwaway pnpm run dev
+ELNOX_DESKTOP_ELNOX_ROOT=/path/to/clone pnpm run dev
+ELNOX_HOME=$HOME/.elnox/cache/scratch/throwaway pnpm run dev
 pnpm run dev:fake-boot   # exercise the startup overlay with deterministic delays
 ```
 
@@ -1109,17 +1064,17 @@ The opt-in HUD modifier-tap helper is built with the Electron bundle and package
 ### macOS permissions and local rebuilds (TCC)
 
 **Silence every folder prompt with one switch.** macOS prompts per-category
-(Desktop, then Downloads, then Documents, ...) as Hermes touches each folder.
+(Desktop, then Downloads, then Documents, ...) as Elnox touches each folder.
 A single **Full Disk Access** grant covers all of them, permanently — and
-with Hermes' stable signing identities it survives every update:
+with Elnox' stable signing identities it survives every update:
 
 1. System Settings → **Privacy & Security → Full Disk Access** (or run
    `open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"`)
-2. Enable your terminal app — and, if you use Desktop, the app for your channel: **Hermes Agent.app** (stable), **Hermes Agent Canary.app** (canary), or **Hermes.app** (source-built). Each app needs its own grant.
+2. Enable your terminal app — and, if you use Desktop, the app for your channel: **Elnox Agent.app** (stable), **Elnox Agent Canary.app** (canary), or **Elnox.app** (source-built). Each app needs its own grant.
 3. Fully quit and relaunch them once.
 
-`hermes doctor` reports whether the current terminal context already has the
-grant, and `hermes setup` shows this tip on macOS when it doesn't.
+`elnox doctor` reports whether the current terminal context already has the
+grant, and `elnox setup` shows this tip on macOS when it doesn't.
 
 macOS remembers permission grants (Full Disk Access, Desktop/Downloads/Documents,
 Accessibility, Automation, microphone) against the app's *code-signing identity*,
@@ -1134,35 +1089,35 @@ button, so it looks like there is nothing to re-check. If that happens, reset
 the stale grant once and re-grant:
 
 ```bash
-tccutil reset ScreenCapture com.nousresearch.hermes   # repeat per service
+tccutil reset ScreenCapture com.nousresearch.elnox   # repeat per service
 ```
 
 then toggle the fresh entry ON in System Settings and fully quit & relaunch
-Hermes. Grants are stable from then on.
+Elnox. Grants are stable from then on.
 
 For the strongest guarantee — a certificate-anchored identity, the same
 mechanism yabai/skhd users rely on — create a self-signed code-signing
-certificate once and tell Hermes to use it. The one-shot command does
+certificate once and tell Elnox to use it. The one-shot command does
 everything (creates the certificate in your login keychain, grants `codesign`
 access, writes the config, and re-signs the packaged app):
 
 ```bash
-hermes desktop --setup-tcc-identity
+elnox desktop --setup-tcc-identity
 ```
 
 Or do it manually:
 
 1. Keychain Access → Certificate Assistant → **Create a Certificate…**
-2. Name: `Hermes Local Signing`, Identity Type: *Self-Signed Root*,
+2. Name: `Elnox Local Signing`, Identity Type: *Self-Signed Root*,
    Certificate Type: **Code Signing**.
 3. In Keychain Access, double-click the new certificate → **Trust** → set
    **Code Signing** to *Always Trust* (an imported self-signed certificate is
    not a valid signing identity until it is trusted for code signing —
    `security find-identity -v -p codesigning` should list it afterwards).
-4. `hermes config set desktop.macos_signing_identity "Hermes Local Signing"`
+4. `elnox config set desktop.macos_signing_identity "Elnox Local Signing"`
 
 Use `--identity <name>` with the command to create/use a differently named
-certificate (default: `Hermes Local Signing`). The command is idempotent —
+certificate (default: `Elnox Local Signing`). The command is idempotent —
 re-run it after updates to re-point the config and re-sign the rebuilt app.
 
 The next update re-signs the rebuilt app with that certificate; every TCC grant
@@ -1172,12 +1127,12 @@ detected and never re-signed.
 One-time note: changing the signing identity (including the first update after
 this fix) changes the app's identity once, so macOS will re-prompt one final
 time. Grants are stable from then on. If a permission gets stuck, reset it with
-`tccutil reset All com.nousresearch.hermes` and re-grant.
+`tccutil reset All com.nousresearch.elnox` and re-grant.
 
 ## See also
 
 - [CLI Guide](./cli.md) — the terminal interface
-- [TUI](./tui.md) — the modern terminal UI used by `hermes --tui` and the dashboard chat tab
+- [TUI](./tui.md) — the modern terminal UI used by `elnox --tui` and the dashboard chat tab
 - [Web Dashboard](./features/web-dashboard.md) — browser admin panel with an embedded chat tab
 - [Configuration](./configuration.md) — config that the desktop app reads and writes
 - [Windows (Native)](./windows-native.md) — native Windows install path

@@ -16,7 +16,7 @@ export function useConnectionOwner(sessionId: null | string, active: boolean): C
 
     let cancelled = false
 
-    void connectionOwnerFor(sessionId, 'connectors.connect').then(resolved => {
+    void connectionOwnerFor(sessionId, 'connection.retry').then(resolved => {
       if (!cancelled) {
         setOwner(resolved)
       }

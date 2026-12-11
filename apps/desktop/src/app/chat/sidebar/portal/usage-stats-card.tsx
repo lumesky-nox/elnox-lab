@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
 import { X } from '@/lib/icons'
 import { $firstTimeSplash } from '@/store/first-time-splash'
-import { $freeTierRoute, $freeTierStatus, freeTierStripPending } from '@/store/free-tier'
 import { $renameSplash } from '@/store/rename-splash'
 import type { SharedMetricsChoice } from '@/store/shared-metrics'
 import { $usageStatsOfferPlace, deferUsageStatsOffer, openUsageStatsDetails } from '@/store/usage-stats-offer'
@@ -40,7 +39,6 @@ function landingAfter(card: HTMLElement | null): HTMLElement | null {
 export function UsageStatsCard() {
   const copy = useUsageStatsCopy().card
   const place = useStore($usageStatsOfferPlace)
-  const freeTierNotice = freeTierStripPending(useStore($freeTierStatus), useStore($freeTierRoute))
   const signUpRequired = useStore($signUpRequired)
   const welcome = useStore($firstTimeSplash)
   const renamed = useStore($renameSplash)
@@ -48,7 +46,7 @@ export function UsageStatsCard() {
   const titleId = useId()
   const card = useRef<HTMLElement>(null)
 
-  if (place !== 'card' || freeTierNotice || signUpRequired || welcome || renamed) {
+  if (place !== 'card' || signUpRequired || welcome || renamed) {
     return null
   }
 

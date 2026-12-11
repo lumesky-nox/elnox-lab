@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import type { AnalyticsResponse } from '@/hermes'
+import type { AnalyticsResponse } from '@/elnox'
 import { $shellChoice } from '@/store/shell-variant'
 
 import type { AgentUsageScope } from './load'
@@ -58,11 +58,6 @@ vi.mock('./load', () => ({ loadUsageAnalytics: mocks.loadUsageAnalytics }))
 vi.mock('../../chat/sidebar/use-simplified-agents', () => ({
   useSimplifiedAgents: () => ({ agents: AGENTS }),
   useSimplifiedOwner: () => 'local'
-}))
-
-vi.mock('../billing/use-billing-state', () => ({
-  FALLBACK_PORTAL_BILLING_URL: 'https://portal.example/billing',
-  useBillingState: () => ({ data: { data: { portal_url: 'https://portal.example/billing' }, ok: true } })
 }))
 
 beforeEach(() => $shellChoice.set(true))

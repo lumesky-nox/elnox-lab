@@ -52,7 +52,7 @@ export const enBackupTransfer: BackupTransferTranslations = {
   routinesPaused: (count, agent) =>
     `${count} ${count === 1 ? 'scheduled job' : 'scheduled jobs'} came over paused on ${agent}, so each still runs only here. When you're ready, move them on the Scheduled jobs page: pause here, resume there.`,
   gatewayDown: agent =>
-    `The files arrived, but ${agent} did not start again, so its bots and scheduled jobs are not running. Restart it from the Hermes Cloud portal, or run \`hermes gateway start\` on it.`,
+    `The files arrived, but ${agent} did not start again, so its bots and scheduled jobs are not running. Restart it from the Hermes Cloud portal, or run \`elnox gateway start\` on it.`,
   undo: 'Undo',
   undoing: 'Undoing…',
   openAgent: 'Open agent',

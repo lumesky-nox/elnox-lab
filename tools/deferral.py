@@ -2,7 +2,7 @@
 
 Progressive tool disclosure ("tool search"): MCP/plugin tools and a curated set of
 event-triggered core tools are replaced in the model-visible array by three bridge tools —
-tool_search / tool_describe / tool_call. Invariants: core tools (``tools.toolsets._HERMES_CORE_TOOLS``)
+tool_search / tool_describe / tool_call. Invariants: core tools (``tools.toolsets._ELNOX_CORE_TOOLS``)
 and session-gated GUI toolsets never defer unless named in ``defer``; ANY deferrable tool
 activates the bridge (the listing scales with budget, not activation); the catalog is
 stateless — rebuilt from the live tool-defs every assembly (a session-keyed one drifts and
@@ -27,18 +27,15 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from hermes_cli import config as hermes_config
-from hermes_cli.config_defaults import DEFAULT_CONFIG
+from elnox_cli import config as elnox_config
+from elnox_cli.config_defaults import DEFAULT_CONFIG
 from tools.registry import tool_error
-from tools.toolsets import _HERMES_CORE_TOOLS, CLIENT_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
+from tools.toolsets import _ELNOX_CORE_TOOLS, CLIENT_SURFACE_TOOLSETS, TOOLSET_SESSION_PLATFORMS
 from tools.tool_search_catalog import (
     BRIDGE_TOOL_NAMES, CHARS_PER_TOKEN, TOOL_CALL_NAME, TOOL_DESCRIBE_NAME, TOOL_SEARCH_NAME,
     CatalogEntry, _fn, _listing_group_label, _registry_entry, _registry_toolset,
     build_catalog, build_catalog_listing_with_form, hidden_declared_sources, search_catalog)
 from tools.connectors import CONNECTOR_BATCH_SENTINEL, is_connector_name
-from tools.connectors.search import (
-    connections_in_scope, connector_entries_by_group, connectors_unavailable, remote_schemas_for)
-
 logger = logging.getLogger("tools.deferral")
 
 
@@ -310,7 +307,7 @@ def not_deferrable_error(name: str, session_tool_names: Optional[Iterable[str]] 
     cited by its bare suffix instead of the full ``mcp__<server>__{tool}`` name. Telling
     the second group 'call it directly' is the opposite of what they must do.
 
-    ``_HERMES_CORE_TOOLS`` is a *static* list, so a core tool stripped from this session's
+    ``_ELNOX_CORE_TOOLS`` is a *static* list, so a core tool stripped from this session's
     toolset (clarify in a subagent, kanban worker) otherwise gets told "call it directly"
     — an instruction that can never resolve, burning a turn on a confident wrong answer.
     When the caller passes the session-scoped names, absence is reported as unavailability
@@ -416,9 +413,9 @@ def _safe_float(value: Any, fallback: float) -> float:
 
 
 def _config_from_loader(loader_name: str) -> ToolSearchConfig:
-    """Tool-search config via ``hermes_cli.config.<loader_name>`` (defaults on any failure)."""
+    """Tool-search config via ``elnox_cli.config.<loader_name>`` (defaults on any failure)."""
     try:
-        import hermes_cli.config as _cfg_mod
+        import elnox_cli.config as _cfg_mod
         tools_cfg = (getattr(_cfg_mod, loader_name)() or {}).get("tools")
         tools_cfg = tools_cfg if isinstance(tools_cfg, dict) else {}
         return ToolSearchConfig.from_raw(tools_cfg.get("tool_search"))
@@ -433,10 +430,10 @@ load_config_readonly = functools.partial(_config_from_loader, "load_config_reado
 
 def _core_tool_names() -> frozenset[str]:
     """Names that never defer by default."""
-    return frozenset(_HERMES_CORE_TOOLS)
+    return frozenset(_ELNOX_CORE_TOOLS)
 
 
-# Session-gated GUI toolsets: off ``_HERMES_CORE_TOOLS`` so non-GUI clients never pay
+# Session-gated GUI toolsets: off ``_ELNOX_CORE_TOOLS`` so non-GUI clients never pay
 # their schema; once enabled they stay direct unless the deferral list names them.
 _DIRECT_SURFACE_TOOLSETS = CLIENT_SURFACE_TOOLSETS | TOOLSET_SESSION_PLATFORMS.keys()
 
@@ -653,11 +650,7 @@ def assemble_tool_defs(tool_defs: list[dict[str, Any]], *, context_length: Optio
     incoming = [td for td, name in zip(tool_defs, _tool_def_names(tool_defs))
                 if name not in BRIDGE_TOOL_NAMES]
     visible, deferrable = classify_tools(incoming, config.effective_defer_tools)
-    connections_granted = connections_in_scope(incoming)
     if not deferrable:
-        if should_activate(config, 0, context_length, connections_granted=connections_granted):
-            return AssemblyResult(tool_defs=incoming + bridge_tool_schemas(0, connections_granted=connections_granted),
-                                  activated=True, tier=2)
         return AssemblyResult(tool_defs=incoming, activated=False)
     deferrable_tokens = estimate_tokens_from_schemas(deferrable)
     if not should_activate(config, deferrable_tokens, context_length):
@@ -670,8 +663,7 @@ def assemble_tool_defs(tool_defs: list[dict[str, Any]], *, context_length: Optio
     if config.listing != "off":
         listing, listing_form = build_catalog_listing_with_form(
             deferrable, max_tokens=listing_budget)
-    bridge = bridge_tool_schemas(len(deferrable), listing=listing, listing_form=listing_form,
-                                 connections_granted=connections_granted)
+    bridge = bridge_tool_schemas(len(deferrable), listing=listing, listing_form=listing_form)
     tier = 1 if listing_form in ("full", "names", "mixed") else 2
     logger.info(
         "tool_search activated (tier %d): %d core/visible tools kept, %d deferred "
@@ -740,7 +732,7 @@ def _string_list_arg(args: dict[str, Any], key: str, *, dedupe: bool, max_items:
 
 def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[str, Any]],
                          config: Optional[ToolSearchConfig] = None,
-                         connector_search: Optional[Any] = None, call: Optional[Any] = None) -> str:
+                         ) -> str:
     config = config or load_config()
     queries, err = _string_list_arg(args, "queries", dedupe=False, max_items=_MAX_QUERIES_PER_CALL,
                                     retry_hint="Retry with fewer, more targeted queries.")
@@ -751,17 +743,11 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
     limit = (config.search_default_limit if raw_limit is None
              else _clamped_int(raw_limit, config.search_default_limit, 1, config.max_search_limit))
     catalog = build_catalog(_deferrable_in(current_tool_defs))
-    remote_entries: list[list[CatalogEntry]] = [[] for _ in queries]
-    hosted_failure: Optional[str] = None
-    if connections_in_scope(current_tool_defs):
-        remote_entries, hosted_failure = connector_entries_by_group(
-            queries, connector_search=connector_search, call=call)
     results: list[dict[str, Any]] = []
     tools_map: dict[str, dict[str, Any]] = {}
     available_sources = _available_source_summary(catalog)
-    for position, query in enumerate(queries):
-        corpus = catalog + remote_entries[position]
-        hits = search_catalog(corpus, query, limit=limit)
+    for query in queries:
+        hits = search_catalog(catalog, query, limit=limit)
         for h in hits:
             tools_map.setdefault(h.name, _shared_tool_record(h))
         matches = [h.name for h in hits]
@@ -774,30 +760,24 @@ def dispatch_tool_search(args: dict[str, Any], *, current_tool_defs: list[dict[s
                 "tool_search with the service name plus a concrete action or "
                 "object before concluding the capability is unavailable.")
         results.append(group)
-    remote_count = sum(1 for name in tools_map if is_connector_name(name))
-    payload: dict[str, Any] = {"queries": queries, "total_available": len(catalog) + remote_count,
+    payload: dict[str, Any] = {"queries": queries, "total_available": len(catalog),
                                "results": results, "tools": tools_map}
-    if hosted_failure:
-        payload["connectors"] = connectors_unavailable(hosted_failure, verb="searched")
     _record_search_metric(current_tool_defs, catalog=catalog, hits=len(tools_map),
-                          outcome="connector_unavailable" if hosted_failure else "hits" if tools_map else "no_hits")
+                          outcome="hits" if tools_map else "no_hits")
     return json.dumps(payload, ensure_ascii=False)
 
 
 def _record_search_metric(current_tool_defs: list[dict[str, Any]], *, hits: int, outcome: str,
                           catalog: Optional[list[CatalogEntry]] = None) -> None:
-    """One ``hermes.tool_search.count`` row: which corpora the search read, never the query."""
-    from hermes_cli.observability.shared_metrics_events import record_tool_search
+    """One ``elnox.tool_search.count`` row: which corpora the search read, never the query."""
+    from elnox_cli.observability.shared_metrics_events import record_tool_search
 
-    local = bool(catalog if catalog is not None else _deferrable_in(current_tool_defs))
-    hosted = connections_in_scope(current_tool_defs)
-    scope = "both" if local and hosted else "connector" if hosted else "local"
-    record_tool_search(scope=scope, hits=hits, outcome=outcome)
+    record_tool_search(scope="local", hits=hits, outcome=outcome)
 
 
 def dispatch_tool_describe(args: dict[str, Any], *, current_tool_defs: list[dict[str, Any]],
                            config: Optional[ToolSearchConfig] = None,
-                           connector_describe: Optional[Any] = None, call: Optional[Any] = None) -> str:
+                           ) -> str:
     config = config or load_config_readonly()
     names, err = _string_list_arg(
         args, "names", dedupe=True, max_items=_MAX_DESCRIBE_NAMES_PER_CALL,
@@ -806,24 +786,16 @@ def dispatch_tool_describe(args: dict[str, Any], *, current_tool_defs: list[dict
         return err or tool_error("names must be a non-empty list of strings")
     deferrable = _deferrable_in(current_tool_defs)
     by_name = {name: _fn(td) for td, name in zip(deferrable, _tool_def_names(deferrable)) if name}
-    remote_schemas, hosted_failure = remote_schemas_for(names, current_tool_defs, connector_describe, call=call)
 
     tools: dict[str, dict[str, Any]] = {}
     not_found: list[str] = []
-    undescribed: list[str] = []
     errors: dict[str, str] = {}
     session_names = session_tool_names(current_tool_defs)
     for name in names:
         fn = by_name.get(name)
-        remote_fn = remote_schemas.get(name)
         if fn is not None:
             tools[name] = {"description": fn.get("description", ""),
                            "parameters": fn.get("parameters", {})}
-        elif isinstance(remote_fn, dict):
-            tools[name] = {"description": str(remote_fn.get("description", "")),
-                           "parameters": remote_fn.get("parameters", {})}
-        elif is_connector_name(name):
-            (undescribed if hosted_failure else not_found).append(name)
         elif unavailable := session_unavailable_error(name, session_names):
             # A core tool absent here, deferred or not: tool_search cannot surface it.
             errors[name] = unavailable
@@ -839,8 +811,6 @@ def dispatch_tool_describe(args: dict[str, Any], *, current_tool_defs: list[dict
         result["hint"] = "Names in not_found are not currently available. Re-run tool_search to refresh."
     if errors:
         result["errors"] = errors
-    if hosted_failure:
-        result["connectors"] = connectors_unavailable(hosted_failure, verb="described", names=undescribed)
     return json.dumps(result, ensure_ascii=False)
 
 
@@ -862,7 +832,7 @@ def out_of_scope_reason(name: str) -> Optional[str]:
     try:
         if _registry_toolset(name) in _DIRECT_SURFACE_TOOLSETS:
             return (f"'{name}' needs a desktop-app session with a GUI surface (preview/terminal panes). "
-                    "This session has none: use it only from the Hermes desktop app, not via tool_search.")
+                    "This session has none: use it only from the Elnox desktop app, not via tool_search.")
     except Exception:
         pass
     return None
@@ -887,11 +857,7 @@ def resolve_underlying_call(args: dict[str, Any], session_tool_names: Optional[I
     * the display layer (so the activity feed shows the underlying tool),
     * the trajectory recorder.
 
-    A connector-only batch resolves
-    to ``(CONNECTOR_BATCH_SENTINEL, {"calls": [...]}, None)``: the batch is
-    one dispatch unit owned by the ``model_tools`` bridge branch, and the
-    sentinel is what planners/display layers see. A single local entry keeps
-    the historical single-tool contract unchanged.
+    One local tool per call.
 
     ``session_tool_names`` is the session's own tool list, when the caller has it. Passed
     through so a core tool this session cannot reach reports *unavailable* rather than
@@ -903,10 +869,10 @@ def resolve_underlying_call(args: dict[str, Any], session_tool_names: Optional[I
     if err:
         return None, {}, err
 
-    if len(entries) > 1 and any(not is_connector_name(e["name"]) for e in entries):
+    if any(is_connector_name(entry["name"]) for entry in entries):
+        return None, {}, "Hosted Apps tools are no longer supported."
+    if len(entries) > 1:
         return None, {}, local_batch_error(entries)
-    if is_connector_name(entries[0]["name"]):
-        return CONNECTOR_BATCH_SENTINEL, {"calls": entries}, None
 
     name = entries[0]["name"]
     raw_args = entries[0]["arguments"]
@@ -964,12 +930,12 @@ _TOOL_SEARCH_LISTING_FORMS = {
 
 def _active_model_config() -> tuple[str, dict[str, Any]]:
     """(model_id, model section) from config.yaml; model_id is "" when unset."""
-    cfg = hermes_config.load_config() or {}
+    cfg = elnox_config.load_config() or {}
     raw_model = cfg.get("model")
     model_cfg: dict[str, Any] = raw_model if isinstance(raw_model, dict) else {}
     raw_model_id = model_cfg.get("model") or model_cfg.get("default") or ""
     if isinstance(raw_model_id, dict):
-        raw_model_id, _ = hermes_config.split_model_config_default(raw_model_id)
+        raw_model_id, _ = elnox_config.split_model_config_default(raw_model_id)
     return str(raw_model_id).strip(), model_cfg
 
 
@@ -1000,7 +966,7 @@ def _resolve_active_context_length() -> int:
             # provider+base_url-only lookup so static fallbacks still apply.
             try:
                 # health: allow PLC0415 -- at module top it adds 61 modules (0.10 s) to every importer of tools.deferral
-                from hermes_cli.runtime_provider import resolve_runtime_provider
+                from elnox_cli.runtime_provider import resolve_runtime_provider
                 rt = resolve_runtime_provider(requested=provider, target_model=model_id) or {}
                 base_url = str(rt.get("base_url") or base_url or "").strip()
                 api_key = str(rt.get("api_key") or "").strip()

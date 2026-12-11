@@ -36,11 +36,11 @@
  *    independently scoped).
  */
 
-import { backendScopeKey, LOCAL_CONNECTION_ID } from '@hermes/shared'
+import { backendScopeKey, LOCAL_CONNECTION_ID } from '@elnox/shared'
 import { computed } from 'nanostores'
 
 import { stableRecord } from '@/lib/stable-array'
-import type { SessionInfo } from '@/types/hermes'
+import type { SessionInfo } from '@/types/elnox'
 
 import { $activeConnectionId } from './connections'
 import { $fleetRoster } from './fleet-roster'

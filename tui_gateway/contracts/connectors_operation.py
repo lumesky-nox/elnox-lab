@@ -13,10 +13,10 @@ from typing import Literal
 
 from pydantic import Field
 
-from hermes_cli.plugin_install_phase import InstallPhase
+from elnox_cli.plugin_install_phase import InstallPhase
 
 from .base import Params, Payload, Result, WireEnum
-from .common import ConnectorOwner, ProfileParams
+from .common import ConnectorOwner, ProfileParams, SessionOwner
 from .registry import event, method
 
 
@@ -83,7 +83,7 @@ class CatalogTier(WireEnum):
 
 
 class CatalogAppState(WireEnum):
-    """The desktop app a catalog plugin drives, from its ``hermes_platform`` declaration."""
+    """The desktop app a catalog plugin drives, from its ``elnox_platform`` declaration."""
 
     present = "present"
     missing_app = "missing_app"
@@ -171,8 +171,8 @@ class ConnectionOperationTarget(Payload):
     sha: str | None = None
     subdir: str | None = None
     scan: CatalogScan | None = None
-    # The Hermes version range the plugin needs; its env vars ride in ``required_env``.
-    requires_hermes: str | None = None
+    # The Elnox version range the plugin needs; its env vars ride in ``required_env``.
+    requires_elnox: str | None = None
     has_desktop_half: bool | None = None
     # The profile the row installs into; absent when the chat's home is no named profile.
     target_profile: str | None = None
@@ -245,20 +245,20 @@ event("connection.update", ConnectionUpdatePayload,
 
 
 class ConnectionOperationParams(ProfileParams):
-    owner: ConnectorOwner
+    owner: SessionOwner
     op_id: str
 
 
 method("connectors.operation.status", params=ConnectionOperationParams, result=ConnectionOperationStatus,
-       doc="The current snapshot of one open session or account operation.")
+       doc="The current snapshot of one open session operation.")
 
 
-class ConnectionWakeResult(Result):
-    status: Literal["ok"]
+class ConnectionRetryParams(ConnectionOperationParams):
+    targets: list[str] = Field(min_length=1)
 
 
-method("connectors.operation.wake", params=ConnectionOperationParams, result=ConnectionWakeResult,
-       doc="The browser leg came back (hermes://connections/done): read the accounts now, not at the next tick.")
+method("connection.retry", params=ConnectionRetryParams, result=ConnectionOperationStatus,
+       doc="Retry failed or expired targets of an owned native connection operation.")
 
 
 class ConnectionAnswerStatus(WireEnum):

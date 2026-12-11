@@ -3,7 +3,7 @@
 Writes rate limit state to a shared file so all sessions (CLI, gateway, cron,
 auxiliary) can check whether Nous Portal is currently rate-limited before making
 requests. Without it each 429 fans out into up to 9 calls per turn (3 SDK
-retries x 3 Hermes retries), all counted against RPH.
+retries x 3 Elnox retries), all counted against RPH.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from agent.retry_utils import parse_retry_after_seconds
 from agent.rate_limit_tracker import (
     _BUCKET_TAGS, _fmt_seconds, _safe_float, _safe_int, has_rate_limit_headers, lower_headers,
 )
-from hermes_cli.auth_constants import _decode_jwt_claims
+from elnox_cli.auth_constants import _decode_jwt_claims
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +40,10 @@ format_remaining = _fmt_seconds
 def _state_path(*, anonymous: bool = False) -> str:
     """Path to the Nous rate limit state file."""
     try:
-        from hermes_constants import get_hermes_home
-        base = get_hermes_home()
+        from elnox_constants import get_elnox_home
+        base = get_elnox_home()
     except ImportError:
-        base = os.path.join(os.path.expanduser("~"), ".hermes")
+        base = os.path.join(os.path.expanduser("~"), ".elnox")
     # Signing in must not inherit the anonymous allowance's cooldown (or clear it for
     # another anonymous session). Keep the existing named-account file unchanged.
     return os.path.join(base, "rate_limits", "nous-anonymous.json" if anonymous else "nous.json")
@@ -70,7 +70,7 @@ def _request_org(agent: Any) -> Optional[str]:
     org = claims.get("org_id")
     if not org:
         # Older invoke tokens omit the org. Only the *same* stored login may supply it.
-        from hermes_cli.anon_auth import current_nous_state
+        from elnox_cli.anon_auth import current_nous_state
         state = current_nous_state() or {}
         org = state.get("org_id") if state.get("access_token") == key else None
     return org if isinstance(org, str) and org else None
@@ -81,17 +81,6 @@ def _free_model(agent: Any) -> bool:
     return model.endswith(":free") or is_free(model, cached_pricing())
 
 
-def _free_plan_fields(agent: Any) -> dict:
-    """The request org and the live subscription must agree. Credit balance/paid_access is not a plan."""
-    from agent.subscription_view import build_subscription_state, subscription_manage_url
-
-    org = _request_org(agent)
-    if not org or not _free_model(agent):
-        return {}
-    state = build_subscription_state()
-    if state.org_id != org or state.paid_plan is not False:
-        return {}
-    return {"org_id": org, "billing_url": subscription_manage_url(state)}
 
 
 def _parse_reset_seconds(headers: Optional[Mapping[str, str]]) -> Optional[float]:
@@ -107,23 +96,7 @@ def _parse_reset_seconds(headers: Optional[Mapping[str, str]]) -> Optional[float
 
 def record_turn_rate_limit(agent: Any, headers: Optional[Mapping[str, str]], context: dict,
                            classified: Any, anonymous: bool) -> None:
-    # Last-known state can trip the breaker, but only this 429's own exhausted bucket proves
-    # it wasn't an upstream capacity failure. Don't schedule against a healthy bucket's reset.
-    plan = {}
-    if not anonymous and getattr(classified, "status_code", None) == 429:
-        wait = max((reset for remaining, reset in _parse_buckets_from_headers(headers).values()
-                    if _is_exhausted(remaining, reset)), default=None)
-        if wait:
-            reset_at = time.time() + wait
-            try:
-                plan = _free_plan_fields(agent)
-            except Exception:
-                logger.debug("Free subscription lookup unavailable", exc_info=True)
-            if plan:
-                # The classifier reads a Retry-After/body wait, not unrelated per-bucket headers.
-                explicit = _safe_float(classified.error_context.get("reset_at"), 0.0)
-                context = {**context, "reset_at": max(reset_at, explicit)}
-    record_nous_rate_limit(headers=headers, error_context=context, anonymous=anonymous, free_plan=plan)
+    record_nous_rate_limit(headers=headers, error_context=context, anonymous=anonymous)
 
 
 def record_nous_rate_limit(
@@ -225,7 +198,7 @@ def is_genuine_nous_rate_limit(
 def is_long_welcome_rate_limit(error_context: Any) -> bool:
     """True for a Nous welcome-tier ``rate_limited`` refusal whose reset is long enough to be an
     exhausted allowance (``WELCOME_LONG_WAIT_SECONDS``), as parsed into ``error_context``
-    (``welcome_refusal`` from ``hermes_cli.anon_auth.parse_welcome_refusal``). Capacity refusals
+    (``welcome_refusal`` from ``elnox_cli.anon_auth.parse_welcome_refusal``). Capacity refusals
     (``at_capacity`` / ``admission_closed``) are never this: they are retried in place."""
     if not isinstance(error_context, dict):
         return False

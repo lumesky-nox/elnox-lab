@@ -2,9 +2,9 @@
 sidebar_position: 5
 ---
 
-# Connecting Desktop to Many Hermes Instances
+# Connecting Desktop to Many Elnox Instances
 
-Register every Hermes backend you own — the local runtime, remote machines on
+Register every Elnox backend you own — the local runtime, remote machines on
 your LAN or VPS, SSH hosts, and Hermes Cloud instances — in one desktop app,
 and use the agents on all of them side by side. Every registered machine is
 connected all the time: Desktop dials each one when it starts, keeps its
@@ -26,7 +26,7 @@ redirect there). Three doors lead to it:
   **Machines** in the settings nav). The connections registry is a section
   of that page, below the machine-level connection-mode controls.
 - **The sidebar agent rail** — the plug button at the right end of the rail
-  (tooltip: **"Connect another Hermes gateway…"**) deep-links straight to
+  (tooltip: **"Connect another Elnox gateway…"**) deep-links straight to
   the Machines page. It is always visible, even before you have created
   a second agent or a second connection.
 - **The command palette** — **Cmd/Ctrl+K**, then type *Machines* (also
@@ -35,15 +35,15 @@ redirect there). Three doors lead to it:
 ## The machine registry {#the-gateway-registry}
 
 The **Saved connections** page of **Settings → Machines** manages a named
-list of machines running Hermes. Its intro says it plainly: *"Manage this device and
-every machine running Hermes it can reach through remote, SSH, or Cloud connections."*
+list of machines running Elnox. Its intro says it plainly: *"Manage this device and
+every machine running Elnox it can reach through remote, SSH, or Cloud connections."*
 Each entry is a *connection*:
 
 | Kind | What it is | Auth |
 |---|---|---|
-| **Local** | "The Hermes runtime managed by this app." | automatic |
-| **Remote machine** | "A machine running Hermes reachable over HTTP(S) — LAN, Tailscale, or the internet." | session token or sign-in |
-| **SSH** | "A Hermes install reached over SSH." The app opens the tunnel and attaches to the host's gateway (starting it if needed) | SSH key + per-request gateway tickets |
+| **Local** | "The Elnox runtime managed by this app." | automatic |
+| **Remote machine** | "A machine running Elnox reachable over HTTP(S) — LAN, Tailscale, or the internet." | session token or sign-in |
+| **SSH** | "A Elnox install reached over SSH." The app opens the tunnel and attaches to the host's gateway (starting it if needed) | SSH key + per-request gateway tickets |
 | **Hermes Cloud** | "A hosted instance discovered through your Hermes Cloud account." | portal sign-in |
 
 Rules worth knowing:
@@ -68,7 +68,7 @@ Rules worth knowing:
   (the *"Reachable"* toast) means chat will actually work — not just that the
   host pinged. In the Webapp, **Test** on an SSH row opens the same managed
   tunnel the gateway uses to reach that host, which starts (or reuses)
-  `hermes serve` on the remote machine without cleaning it up afterwards. It
+  `elnox serve` on the remote machine without cleaning it up afterwards. It
   stops when you remove the connection or stop the gateway, or on its own after
   the remote idle timeout (`dashboard.ssh_isolated_idle_grace_s`, 15 minutes by
   default) while no client is connected and no work is running.
@@ -126,7 +126,7 @@ authentication; manage sign-in from the registered connection controls.
    - **Name** — required, unique; the "device name" shown everywhere this
      instance appears (placeholder: `Homelab`). Max 64 characters.
    - *Remote machine only:*
-     - **Machine URL** — the base URL of a running `hermes serve` backend,
+     - **Machine URL** — the base URL of a running `elnox serve` backend,
        e.g. `http://homelab.lan:9119`. Reverse-proxy path prefixes work.
      - **Authentication** — choose **Session token** (the default) or **Sign in**:
        - **Session token** — paste the dashboard session token from the
@@ -149,19 +149,19 @@ authentication; manage sign-in from the registered connection controls.
        shell; on a `zsh` login shell the probe watchdog cannot kill the whole
        process group, so a hung probe's grandchildren may linger on the remote
        (bash/sh remotes reap them).
-     - **Hermes path (optional)** — full path to the `hermes` executable on
-       the remote (for example `/opt/hermes/bin/hermes`). Leave blank to
+     - **Elnox path (optional)** — full path to the `elnox` executable on
+       the remote (for example `/opt/elnox/bin/elnox`). Leave blank to
        auto-detect. Set it when the remote's non-interactive shell does not
-       have `hermes` on its `PATH` and **Test** reports *"Hermes is not
+       have `elnox` on its `PATH` and **Test** reports *"Elnox is not
        installed on the remote host"*; clearing the field restores
        auto-detection.
 
-     On a Linux or macOS host whose Hermes has `hermes gateway tickets`, the
-     app attaches to that host's own gateway (`hermes gateway attach --start`)
-     instead of starting a private `hermes serve --isolated` there. Chats then
+     On a Linux or macOS host whose Elnox has `elnox gateway tickets`, the
+     app attaches to that host's own gateway (`elnox gateway attach --start`)
+     instead of starting a private `elnox serve --isolated` there. Chats then
      run in the host's gateway: they keep running when you quit Desktop or the
      SSH link drops, and Desktop picks them up again when it reconnects. An
-     older Hermes without that command, and every Windows host, keeps the
+     older Elnox without that command, and every Windows host, keeps the
      private `serve --isolated` path. On an attached host, each named agent
      you open gets its own SSH connection attached as that agent, so its
      chats and settings are that agent's. If the host does not answer
@@ -178,7 +178,7 @@ Edit any non-local entry later with the pencil button, or remove it with the
 trash button — removal asks for confirmation and reminds you that *"The
 instance itself is not touched — you can add it again any time."*
 
-:::info The remote backend is a running `hermes serve` process
+:::info The remote backend is a running `elnox serve` process
 Nothing here works unless the backend is actually up and reachable on the
 other machine. The desktop app attaches to it; it does not start it for you
 (except for SSH connections, where the app opens the tunnel and attaches to
@@ -215,7 +215,7 @@ The union roster is what multi-machine surfaces (and the built-in
   stays connected: its default agent holds one open connection for the life
   of the window and is redialed every 30 seconds while it is down. An
   unreachable machine reports per-row instead of breaking the roster. With a
-  remote primary, **This device** is kept connected too when Hermes is
+  remote primary, **This device** is kept connected too when Elnox is
   installed here, so its local gateway starts with Desktop. Terminals and
   running work on a machine keep going when you pick another one.
 - Opening an agent dials **its own machine** — chats, sessions, and memory
@@ -226,11 +226,11 @@ Each `(connection, profile)` pair gets its own socket, and Desktop caches the
 gateway descriptor it dialed so the next open joins the same connection —
 background agents keep streaming while you look at another machine. Desktop
 never spawns or reaps a *remote* gateway; each one owns its own lifetime. For a
-**local** agent, the first open runs `hermes gateway ensure`, which attaches
+**local** agent, the first open runs `elnox gateway ensure`, which attaches
 to that agent's running gateway or, when there is none, installs and starts a
 persistent per-agent gateway (a systemd/launchd service where one exists,
 otherwise a detached daemon). That gateway keeps running after you close the
-app — it has no idle shutdown — until you stop it with `hermes gateway stop`.
+app — it has no idle shutdown — until you stop it with `elnox gateway stop`.
 
 Approval buttons route back to the session's owning backend, not whichever
 agent is currently selected. For a local secondary agent, Desktop can use
@@ -274,7 +274,7 @@ others and lives on one machine.
   square offers **Open**, **Color**, **Rename**, **Edit SOUL.md** and
   **Delete**, all executed on the square's own machine; the delete
   confirmation names the machine. Picking **This device** asks for
-  confirmation only when Hermes is not installed on this computer yet.
+  confirmation only when Elnox is not installed on this computer yet.
 - A machine the last enumeration could not reach keeps its squares, marked
   with an amber dot on its glyph — a sleeping box is still yours. Two
   registrations of one backend collapse to a single group. Past thirteen
@@ -336,7 +336,7 @@ side effect of sharing one Desktop window.
 ## Updating every instance at once
 
 **Settings → Machines → Update all instances** (shown once more than one
-connection is registered) dispatches `hermes update` to every eligible
+connection is registered) dispatches `elnox update` to every eligible
 connection in parallel:
 
 - **Local** updates through the app's own update pipeline (the same flow as
@@ -344,7 +344,7 @@ connection in parallel:
 - **Remote and SSH** connections are told to update themselves via their own
   backend — the update runs on *that* machine. An SSH connection attached to
   the host's gateway is skipped with a note: Desktop does not stop or restart
-  that gateway, so run `hermes update` on the host and Desktop reconnects when
+  that gateway, so run `elnox update` on the host and Desktop reconnects when
   its gateway is back.
 - **Hermes Cloud** instances are skipped with a *"Managed by Hermes Cloud"*
   note: the platform manages their versions.
@@ -355,7 +355,7 @@ with their own message, per row.
 
 You rarely need the Settings button, though: once more than one update target
 exists, the app's regular update affordances (**Update now** on the About
-panel, ⌘K **Update Hermes**, the update-ready toast) run the same fan-out
+panel, ⌘K **Update Elnox**, the update-ready toast) run the same fan-out
 automatically — active backend first, then every other eligible machine, then
 the desktop app itself last. See
 [Updating](./desktop.md#updating) in the desktop guide.
@@ -363,7 +363,7 @@ the desktop app itself last. See
 ## Security notes
 
 - **Where connections and tokens live.** The saved list is
-  `gateway-connections.json` in your Hermes home (beside `ui-preferences.json`):
+  `gateway-connections.json` in your Elnox home (beside `ui-preferences.json`):
   labels, URLs, SSH hosts, and each connection's session token and extra
   headers. Sign-in (OAuth) credentials, keyed by connection, are in
   `gateway-connection-tokens.json` next to it. Both are owner-only (0600)
@@ -405,7 +405,7 @@ plugin's multi-machine roster is the reference consumer.
 ## Troubleshooting
 
 - **"Connection test failed"** — the backend isn't reachable at that URL from
-  this machine. Check that `hermes serve` is running on the remote host, the
+  this machine. Check that `elnox serve` is running on the remote host, the
   port is open, and (for token auth) the token is current. Re-run **Test**
   after fixing.
 - **An agent shows but won't open** — run **Test** on its connection. The
@@ -414,7 +414,7 @@ plugin's multi-machine roster is the reference consumer.
 - **A remote machine is missing from the roster** — its backend is down or
   unreachable; the roster lists it under machines with the error, and Desktop
   keeps redialing it in the background.
-- **"Update Hermes Desktop to chat with agents on other connections"** — the
+- **"Update Elnox Desktop to chat with agents on other connections"** — the
   app predates the multi-connection stack; update the desktop app itself.
 - **Duplicate device names** — not possible; names are enforced unique at
   save time. If a migrated name collided, it was suffixed (`Homelab 2`).

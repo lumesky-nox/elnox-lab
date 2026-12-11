@@ -10,7 +10,7 @@ A handful of payloads stay ``extra="allow"`` on purpose: their closed shape is o
 module (the skin engine, the pet store, the goal/loop/heartbeat state files, the free-tier bootstrap
 record) or they are watcher signals whose payload is ``{}`` today and may grow. Everything else is
 closed, so a drifted emitter fails the suite (``registry.check_payload`` raises under
-``HERMES_TEST_ISOLATION``).
+``ELNOX_TEST_ISOLATION``).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pydantic import Field
 
 from .base import JsonValue, Payload, WireEnum
 from .common import MessageReaction, PlanGauge, SessionLiveInfo, SubagentStatus, ToolLabel, ToolLabelKind, Usage
-from .config_free_tier_control import FreeTierChallengePayload, SessionControlSnapshot
+from .config_free_tier_control import SessionControlSnapshot
 from .registry import event
 
 
@@ -35,7 +35,7 @@ class OpenPayload(Payload):
 
 
 class SkinPayload(OpenPayload):
-    """``tui_gateway/change_watcher.py::resolve_skin`` — the resolved active skin (``HermesSkin``).
+    """``tui_gateway/change_watcher.py::resolve_skin`` — the resolved active skin (``ElnoxSkin``).
     ``{}`` when the skin engine failed to load. Colour maps are token → colour string."""
 
     name: str = ""
@@ -80,7 +80,7 @@ event("skin.changed", SkinPayload,
 
 
 class SetupReadyPayload(OpenPayload):
-    """``hermes_cli/free_tier_bootstrap.py::SetupRecord.as_payload``."""
+    """``elnox_cli/free_tier_bootstrap.py::SetupRecord.as_payload``."""
 
     provider_configured: bool
     inference_provider: str
@@ -117,11 +117,6 @@ event("onboarding.ended", OnboardingEndedPayload,
       doc="A first-run onboarding run ended; sent to every connected window.")
 event("setup.ready", SetupReadyPayload,
       doc="The free-tier bootstrap finished (broadcast); the desktop's setup gate reads the record.")
-
-
-event("free_tier.challenge", FreeTierChallengePayload,
-      doc="The account service wants a browser challenge cleared before the free-tier token exchange "
-          "(broadcast); the desktop loads ``url`` in a hidden window.")
 
 
 class ErrorPayload(Payload):
@@ -629,17 +624,6 @@ class SessionControlUpdatePayload(Payload):
 event("session.control.update", SessionControlUpdatePayload, doc="Persisted goal / loop / heartbeat state changed.")
 
 
-class BillingStepUpVerificationPayload(Payload):
-    """``methods_session`` billing.step_up on_verification."""
-
-    verification_url: str
-    user_code: str
-
-
-event("billing.step_up.verification", BillingStepUpVerificationPayload,
-      doc="Device-flow URL + code for the billing scope step-up; the client opens the browser.")
-
-
 # ── side agents (methods_prompt._spawn_side_agent) ────────────────────────────────────────────
 
 
@@ -966,8 +950,8 @@ event("groups.changed", GroupsChangedPayload,
 
 
 __all__ = [
-    "BillingBlock", "BillingStepUpVerificationPayload", "BrowserProgressPayload", "ChangeSignalPayload", "ErrorPayload",
-    "ErrorSurface", "FreeTierChallengePayload", "GatewayReadyPayload", "GroupsChangedPayload",
+    "BillingBlock", "BrowserProgressPayload", "ChangeSignalPayload", "ErrorPayload",
+    "ErrorSurface", "GatewayReadyPayload", "GroupsChangedPayload",
     "MessageCompletePayload", "MessageInterimPayload", "MessageReaction", "MessageReactionPayload", "MoaAggregatingPayload",
     "MoaPhasePayload", "MoaProgressPayload", "MoaReferencePayload", "NoticePayload",
     "NotificationClearPayload", "NotificationShowPayload", "OpenPayload", "PaneRevealPayload",

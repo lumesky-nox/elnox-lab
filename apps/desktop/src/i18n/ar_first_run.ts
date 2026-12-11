@@ -2,17 +2,15 @@ import type { FirstRunCopy } from './types_first_run'
 
 export const arFirstRun: FirstRunCopy = {
   guide: {
-    title: 'إعداد Hermes',
+    title: 'إعداد Elnox',
     resume: 'استئناف الإعداد',
     upgradeRequired:
-      'يحتاج Hermes على هذا الجهاز إلى تحديث للإعداد دون جلسة. شغّل hermes update على ذلك الجهاز، وأعد تشغيل Hermes، ثم أعد المحاولة. محادثاتك لم تتغير.',
+      'يحتاج Elnox على هذا الجهاز إلى تحديث للإعداد دون جلسة. شغّل elnox update على ذلك الجهاز، وأعد تشغيل Elnox، ثم أعد المحاولة. محادثاتك لم تتغير.',
     intro: 'بعض التفضيلات الاختيارية، ثم محادثتك المعتادة. لا يؤدي الإعداد إلى إنشاء محادثة.',
     appearance: 'المظهر',
     model: 'اختر نموذجًا',
     ready: 'نموذجك جاهز.',
     providerNeeded: 'اربط مزودًا أو استخدم النموذج المجاني قبل إرسال رسالة.',
-    freeModel: 'استخدام النموذج المجاني',
-    freeUnavailable: 'النموذج المجاني غير متاح هنا. اربط مزودًا أو اختر واحدًا لاحقًا.',
     providers: 'ربط مزود',
     finish: 'إنهاء الإعداد',
     skip: 'تخطي الإعداد',
@@ -57,7 +55,7 @@ export const arFirstRun: FirstRunCopy = {
     notNow: 'ليس الآن'
   },
   intro: {
-    greeting: 'مرحبًا، أنا Hermes.',
+    greeting: 'مرحبًا، أنا Elnox.',
     plan: 'لنجهّز كل شيء لك، ثم ننجز معًا شيئًا رائعًا.'
   },
   rerun: {

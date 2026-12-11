@@ -1,9 +1,9 @@
 import { execFile } from 'child_process'
 
-import { forceRedraw, onTerminalBackground, onTerminalForeground } from '@hermes/ink'
-import { stripAnsi } from '@hermes/shared/ansi'
-import { relativeLuminance } from '@hermes/shared/color'
-import type { MessageDeltaPayload, SubagentStatus, Usage } from '@hermes/shared/gateway-events'
+import { forceRedraw, onTerminalBackground, onTerminalForeground } from '@elnox/ink'
+import { stripAnsi } from '@elnox/shared/ansi'
+import { relativeLuminance } from '@elnox/shared/color'
+import type { MessageDeltaPayload, SubagentStatus, Usage } from '@elnox/shared/gateway-events'
 import type {
   AnyGatewayEvent,
   ConfigFullResponse,
@@ -11,8 +11,8 @@ import type {
   GatewaySkin,
   SessionInfo,
   SessionMostRecentResponse
-} from '@hermes/shared/gateway-types'
-import type { UsageLimit } from '@hermes/shared/plan-usage'
+} from '@elnox/shared/gateway-types'
+import type { UsageLimit } from '@elnox/shared/plan-usage'
 
 import { STARTUP_IMAGE, STARTUP_QUERY } from '../config/env.js'
 import { STREAM_BATCH_MS } from '../config/timing.js'
@@ -33,7 +33,6 @@ import type { Msg, SubagentProgress } from '../types.js'
 
 import { applyConnectionRequest, applyConnectionUpdate } from './connectionOperationStore.js'
 import { applyDelegationStatus, getDelegationState } from './delegationStore.js'
-import { createBillingVerificationPresenter, createFreeTierChallengePresenter } from './gatewayBrowserLinks.js'
 import {
   fenceLifecycleEvent,
   isGenericErrorEvent,
@@ -179,9 +178,9 @@ const commitTheme = (theme: Theme) => {
   // disagrees with the background, and caching one without the other
   // recreates the multi-stage flash on the next launch (light first frame →
   // dark skin resolve against the cached background → light config pin).
-  const pin = configPinnedTheme ? process.env.HERMES_TUI_THEME : undefined
+  const pin = configPinnedTheme ? process.env.ELNOX_TUI_THEME : undefined
 
-  writeBootTheme(theme, process.env.HERMES_TUI_BACKGROUND, pin === 'light' || pin === 'dark' ? pin : undefined)
+  writeBootTheme(theme, process.env.ELNOX_TUI_BACKGROUND, pin === 'light' || pin === 'dark' ? pin : undefined)
 
   if (changed) {
     setTimeout(() => forceRedraw(process.stdout), 40).unref?.()
@@ -243,14 +242,14 @@ export function reapplyTheme(): void {
 
 /**
  * Apply the persisted mode pin (`display.tui_theme`). 'light'/'dark' bridge
- * to HERMES_TUI_THEME — the priority-2 signal `detectLightMode` already
- * honors (only an explicit HERMES_TUI_LIGHT env var outranks it); 'auto'
+ * to ELNOX_TUI_THEME — the priority-2 signal `detectLightMode` already
+ * honors (only an explicit ELNOX_TUI_LIGHT env var outranks it); 'auto'
  * clears the pin so the OSC-11 probe + env heuristics decide. The pin exists
  * because the probe cannot always be trusted: xterm.js hosts report #000000
  * regardless of the painted background when the editor theme leaves the
  * terminal background unset.
  */
-// True once CONFIG (via light/dark) owns the HERMES_TUI_THEME env pin, so an
+// True once CONFIG (via light/dark) owns the ELNOX_TUI_THEME env pin, so an
 // 'auto' hydrate knows not to clobber a user's shell-exported pin. A pin the
 // boot cache replayed counts as config-owned — it originated from
 // display.tui_theme last session, and treating it as a shell export would
@@ -262,7 +261,7 @@ export function applyConfiguredTuiTheme(raw: unknown): void {
     .trim()
     .toLowerCase()
 
-  const current = process.env.HERMES_TUI_THEME ?? ''
+  const current = process.env.ELNOX_TUI_THEME ?? ''
 
   if (mode === 'light' || mode === 'dark') {
     // Record config ownership BEFORE the match short-circuit — otherwise a
@@ -274,9 +273,9 @@ export function applyConfiguredTuiTheme(raw: unknown): void {
       return
     }
 
-    process.env.HERMES_TUI_THEME = mode
+    process.env.ELNOX_TUI_THEME = mode
   } else {
-    // 'auto' clears only a pin CONFIG set — never a HERMES_TUI_THEME the user
+    // 'auto' clears only a pin CONFIG set — never a ELNOX_TUI_THEME the user
     // exported in their shell, which is an explicit override that outranks
     // auto-detection (see detectLightMode's priority order).
     if (!current || !configPinnedTheme) {
@@ -284,7 +283,7 @@ export function applyConfiguredTuiTheme(raw: unknown): void {
     }
 
     configPinnedTheme = false
-    delete process.env.HERMES_TUI_THEME
+    delete process.env.ELNOX_TUI_THEME
   }
 
   reapplyTheme()
@@ -297,10 +296,10 @@ let themeBackgroundSyncStarted = false
  * OSC-11 probe answers. The env heuristics `detectLightMode` runs at module
  * load are blind in xterm.js hosts (VS Code / Cursor set no COLORFGBG), so a
  * light editor terminal otherwise gets the dark fallback palette. The answer
- * is cached into HERMES_TUI_BACKGROUND — the slot `detectLightMode` already
+ * is cached into ELNOX_TUI_BACKGROUND — the slot `detectLightMode` already
  * reads (and child processes inherit) — then the current skin (or the
  * skinless default) is re-applied against the corrected base. Explicit
- * HERMES_TUI_LIGHT / HERMES_TUI_THEME overrides still win inside
+ * ELNOX_TUI_LIGHT / ELNOX_TUI_THEME overrides still win inside
  * detectLightMode, so users can pin a mode regardless of the probe.
  */
 /** Infer the terminal's polarity from its reported FOREGROUND (OSC 10).
@@ -367,7 +366,7 @@ export function syncThemeToTerminalBackground(): void {
     }
 
     resolved = true
-    process.env.HERMES_TUI_BACKGROUND = hex
+    process.env.ELNOX_TUI_BACKGROUND = hex
     reapplyTheme()
   })
 
@@ -376,7 +375,7 @@ export function syncThemeToTerminalBackground(): void {
   // the background didn't (first-writer-wins via `resolved`), and an explicit
   // user pin still outranks it inside detectLightMode.
   onTerminalForeground(hex => {
-    if (resolved || process.env.HERMES_TUI_THEME || process.env.HERMES_TUI_LIGHT) {
+    if (resolved || process.env.ELNOX_TUI_THEME || process.env.ELNOX_TUI_LIGHT) {
       return
     }
 
@@ -387,7 +386,7 @@ export function syncThemeToTerminalBackground(): void {
     }
 
     resolved = true
-    process.env.HERMES_TUI_BACKGROUND = inferred
+    process.env.ELNOX_TUI_BACKGROUND = inferred
     reapplyTheme()
   })
 
@@ -400,16 +399,16 @@ export function syncThemeToTerminalBackground(): void {
     if (
       resolved ||
       process.platform !== 'darwin' ||
-      process.env.HERMES_TUI_BACKGROUND ||
-      process.env.HERMES_TUI_THEME ||
-      process.env.HERMES_TUI_LIGHT ||
+      process.env.ELNOX_TUI_BACKGROUND ||
+      process.env.ELNOX_TUI_THEME ||
+      process.env.ELNOX_TUI_LIGHT ||
       process.env.COLORFGBG
     ) {
       return
     }
 
     execFile('defaults', ['read', '-g', 'AppleInterfaceStyle'], (error, stdout) => {
-      if (resolved || process.env.HERMES_TUI_BACKGROUND || process.env.HERMES_TUI_THEME) {
+      if (resolved || process.env.ELNOX_TUI_BACKGROUND || process.env.ELNOX_TUI_THEME) {
         return
       }
 
@@ -424,7 +423,7 @@ export function syncThemeToTerminalBackground(): void {
       // intentionally doesn't gate on `resolved` (a measurement outranks an
       // inference).
       resolved = true
-      process.env.HERMES_TUI_BACKGROUND = dark ? '#1e1e1e' : '#ffffff'
+      process.env.ELNOX_TUI_BACKGROUND = dark ? '#1e1e1e' : '#ffffff'
       reapplyTheme()
     })
   }, 1500).unref?.()
@@ -729,7 +728,7 @@ function confirmBillingWall(
   }
 
   // A window plan's limit is not an empty wallet: its sentence is in the transcript already.
-  if (!payload?.billing || surface?.code === 'usage_window') {
+  if (!payload?.billing || payload.billing.is_nous || surface?.code === 'usage_window') {
     return
   }
 
@@ -742,9 +741,7 @@ function confirmBillingWall(
       confirmLabel: copy.confirmLabel,
       detail: copy.detail,
       onConfirm: () => {
-        if (block.is_nous) {
-          submitRef.current('/billing topup')
-        } else if (block.billing_url) {
+        if (block.billing_url) {
           openExternalUrl(block.billing_url)
         } else {
           submitRef.current('/model')
@@ -762,7 +759,9 @@ function confirmUsageLimit(usageLimit: UsageLimit, ctx: GatewayEventHandlerConte
   const { sys } = ctx.system
   const { submitRef } = ctx.submission
   const dialog = usageLimitDialog(usageLimit)
-
+  if (!dialog.switchValue) {
+    return
+  }
   patchOverlayState({
     confirm: {
       cancelLabel: dialog.cancelLabel,
@@ -770,8 +769,6 @@ function confirmUsageLimit(usageLimit: UsageLimit, ctx: GatewayEventHandlerConte
       detail: dialog.detail,
       onConfirm: () => {
         if (!dialog.switchValue) {
-          submitRef.current('/billing topup')
-
           return
         }
 
@@ -844,8 +841,6 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
   // an abandoned-prompt record, so the tool.complete and message.complete
   // paths can't both persist the same prompt twice.
   const persistedAbandonedClarify = new Set<string>()
-  const showChallenge = createFreeTierChallengePresenter(sys, openExternalUrl)
-  const showBillingVerification = createBillingVerificationPresenter(sys, openExternalUrl)
 
   // When a clarify prompt is dismissed without an answer (the backend request
   // timed out and returned no answer), the live ClarifyPrompt overlay is
@@ -1054,7 +1049,7 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
       }
 
       // Startup queries are arbitrary launcher/script text (Omarchy prompted
-      // launches, `hermes --tui -q "…"`) — submit LITERALLY, bypassing the
+      // launches, `elnox --tui -q "…"`) — submit LITERALLY, bypassing the
       // slash/!/interpolation dispatcher, matching one-shot's semantics.
       if (!isCurrentDestination(destination)) {
         return sys(t('canonical.submit.startupQuerySwitched'))
@@ -1126,8 +1121,8 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
 
     // Opt-in: when `display.tui_auto_resume_recent` is true, look up
     // the most recent human-facing session and resume it instead of
-    // forging a brand-new one.  Mirrors classic CLI's `hermes -c` /
-    // `hermes --tui` muscle memory and addresses the audit's "session
+    // forging a brand-new one.  Mirrors classic CLI's `elnox -c` /
+    // `elnox --tui` muscle memory and addresses the audit's "session
     // unrecoverable after disconnection" gap.  Default off so existing
     // users aren't surprised.  (Shares the memoized full-config read.)
     getFullConfigOnce()
@@ -1249,11 +1244,6 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
         if (ev.payload) {
           applySkin(ev.payload)
         }
-
-        return
-
-      case 'free_tier.challenge':
-        showChallenge(ev.payload)
 
         return
 
@@ -1387,10 +1377,6 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
 
         return
 
-      case 'billing.step_up.verification':
-        showBillingVerification(ev.payload)
-
-        return
       case 'gateway.stderr': {
         // Every raw line is already in the /logs buffer (gatewayClient.pushLog).
         // Only failure-looking lines earn an activity row, and a traceback's

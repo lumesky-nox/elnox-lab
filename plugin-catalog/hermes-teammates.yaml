@@ -6,7 +6,7 @@ description: "Give your agent a fixed team. You define each specialist's instruc
 maintainer: 100yenadmin
 tier: community
 category: automation
-requires_hermes: ">=0.21.4"
+requires_elnox: ">=0.21.4"
 docs_url: https://github.com/100yenadmin/hermes-teammates#readme
 version: "1.8.0"
 image: https://raw.githubusercontent.com/100yenadmin/hermes-teammates/28a7eb0d47afc09e75d535878e617775684f25da/docs/media/banner.png

@@ -1,4 +1,3 @@
-import { billingCommands } from './commands/billing.js'
 import { coreCommands } from './commands/core.js'
 import { debugCommands } from './commands/debug.js'
 import { opsCommands } from './commands/ops.js'
@@ -11,7 +10,6 @@ import type { SlashCommand } from './types.js'
 // (/topup, /subscription, /upgrade) are retired, so they are not in this table.
 export const SLASH_COMMANDS: SlashCommand[] = [
   ...coreCommands,
-  ...billingCommands,
   ...sessionCommands,
   ...opsCommands,
   ...wakeCommands,

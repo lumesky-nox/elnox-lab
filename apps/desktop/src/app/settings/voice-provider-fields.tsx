@@ -3,16 +3,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   getElevenLabsVoices,
-  getHermesConfigSchema,
+  getElnoxConfigSchema,
   type ProfileScope,
   profileScopeKey,
-  saveHermesConfigRecord
-} from '@/hermes'
+  saveElnoxConfigRecord
+} from '@/elnox'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/store/notifications'
-import type { HermesConfigRecord } from '@/types/hermes'
+import type { ElnoxConfigRecord } from '@/types/elnox'
 
-import { hermesConfigCacheWriter, useHermesConfigRecord } from '../hooks/use-config-record'
+import { elnoxConfigCacheWriter, useElnoxConfigRecord } from '../hooks/use-config-record'
 
 import { ConfigField } from './config-field'
 import { SECTIONS } from './constants'
@@ -53,33 +53,33 @@ export function VoiceProviderFields({
 }) {
   const { t } = useI18n()
   const keys = useMemo(() => voiceProviderKeys(section, providerKey), [section, providerKey])
-  const { data: loadedConfig, writeScope } = useHermesConfigRecord(profile)
+  const { data: loadedConfig, writeScope } = useElnoxConfigRecord(profile)
   // Parents pass `profile` as a fresh object literal each render; keying the
   // writer and the autosave effect on its identity would re-arm the 550ms
   // timer on every unrelated re-render. Key on the scope string instead
   // (null when unscoped, which maps to the bare cache row).
   const scopeKey = profile == null ? null : profileScopeKey(profile)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeKey is the identity of `profile`
-  const writeConfigCache = useMemo(() => hermesConfigCacheWriter(profile), [scopeKey])
+  const writeConfigCache = useMemo(() => elnoxConfigCacheWriter(profile), [scopeKey])
 
   const { data: schemaResponse } = useQuery({
-    queryKey: ['hermes-config-schema'],
-    queryFn: () => getHermesConfigSchema(),
+    queryKey: ['elnox-config-schema'],
+    queryFn: () => getElnoxConfigSchema(),
     staleTime: 5 * 60 * 1000
   })
 
   // Local editable draft, seeded once from the shared cache (background
   // refetches must not clobber in-progress edits) — the same shape as
   // config-settings.tsx's autosave loop.
-  const [config, setConfig] = useState<HermesConfigRecord | null>(null)
+  const [config, setConfig] = useState<ElnoxConfigRecord | null>(null)
   // Autosave sends only what changed against this baseline (config-settings.tsx
   // pattern): the seeded record is a default-expanded snapshot, and echoing it
   // whole would overwrite keys other surfaces changed since it loaded. The
   // baseline advances to each successfully saved draft.
-  const [baseline, setBaseline] = useState<HermesConfigRecord | null>(null)
+  const [baseline, setBaseline] = useState<ElnoxConfigRecord | null>(null)
   const seeded = useRef(false)
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot config seed flag, not an atom mirror
+  // eslint-disable-next-line elnox-desktop/no-atom-mirrored-ref -- one-shot config seed flag, not an atom mirror
   useEffect(() => {
     if (loadedConfig && !seeded.current) {
       seeded.current = true
@@ -97,7 +97,7 @@ export function VoiceProviderFields({
     }
 
     const timeout = window.setTimeout(() => {
-      void saveHermesConfigRecord(diffConfig(baseline ?? {}, config), writeScope ?? profile)
+      void saveElnoxConfigRecord(diffConfig(baseline ?? {}, config), writeScope ?? profile)
         .then(() => {
           setBaseline(config)
           writeConfigCache(config)
@@ -147,7 +147,7 @@ export function VoiceProviderFields({
 
   const schema = schemaResponse?.fields ?? {}
 
-  const updateConfig = (next: HermesConfigRecord) => {
+  const updateConfig = (next: ElnoxConfigRecord) => {
     saveVersionRef.current += 1
     setConfig(next)
     setSaveVersion(saveVersionRef.current)

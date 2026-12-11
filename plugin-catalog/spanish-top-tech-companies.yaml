@@ -7,7 +7,7 @@ description: "Find the day's tech job postings in Spain and remote roles open to
 maintainer: pugarte7
 tier: community
 category: tools
-requires_hermes: ">=0.22.0"
+requires_elnox: ">=0.22.0"
 docs_url: https://github.com/pugarte7/spanish-top-tech-companies/blob/6860136b33dc8ac48332209f074477ddd26a2095/hermes-plugin/README.md
 version: "1.2.0"
 image: https://raw.githubusercontent.com/pugarte7/spanish-top-tech-companies/6860136b33dc8ac48332209f074477ddd26a2095/hermes-plugin/assets/catalog-card.png

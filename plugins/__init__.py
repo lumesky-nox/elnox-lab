@@ -1,1 +1,1 @@
-# Hermes plugins package
+# Elnox plugins package

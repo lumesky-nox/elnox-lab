@@ -9,7 +9,6 @@ import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/u
 import { sessionShouldHaveTranscript } from '@/app/session/hooks/use-session-actions/utils'
 import { Thread } from '@/components/assistant-ui/thread'
 import { TranscriptWindowProvider } from '@/components/assistant-ui/thread/transcript-window'
-import { FreePlanLimitProvider, useFreePlanLimitOwner } from '@/components/assistant-ui/thread/use-free-plan-limit'
 import { Backdrop } from '@/components/Backdrop'
 import { ChatIdentityChip } from '@/components/chat-identity-chip'
 import { useSetupChatView } from '@/components/onboarding/first-run/assembly'
@@ -17,7 +16,7 @@ import { IntroCopy } from '@/components/onboarding/first-run/intro-copy'
 import { usePaneGroup, usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { $hoveredTreeGroup, $sessionTileDragging, $sessionTileEdgeHover } from '@/components/pane-shell/tree/store'
 import { PromptOverlays } from '@/components/prompt-overlays'
-import { type HermesGateway, type ResolvedOwner } from '@/hermes'
+import { type ElnoxGateway, type ResolvedOwner } from '@/elnox'
 import { useI18n } from '@/i18n'
 import { type ChatMessage, retireSupersededErrorCards } from '@/lib/chat-messages'
 import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
@@ -87,7 +86,7 @@ import { useChatBarState } from './use-chat-bar-state'
 import { useTranscriptRetention } from './use-transcript-retention'
 
 interface ChatViewProps extends Omit<React.ComponentProps<'div'>, 'onSubmit'> {
-  gateway: HermesGateway | null
+  gateway: ElnoxGateway | null
   modelOptionsOwnerConnectionId?: string
   modelOptionsProfile?: string
   modelMenuContent?: React.ReactNode
@@ -368,13 +367,6 @@ export function ChatRuntimeBoundary({
   // still names older marks, so the entry point must stay live here too.
   const olderAvailable = history.page ? history.page.olderAvailable : windowed || restBackfillAvailable
   const isHistorical = Boolean(history.page)
-  const freeLimit = useFreePlanLimitOwner({
-    messages, busy, isHistorical,
-    sessionId: runtimeId,
-    storedId,
-    view,
-    reload: onReload
-  })
   const newerAvailable = history.page?.newerAvailable ?? false
   const { revealNewer, revealRow, returnToLatest } = history
   const historicalMessages = history.page?.messages
@@ -430,9 +422,7 @@ export function ChatRuntimeBoundary({
   return (
     <ComposerScopeProvider value={composerScope}>
       <TranscriptWindowProvider value={transcriptWindow}>
-        <FreePlanLimitProvider value={freeLimit}>
-          <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
-        </FreePlanLimitProvider>
+        <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
       </TranscriptWindowProvider>
     </ComposerScopeProvider>
   )

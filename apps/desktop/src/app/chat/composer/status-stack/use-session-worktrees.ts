@@ -1,4 +1,4 @@
-import type { SessionWorktreesResult } from '@hermes/shared'
+import type { SessionWorktreesResult } from '@elnox/shared'
 import { useStore } from '@nanostores/react'
 import { useEffect } from 'react'
 

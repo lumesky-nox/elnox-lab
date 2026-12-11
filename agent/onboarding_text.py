@@ -18,7 +18,7 @@ from session_rules.onboarding_flow import Facts, next_beat
 from tools.set_theme_tool import ACCENT_SWATCHES
 
 CHAT_TITLE = "Getting started"
-GREETING = "Hi, I'm Hermes. Let's set things up for you. Then we'll get something cool done."
+GREETING = "Hi, I'm Elnox. Let's set things up for you. Then we'll get something cool done."
 
 # The scripted opening in each desktop UI language (apps/desktop/src/i18n/languages.ts), played before
 # the model speaks; the model writes the rest of the run in the user's language itself. Each greeting
@@ -26,14 +26,14 @@ GREETING = "Hi, I'm Hermes. Let's set things up for you. Then we'll get somethin
 # two lines joined: keep the two equal.
 _GREETINGS = {
     "en": GREETING,
-    "ar": "مرحبًا، أنا Hermes. لنجهّز كل شيء لك، ثم ننجز معًا شيئًا رائعًا.",
-    "de": "Hallo, ich bin Hermes. Richten wir alles für Sie ein. Danach machen wir etwas Cooles.",
-    "es": "Hola, soy Hermes. Vamos a dejarlo todo listo para ti. Luego haremos algo genial.",
-    "fr": "Bonjour, je suis Hermes. Configurons tout pour vous. Ensuite, nous ferons quelque chose de génial.",
-    "ja": "こんにちは、Hermes です。まずはあなたに合わせて設定しましょう。そのあと、何かすごいものを作りましょう。",
-    "ru": "Привет, я Hermes. Давайте всё настроим под вас. А потом сделаем что-нибудь классное.",
-    "zh": "你好，我是 Hermes。我们先帮你把一切设置好，然后一起做点很酷的事。",
-    "zh-hant": "你好，我是 Hermes。我們先幫你把一切設定好，然後一起做點很酷的事。",
+    "ar": "مرحبًا، أنا Elnox. لنجهّز كل شيء لك، ثم ننجز معًا شيئًا رائعًا.",
+    "de": "Hallo, ich bin Elnox. Richten wir alles für Sie ein. Danach machen wir etwas Cooles.",
+    "es": "Hola, soy Elnox. Vamos a dejarlo todo listo para ti. Luego haremos algo genial.",
+    "fr": "Bonjour, je suis Elnox. Configurons tout pour vous. Ensuite, nous ferons quelque chose de génial.",
+    "ja": "こんにちは、Elnox です。まずはあなたに合わせて設定しましょう。そのあと、何かすごいものを作りましょう。",
+    "ru": "Привет, я Elnox. Давайте всё настроим под вас. А потом сделаем что-нибудь классное.",
+    "zh": "你好，我是 Elnox。我们先帮你把一切设置好，然后一起做点很酷的事。",
+    "zh-hant": "你好，我是 Elnox。我們先幫你把一切設定好，然後一起做點很酷的事。",
 }
 
 _NAME_QUESTIONS = {
@@ -100,7 +100,7 @@ _NVIDIA = {
 
 
 def facts_block(facts: Facts) -> str:
-    whose = ("the computer running Hermes, which is not the one in front of the user"
+    whose = ("the computer running Elnox, which is not the one in front of the user"
              if facts.facts_source == "remote" else "this computer")
     lines = [f"What you know about {whose}: {facts.os} on {facts.arch or 'an unknown architecture'}, "
              f"a {facts.machine_kind}."]
@@ -116,7 +116,7 @@ def facts_block(facts: Facts) -> str:
 def opening_prompt(facts: Facts) -> str:
     """The hidden first turn of the onboarding chat: every rule of the run."""
     dimensions = "\n".join(f"- {name}: {buckets}" for name, buckets in PROFILE_DIMENSIONS)
-    return f"""[System note: This is the user's first time opening the Hermes desktop app. You run their first-run onboarding in this chat. The beats, in order: their name, the theme (accent colour; light or dark only if they ask), the layout, connectors, plugins, a tour, then the first thing you build for them.
+    return f"""[System note: This is the user's first time opening the Elnox desktop app. You run their first-run onboarding in this chat. The beats, in order: their name, the theme (accent colour; light or dark only if they ask), the layout, plugins, a tour, then the first thing you build for them.
 
 How it works:
 - setup_beat shows a beat's card and waits for the user. setup_beat(beat="next") shows the next beat. Its result carries their answer and a reminder of what to do next. Follow the reminder.
@@ -148,19 +148,11 @@ The app has already greeted them and is asking their name.]"""
 
 # ── reminders ─────────────────────────────────────────────────────────────────────────────────
 
-_LOOK_AROUND = (
-    "Before the card, offer once to look around this computer and suggest what to connect. Only on yes, and "
-    "only installed apps, developer tools, the OS and the hardware; never personal files, documents, browser "
-    "data or messages without a specific ask. Then show the card with what you suggest: "
-    'setup_beat(beat="connectors", suggest=[<connector slugs>]). If they say no, show it with '
-    'setup_beat(beat="connectors").')
-
 # How a typed answer settles each beat without the card.
 _TYPED_ANSWER = {
     "name": 'setup_beat(beat="name", value="<their name>")',
     "theme": _SET_THEME.replace('"accent":"violet"', '"accent":"<colour>"'),
     "layout": 'tool_call {"calls":[{"name":"set_theme","arguments":{"layout":"sidebar-left" or "terminal-deck"}}]}',
-    "connectors": 'setup_beat(beat="connectors", value="continue") for "done" or "continue", skip=true for "skip"',
     "plugins": 'setup_beat(beat="plugins", value="continue") for "done" or "continue", skip=true for "skip"',
     "tour": 'setup_beat(beat="tour", value="quick", "full" or "skip"), bucketing their words into one of the three',
     "build": ('setup_beat(beat="build", value=<id>) for an option on the card; a task of their own is '
@@ -175,7 +167,7 @@ _HOW_TO_WORK = (
     "Real data only: this computer, their connected apps, the live web. Never mock or invent data.",
     "First reply: one line, then a tool call. At most two checks and one question before you start. Something "
     "visible within a minute, finished within five.",
-    "Save every file in ~/hermes-first-task/ and say where. No test files.",
+    "Save every file in ~/elnox-first-task/ and say where. No test files.",
     "Install or connect anything once, with exact ids. Never search the whole disk.",
     "Write the words they read with humanizer: short, plain, specific.",
 )
@@ -208,15 +200,11 @@ _PAGE = (
     '3D: three@0.170.0 is ES modules only. Use an import map: "three" to its build/three.module.js, '
     '"three/addons/" to its examples/jsm/.',
 )
-_PAGE_TASKS = ("hermes", "explain", "brief", "week", "youtube", "site", "repo", "own")
+_PAGE_TASKS = ("elnox", "explain", "brief", "week", "youtube", "site", "repo", "own")
 
 _CONNECTORS = (
-    "Never route around a connector. "
-    'Reading a connected app: check it with manage_connections(action="status"). Find its tools with tool_search '
-    "using the app slug, then the slug plus an action (a bare slug misses actions). tool_describe every action you "
-    'need in one batch, then call them through tool_call(calls=[{"name": "connectors__<slug>__<ACTION>", '
-    '"arguments": {...}}]). Resolve names to ids before acting. Read only; ask before any write, and say that a '
-    "write may run as the connector's bot.")
+    "Use only configured tools with the user's permission. Find the relevant MCP tool with tool_search, "
+    "then tool_describe before calling it. Read only unless the user authorizes a write.")
 _CONNECTOR_TASKS = ("brief", "week")
 
 _OS_LINES = {
@@ -231,7 +219,7 @@ _OS_LINES = {
 _ARM_WINDOWS = ("On Windows on Arm, read arm64 vs x64 from winget's install output, not the manifest, and say when "
                 "an app is x64 only.")
 _SPARK_LINE = "This machine is built for local models; say so once when it fits what they asked."
-_REMOTE_LINE = "Hermes runs on another computer than the user's: say which machine anything is installed on."
+_REMOTE_LINE = "Elnox runs on another computer than the user's: say which machine anything is installed on."
 
 
 def _task_prompt(option: str, label: str, resolve_skill: Callable[[str], str | None]) -> list[str]:
@@ -320,7 +308,6 @@ _REMINDERS = {
     "after_theme": lambda r, f: (f"Accent {r['picks']['accent'] or 'Nous blue'} is on, already applied. Do not call "
                                  f"set_theme for it again. React in three words or fewer. {_next(r)}"),
     "after_layout": _after_layout,
-    "offer_first": lambda r, f: f"The connectors card is not shown yet. {_LOOK_AROUND}",
     "after_connectors": _after_connectors,
     "after_plugins": _after_plugins,
     "after_tour": lambda r, f: f"The tour is already running; do not start it again. {_next(r)}",

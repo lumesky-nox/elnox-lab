@@ -12,7 +12,7 @@ import type {
   SpawnTreeListResponse,
   SpawnTreeLoadResponse,
   ToolsConfigureResponse
-} from '@hermes/shared/gateway-types'
+} from '@elnox/shared/gateway-types'
 
 import { t } from '../../../i18n/runtime.js'
 import { appendTranscriptMessage } from '../../../lib/messages.js'
@@ -774,18 +774,12 @@ export const opsCommands: SlashCommand[] = [
   },
 
   {
-    help: 'manage connector accounts: list, rename, add another, reconnect, remove',
-    name: 'connectors',
-    run: () => patchOverlayState({ connectors: true })
-  },
-
-  {
     help: 'view & toggle plugins (no arg opens the hub; enable/disable <name> for direct toggle)',
     name: 'plugins',
     run: (arg, ctx, cmd) => {
       // No argument → open the interactive Plugins Hub overlay. Any
       // subcommand (enable/disable/list/install/…) falls through to the
-      // text slash worker so it stays at parity with `hermes plugins`.
+      // text slash worker so it stays at parity with `elnox plugins`.
       if (!arg.trim()) {
         return patchOverlayState({ pluginsHub: true })
       }

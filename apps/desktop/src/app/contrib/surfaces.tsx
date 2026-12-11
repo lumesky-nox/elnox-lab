@@ -47,7 +47,6 @@ import {
   ROUTES_AREA,
   sessionRoute
 } from '../routes'
-import { backupSettingsHrefForLegacy } from '../settings/backup-palette'
 import { useStatusSnapshot } from '../shell/hooks/use-status-snapshot'
 import { useStatusbarItems } from '../shell/hooks/use-statusbar-items'
 import { ModelMenuPanel } from '../shell/model-menu-panel'
@@ -64,11 +63,6 @@ export function LegacySessionRedirect() {
   const { sessionId } = useParams()
 
   return <Navigate replace to={sessionId ? sessionRoute(sessionId) : NEW_CHAT_ROUTE} />
-}
-
-/** The retired Move to Hermes Cloud page, which the portal's link still opens. */
-function MoveToCloudRedirect() {
-  return <Navigate replace to={backupSettingsHrefForLegacy(useLocation().search)} />
 }
 
 /** The rail split Capabilities into Connections and Capabilities. In the redesign, a deep link or
@@ -302,7 +296,6 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
       <Route element={chatView} path=":sessionId" />
       <Route element={<Navigate replace to={NEW_CHAT_ROUTE} />} path="new" />
       <Route element={<LegacySessionRedirect />} path="sessions/:sessionId" />
-      <Route element={<MoveToCloudRedirect />} path="move-to-cloud" />
       <Route element={<Navigate replace to={NEW_CHAT_ROUTE} />} path="*" />
     </>
   )

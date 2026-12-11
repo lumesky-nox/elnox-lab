@@ -1,5 +1,5 @@
 import type { AppendMessage } from '@assistant-ui/react'
-import { JsonRpcGatewayError } from '@hermes/shared'
+import { JsonRpcGatewayError } from '@elnox/shared'
 
 import { translateNow, type Translations } from '@/i18n'
 import type { ChatMessage } from '@/lib/chat-messages'
@@ -527,7 +527,7 @@ export function imageFilenameFromPath(filePath: string): string {
 export async function readImageForRemoteAttach(
   filePath: string
 ): Promise<{ contentBase64: string; filename: string } | null> {
-  const dataUrl = await window.hermesDesktop?.readFileDataUrl(filePath)
+  const dataUrl = await window.elnoxDesktop?.readFileDataUrl(filePath)
 
   if (isReadFileErrorResult(dataUrl)) {
     return null
@@ -543,7 +543,7 @@ export async function readImageForRemoteAttach(
 // Prefer the attach-specific IPC (256 MiB) so remote uploads are not stuck on
 // the preview/Settings default; fall back for older Electron shells.
 export async function readFileDataUrlForAttach(filePath: string): Promise<string | null> {
-  const reader = window.hermesDesktop?.readFileDataUrlForAttach ?? window.hermesDesktop?.readFileDataUrl
+  const reader = window.elnoxDesktop?.readFileDataUrlForAttach ?? window.elnoxDesktop?.readFileDataUrl
 
   if (!reader) {
     return null
@@ -625,7 +625,7 @@ export function slashStatusText(command: string, output: string): string {
  *   because it needs transcript replacement)
  * - `session.status`:   { output: "<multi-line plain text>" }
  * - `session.save`:     { file: "<absolute path>" }
- * - `session.usage`:    { calls, input, output, total, credits_lines? }
+ * - `session.usage`:    { calls, input, output, total }
  * - `session.steer`:    { status: 'queued' | 'rejected', text }
  * - `process.stop`:     { killed: boolean }
  * - `agents.list`:      { processes: [{ session_id, command, status, uptime }] }
@@ -684,7 +684,7 @@ export function renderRpcResult(response: unknown, name: string): string {
     return r.output
   }
 
-  // session.usage — { calls, input, output, total, credits_lines? }
+  // session.usage — { calls, input, output, total }
   if ('total' in r || 'input' in r || 'output' in r || 'calls' in r) {
     const calls = Number(r.calls ?? 0)
     const input = Number(r.input ?? 0)
@@ -694,14 +694,6 @@ export function renderRpcResult(response: unknown, name: string): string {
     const lines: string[] = [
       `Usage: ${calls.toLocaleString()} calls · ${input.toLocaleString()} in / ${output.toLocaleString()} out · ${total.toLocaleString()} total`
     ]
-
-    if (Array.isArray(r.credits_lines)) {
-      for (const line of r.credits_lines) {
-        if (typeof line === 'string' && line.trim()) {
-          lines.push(line.trim())
-        }
-      }
-    }
 
     return lines.join('\n')
   }
@@ -762,7 +754,7 @@ export function isVisibleUserMessage(message: ChatMessage): boolean {
 }
 
 /** A failed turn closes with an assistant error card, or — when the backend had
- *  no usable error surface — with the Hermes failed-turn notice hydrated as a
+ *  no usable error surface — with the Elnox failed-turn notice hydrated as a
  *  system message. The notice IS the failure marker, never a success reply. */
 function closesFailedTurn(next: ChatMessage | undefined): boolean {
   return (

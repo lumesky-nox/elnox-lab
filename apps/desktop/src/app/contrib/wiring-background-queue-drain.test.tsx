@@ -84,7 +84,6 @@ vi.mock('@/components/notifications', () => ({ NotificationStack: () => null }))
 vi.mock('@/components/onboarding', () => ({ DesktopOnboardingOverlay: () => null }))
 vi.mock('@/components/pet/floating-pet', () => ({ FloatingPet: () => null }))
 vi.mock('@/components/remote-display-banner', () => ({ RemoteDisplayBanner: () => null }))
-vi.mock('@/components/send-diagnostics-dialog', () => ({ SendDiagnosticsHost: () => null }))
 vi.mock('@/components/shared-metrics/consent-dialog', () => ({ SharedMetricsConsentDialog: () => null }))
 vi.mock('@/components/tips', () => ({ TipHost: () => null }))
 vi.mock('../page-views', () => ({ preloadRailPagesInRedesign: () => () => undefined }))
@@ -111,7 +110,7 @@ vi.mock('./surfaces', () => ({
 vi.mock('../gateway/hooks/use-gateway-boot', () => ({ useGatewayBoot: () => ({}) }))
 vi.mock('../session/hooks/use-context-suggestions', () => ({ useContextSuggestions: () => ({}) }))
 vi.mock('../session/hooks/use-cwd-actions', () => ({ useCwdActions: () => ({}) }))
-vi.mock('../session/hooks/use-hermes-config', () => ({ useHermesConfig: () => ({}) }))
+vi.mock('../session/hooks/use-elnox-config', () => ({ useElnoxConfig: () => ({}) }))
 vi.mock('../session/hooks/use-message-stream', () => ({ useMessageStream: () => ({}) }))
 vi.mock('../session/hooks/use-model-controls', () => ({ useModelControls: () => ({}) }))
 vi.mock('../session/hooks/use-preview-routing', () => ({ usePreviewRouting: () => ({}) }))
@@ -128,7 +127,7 @@ vi.mock('./hooks/use-pet-bridge', () => ({ usePetBridge: () => ({}) }))
 vi.mock('./hooks/use-quick-entry-bridge', () => ({ useQuickEntryBridge: () => ({}) }))
 vi.mock('./hooks/use-session-tile-delegate', () => ({ useSessionTileDelegate: () => ({}) }))
 vi.mock('@/themes/use-skin-command', () => ({ useSkinCommand: () => ({}) }))
-vi.mock('../hooks/use-config-record', () => ({ useHermesConfigRecord: () => ({}) }))
+vi.mock('../hooks/use-config-record', () => ({ useElnoxConfigRecord: () => ({}) }))
 vi.mock('./dev/credits-notice-demo', () => ({ installCreditsNoticeDemo: () => undefined }))
 vi.mock('@/store/wake-word', async importActual => ({
   ...(await importActual<Record<string, unknown>>()),
@@ -241,15 +240,15 @@ describe('ContribWiring background queue: independent remote owner', () => {
   // rect must be painted after every wired band (the chat bar, the Simple toggle row, an
   // overlay drag strip); mounted earlier, a later `drag` region made - □ × dead.
   it('mounts the self-drawn cluster strictly after the wired shell content', () => {
-    const prior = window.hermesDesktop
-    window.hermesDesktop = {
+    const prior = window.elnoxDesktop
+    window.elnoxDesktop = {
       windowControls: {
         close: () => undefined,
         custom: true,
         minimize: () => undefined,
         toggleMaximize: () => undefined
       }
-    } as Window['hermesDesktop']
+    } as Window['elnoxDesktop']
     $connection.set({
       ...$connection.get()!,
       customWindowControls: true,
@@ -276,7 +275,7 @@ describe('ContribWiring background queue: independent remote owner', () => {
       expect(cluster!.parentElement!.lastElementChild).toBe(cluster)
       expect(cluster!.className).toContain('[-webkit-app-region:no-drag]')
     } finally {
-      window.hermesDesktop = prior
+      window.elnoxDesktop = prior
     }
   })
 })

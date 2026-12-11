@@ -1,7 +1,7 @@
-import { forceRedraw, type Key, useInput } from '@hermes/ink'
-import { sharedControlParams } from '@hermes/shared/gateway-canonical'
-import type { ConfigSetResponse, SharedControlRespondResponse, VoiceRecordResponse } from '@hermes/shared/gateway-types'
-import { applyCompletion } from '@hermes/shared/slash-input'
+import { forceRedraw, type Key, useInput } from '@elnox/ink'
+import { sharedControlParams } from '@elnox/shared/gateway-canonical'
+import type { ConfigSetResponse, SharedControlRespondResponse, VoiceRecordResponse } from '@elnox/shared/gateway-types'
+import { applyCompletion } from '@elnox/shared/slash-input'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef } from 'react'
 
@@ -532,24 +532,12 @@ export function useInputHandlers(ctx: InputHandlerContext): InputHandlerResult {
       return patchOverlayState({ petPicker: false })
     }
 
-    if (overlay.billing) {
-      return patchOverlayState({ billing: null })
-    }
-
-    if (overlay.subscription) {
-      return patchOverlayState({ subscription: null })
-    }
-
     if (overlay.skillsHub) {
       return patchOverlayState({ skillsHub: false })
     }
 
     if (overlay.pluginsHub) {
       return patchOverlayState({ pluginsHub: false })
-    }
-
-    if (overlay.connectors) {
-      return patchOverlayState({ connectors: false })
     }
 
     if (overlay.sessions) {
@@ -732,12 +720,10 @@ export function useInputHandlers(ctx: InputHandlerContext): InputHandlerResult {
       // through to the wheel / PageUp / Shift+arrow handlers below.
       const promptOverlay =
         overlay.approval ||
-        overlay.billing ||
         overlay.clarify ||
         overlay.confirm ||
         overlay.connection ||
-        overlay.rewind ||
-        overlay.subscription
+        overlay.rewind
 
       const fallThroughForScroll = promptOverlay && shouldFallThroughForScroll(key)
 

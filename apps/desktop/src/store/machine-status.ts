@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 
-import { windowPrimaryRowId } from '@/app/gateway/hooks/cloud-primary'
+import { windowPrimaryRowId } from '@/app/gateway/hooks/window-primary-route'
 import { $cloudDialFailures } from '@/store/cloud-dial-failure'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $activeConnectionId } from '@/store/connections'
@@ -37,11 +37,11 @@ const NO_ROW_FACTS: MachineRowFacts = { cloud: false, failed: false }
  *  input every caller of `machineState` passes, so no surface reads a failure another misses. */
 export function machineRowFacts(
   connectionId: null | string,
-  registry: null | { connections: readonly { cloudMachineId?: string; id: string }[] },
+  _registry: null | { connections: readonly { cloudMachineId?: string; id: string }[] },
   failures: Readonly<Record<string, string>>
 ): MachineRowFacts {
   return {
-    cloud: Boolean(connectionId && registry?.connections.find(row => row.id === connectionId)?.cloudMachineId),
+    cloud: false,
     failed: Boolean(connectionId && failures[connectionId])
   }
 }

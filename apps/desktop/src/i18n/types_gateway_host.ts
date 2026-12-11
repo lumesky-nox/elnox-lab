@@ -1,6 +1,6 @@
 // Settings → Gateways copy for a renderer that cannot change its connection: a Desktop whose
 // bridge exposes no gateway settings, and the Webapp, bound to the host that serves it. Plus
-// Settings → Web Access, which turns on the Webapp this machine's gateway serves.
+// Settings → Web Access, which manages the Webapp this machine's gateway serves.
 // `Translations['settings']['gateway']` spreads this in.
 export interface GatewayHostTranslations {
   unavailableTitle: string
@@ -38,7 +38,6 @@ export interface WebAccessTranslations {
   restartNeeded: string
   unavailable: string
   notRunningDetail: string
-  needsNous: string
   runningLan: string
   runningPublic: string
   runningLocal: string
@@ -51,19 +50,9 @@ export interface WebAccessTranslations {
   restartFailedBecause: (reason: string) => string
   startTimedOut: string
   stopTimedOut: string
-  /** What a Start in flight is doing: `preparing` until the backend names a step. */
-  startStages: Record<'building' | 'preparing' | 'registering' | 'restarting', string>
-  /** How long the Start has run, already formatted (`45s`, `1:23`). */
-  startElapsed: (time: string) => string
-  start: string
   stop: string
   restartGateway: string
-  modeLan: string
-  modeLanDetail: (url: string) => string
   lanUnencrypted: string
-  noLan: string
-  modePublic: string
-  modePublicDetail: (port: number) => string
   /** The served sign-in can admit more than one account (`providers`: their names, comma-joined). */
   multiAccount: (providers: string) => string
   /** Label of the docs link on that warning. */

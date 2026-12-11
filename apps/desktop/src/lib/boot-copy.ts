@@ -12,12 +12,12 @@ import { hostHas } from '@/lib/host-capabilities'
  * evaluate, so `hostHas` must be asked at the moment the step is produced.
  */
 
-type BootStepKey = 'startingDesktopConnection' | 'startingHermesDesktop'
+type BootStepKey = 'startingDesktopConnection' | 'startingElnoxDesktop'
 
 /** The Webapp step that replaces each native step (see `boot.webapp.steps`). */
 const WEBAPP_STEP: Record<BootStepKey, string> = {
   startingDesktopConnection: 'boot.webapp.steps.startingConnection',
-  startingHermesDesktop: 'boot.webapp.steps.startingHermes'
+  startingElnoxDesktop: 'boot.webapp.steps.startingElnox'
 }
 
 export function bootStepCopy(key: BootStepKey): string {

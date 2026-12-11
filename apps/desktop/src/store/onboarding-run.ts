@@ -14,16 +14,14 @@ import type {
   OnboardingStartParams,
   OnboardingStartResult,
   OnboardingStateParams
-} from '@hermes/shared'
+} from '@elnox/shared'
 import { atom, computed } from 'nanostores'
 
 import { getRuntimeI18nLocale } from '@/i18n/runtime'
 import type { GatewayRequester } from '@/lib/yolo-session'
 
-import { ackFreeTierNotice } from './free-tier'
 import { activeGatewayConnectionId } from './gateway'
 import { $gatewayReadyAt } from './live-sync'
-import { clearFreeTierIntro } from './onboarding'
 import { $decideExit } from './onboarding-intro'
 import { $onboardingPhase } from './onboarding-phase'
 import {
@@ -110,7 +108,7 @@ const factsSource = (): 'local' | 'remote' => ($connection.get()?.mode === 'loca
 
 /** The unpackaged app's `--fresh-install` launch: the backend treats this machine as a first install.
  *  Only then is `assume_fresh` sent; packaged launches and Settings reruns never carry the field. */
-const assumeFreshInstall = (): boolean => window.hermesDesktop?.assumeFreshInstall === true
+const assumeFreshInstall = (): boolean => window.elnoxDesktop?.assumeFreshInstall === true
 
 /** The first-run intro around a start (`components/onboarding/first-run/kickoff.ts`). */
 export interface OnboardingIntroHooks {
@@ -179,10 +177,6 @@ export async function startOnboarding(
       rerun
     }
 
-    if (!rerun && assumeFreshInstall()) {
-      params.assume_fresh = true
-    }
-
     // The request stays alive past the way out: its answer names the run the skip ends.
     const started = await request<OnboardingStartResult>('onboarding.start', params, intro ? NO_DEADLINE : undefined)
 
@@ -214,7 +208,6 @@ export async function startOnboarding(
 
     if (intro) {
       intro.opened(started)
-      ackFreeTierIntro(request)
     }
 
     return true
@@ -234,17 +227,6 @@ export async function startOnboarding(
   }
 }
 
-// The onboarding intro is the free-tier introduction, as on main: the ready screen must not follow it.
-function ackFreeTierIntro(request: OnboardingRequest): void {
-  clearFreeTierIntro()
-  void ackFreeTierNotice(request).then(acked => {
-    if (acked) {
-      clearFreeTierIntro()
-    }
-  })
-}
-
-// Skip setup's ending, like main's: the run is over and a fresh chat opens in the onboarding profile.
 function leaveSkipped(): void {
   endOnboarding('skipped')
   newSessionInProfile(ONBOARDING_PROFILE)
@@ -254,7 +236,7 @@ let decision: null | Promise<void> = null
 
 /**
  * The main window's boot check, once per launch: open onboarding when the backend says it is due on
- * this install and the free tier can drive it. The launch starts the run over (`freshLaunch`); a
+ * this install and a model is already set up. The launch starts the run over (`freshLaunch`); a
  * reconnect later in the launch only re-reads it (`watchRunEnd`). First-run surfaces wait until this has answered; the
  * presence surface is set before the answer is published, so they never see a clear moment in between.
  */

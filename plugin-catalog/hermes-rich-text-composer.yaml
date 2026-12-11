@@ -15,11 +15,11 @@ screenshots:
   - https://raw.githubusercontent.com/ShepardYannis/hermes-rich-text-composer/6f305df7d32be8ee347518a93b228a4aed323e81/media/zh.png
   - https://raw.githubusercontent.com/ShepardYannis/hermes-rich-text-composer/6f305df7d32be8ee347518a93b228a4aed323e81/media/ar.png
 known_issues:
-  - Native draft isolation across Profiles depends on the Hermes build.
+  - Native draft isolation across Profiles depends on the Elnox build.
   - Bidirectional Move is unavailable.
 capabilities:
   provides_tools: []
   provides_hooks: []
   provides_middleware: []
   requires_env: []
-requires_hermes: ">=0.23.4"
+requires_elnox: ">=0.23.4"

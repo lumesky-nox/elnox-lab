@@ -3,7 +3,7 @@
  *
  * The machine's ONE saved-gateways list, shared by native Desktop (this module)
  * and every browser on this machine's Webapp (the Python twin
- * `hermes_cli/gateway_connections.py`, over `/api/gateway-connections`).
+ * `elnox_cli/gateway_connections.py`, over `/api/gateway-connections`).
  *
  * File: `<root>/gateway-connections.json` beside `ui-preferences.json` (same
  * root rule), mode 0600. Document = the v2 registry of connection-registry.ts
@@ -41,6 +41,8 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+
+import { isElnoxCloudUrl, isLegacyCloudConnection } from '../../shared/src/elnox-cloud'
 
 import { type CloudMachineLink, normalizeDisconnectedCloudMachines } from './cloud-machines-types'
 import { normalizeRemoteBaseUrl } from './connection-config'
@@ -89,7 +91,7 @@ export type RegistryChangeHandler = (
 ) => void
 
 export interface GatewayConnectionsStoreDeps {
-  /** The store directory (main's ROOT Hermes home, through symlinks). */
+  /** The store directory (main's ROOT Elnox home, through symlinks). */
   root: string
   /** Electron userData: where the pre-store connections.json / native-oauth-tokens.json live. */
   userData: string
@@ -249,7 +251,7 @@ export const plainSecretEnvelope = (value: unknown): null | SecretEnvelope => {
   return raw ? { encoding: 'plain', value: raw } : null
 }
 
-/** Every token/header envelope as plain; one `decrypt` cannot open stays as it was, with a notice. */
+/** Keep retired Cloud envelopes opaque; otherwise convert to plain or retain with a notice. */
 export function plainSecrets(
   registry: ConnectionRegistry,
   decrypt: (secret: unknown) => string
@@ -281,6 +283,9 @@ export function plainSecrets(
     entry: T,
     id: string
   ): T => {
+    if (isLegacyCloudConnection(entry as Parameters<typeof isLegacyCloudConnection>[0])) {
+      return entry
+    }
     const next = { ...entry }
 
     if (entry.token !== undefined) {
@@ -378,7 +383,10 @@ export function mergeRegistries(store: ConnectionRegistry, incoming: ConnectionR
       sameId >= 0 ? sameId : connections.findIndex(c => identity !== null && dialIdentity(c) === identity)
 
     if (sameDial >= 0) {
-      connections[sameDial] = fillMissingSecrets(connections[sameDial], entry)
+      // Do not copy retired Cloud credentials into an otherwise usable URL record.
+      if (!isLegacyCloudConnection(connections[sameDial]) && !isLegacyCloudConnection(entry)) {
+        connections[sameDial] = fillMissingSecrets(connections[sameDial], entry)
+      }
       idMap.set(entry.id, connections[sameDial].id)
 
       continue
@@ -578,6 +586,12 @@ function connectionIdForUrl(registry: ConnectionRegistry, baseUrl: string): null
   )
 }
 
+function isRetiredTokenUrl(registry: ConnectionRegistry, baseUrl: string): boolean {
+  if (isElnoxCloudUrl(baseUrl)) return true
+  const key = safeUrl(baseUrl)
+  return Boolean(key && registry.connections.some(c => isLegacyCloudConnection(c) && safeUrl(c.url) === key))
+}
+
 interface LegacyTokenEntry {
   secret: SecretEnvelope
   set: NativeTokenSet | null
@@ -586,7 +600,8 @@ interface LegacyTokenEntry {
 /** userData's native-oauth-tokens.json (baseUrl → safeStorage/plain envelope), each opened once. */
 export function decryptLegacyTokens(
   userData: string,
-  decrypt: (secret: unknown) => string
+  decrypt: (secret: unknown) => string,
+  retired: (url: string) => boolean = isElnoxCloudUrl
 ): Record<string, LegacyTokenEntry> {
   let legacy: Record<string, SecretEnvelope> = {}
 
@@ -597,7 +612,7 @@ export function decryptLegacyTokens(
   }
 
   return Object.fromEntries(
-    Object.entries(legacy).map(([baseUrl, secret]) => {
+    Object.entries(legacy).filter(([baseUrl]) => !retired(baseUrl)).map(([baseUrl, secret]) => {
       let set: NativeTokenSet | null = null
 
       try {
@@ -645,6 +660,7 @@ function importLegacyTokens(
   let imported = 0
 
   for (const [baseUrl, { secret, set }] of Object.entries(legacy)) {
+    if (isRetiredTokenUrl(registry, baseUrl)) continue
     const id = connectionIdForUrl(registry, baseUrl)
 
     if ((id && tokens.tokens[id]) || tokens.unbound[baseUrl] || tokens.undecrypted[baseUrl]) {
@@ -785,10 +801,13 @@ export function createGatewayConnectionsStore(deps: GatewayConnectionsStoreDeps)
     return remember(plain, revision)
   }
 
-  const importUserData = () => {
+  const importUserData = (currentDoc: null | StoreDoc) => {
     // Keychain reads (a macOS prompt can take seconds) happen before the lock is taken.
     const legacy = plainSecrets(deps.legacyRegistry(), deps.decrypt).registry
-    const legacyTokens = decryptLegacyTokens(deps.userData, deps.decrypt)
+    const current = normalizeRegistry(currentDoc)
+    const legacyTokens = decryptLegacyTokens(deps.userData, deps.decrypt, url =>
+      isRetiredTokenUrl(legacy, url) || isRetiredTokenUrl(current, url)
+    )
 
     return withStoreLockSync(file, stillOurs => {
       const { corrupt, doc } = readDoc<StoreDoc>(file)
@@ -830,7 +849,7 @@ export function createGatewayConnectionsStore(deps: GatewayConnectionsStoreDeps)
     const { doc } = readDoc<StoreDoc>(file)
 
     if (!doc?.importedFrom?.[userDataKey]) {
-      return importUserData()
+      return importUserData(doc)
     }
 
     return remember(normalizeRegistry(doc), revisionOf(doc))
@@ -900,17 +919,17 @@ export function createGatewayConnectionsStore(deps: GatewayConnectionsStoreDeps)
 
       // Kept as imported: the keychain may open them on a later launch.
       for (const [url, secret] of Object.entries(doc.undecrypted)) {
-        out[url] = secret
+        if (!isRetiredTokenUrl(registry, url)) out[url] = secret
       }
 
       for (const [url, set] of Object.entries(doc.unbound)) {
-        out[url] = { encoding: 'plain', value: JSON.stringify(set) }
+        if (!isRetiredTokenUrl(registry, url)) out[url] = { encoding: 'plain', value: JSON.stringify(set) }
       }
 
       for (const [id, set] of Object.entries(doc.tokens)) {
         const url = registry.connections.find(c => c.id === id)?.url
         const key = safeUrl(url)
-        const usable = boundSet(set, url)
+        const usable = key && !isRetiredTokenUrl(registry, key) ? boundSet(set, url) : null
 
         if (key && usable) {
           out[key] = { encoding: 'plain', value: JSON.stringify(usable) }
@@ -940,7 +959,7 @@ export function createGatewayConnectionsStore(deps: GatewayConnectionsStoreDeps)
           const doc = emptyTokens(raw)
 
           for (const url of new Set([...Object.keys(lastRead), ...Object.keys(wanted)])) {
-            if (sameJson(lastRead[url], wanted[url])) {
+            if (isRetiredTokenUrl(registry, url) || sameJson(lastRead[url], wanted[url])) {
               continue
             }
 

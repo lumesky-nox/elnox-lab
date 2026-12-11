@@ -474,7 +474,7 @@ class SessionSaveResult(Result):
 
 
 method("session.save", params=SessionSaveParams, result=SessionSaveResult,
-       doc="Export the transcript to ~/.hermes/sessions/saved (classic /save).")
+       doc="Export the transcript to ~/.elnox/sessions/saved (classic /save).")
 
 
 class SessionStatusParams(SessionParams):
@@ -508,14 +508,11 @@ class SessionUsageParams(SessionParams):
 
 
 class SessionUsageResult(Usage):
-    credits_lines: list[str] | None = None
-    credits_usage_window: bool | None = None
-    # The route is Nous inference: the /billing topup CTA applies (the balance shows whenever Nous is signed in).
-    nous_route: bool | None = None
+    pass
 
 
 method("session.usage", params=SessionUsageParams, result=SessionUsageResult,
-       doc="Token / context / cost counters for the session (+ Nous credit lines when available).")
+        doc="Token / context / cost counters for the session.")
 
 
 class SessionContextBreakdownParams(SessionParams):

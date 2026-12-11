@@ -1,19 +1,8 @@
 """``cron-fire``: an external cron provider's scheduled fire, taken on the gateway control socket.
 
-On hosted instances the scheduler service (Chronos/NAS) calls the dashboard, the instance's only
-public door, and the dashboard hands the fire to THIS process, which owns the live platform adapters
-delivery needs. The hand-off rides the control socket every running gateway binds (startup aborts
-without it), so the user-facing API server channel is not on the path: switching it off, or leaving
-it without a key, no longer stops scheduled jobs. The socket is owner-only (filesystem/pipe ACL) and
-the fire token is still verified here by the active provider before anything is claimed.
-
-Admission mirrors the api_server ``POST /api/cron/fire`` route (kept for self-hosted callers that
-reach it directly): reserve drain-visible work, startup gate, verify, ESTOP, durable claim, then run
-detached. The provider is the scheduler bootstrap actually started (``runner._cron_provider``): on a
-multi-profile host that is the built-in ticker, which already runs the job, so the fire is answered
-``gone`` (200: final for the caller, which redelivers anything else). Delivery uses the
-target profile's own adapters, as the built-in ticker's does.
-Answer: ``{"status": <http status>, "body": {...}}``, which the dashboard passes through to the caller.
+An external scheduler plugin verifies its fire token before any work is claimed.
+The owner-only socket is fenced by startup, drain and profile ownership.
+The built-in ticker does not consume external fires.
 
 ``cron-run-now`` (``cron_run_now_verb``) takes the dashboard's manual Run now the same way, from a serve
 that relays its chats here (``dashboard.sessions: gateway``).
@@ -84,8 +73,8 @@ def _answer(http_status: int, **body: Any) -> dict:
 def _served_profile(runner: Any, home: Optional[str]) -> tuple[bool, Optional[str]]:
     """``(served, profile name)`` for a fire aimed at *home*: name None for this gateway's own home
     (or no home given), served False when this gateway does not serve *home*."""
-    from hermes_constants import get_routing_process_hermes_home, hermes_home_key
-    if not home or hermes_home_key(Path(home)) == hermes_home_key(get_routing_process_hermes_home()):
+    from elnox_constants import get_routing_process_elnox_home, elnox_home_key
+    if not home or elnox_home_key(Path(home)) == elnox_home_key(get_routing_process_elnox_home()):
         return True, None
     name = runner._served_profile_for_home(Path(home))
     return name is not None, name
@@ -156,7 +145,7 @@ def _admit(runner: Any, loop: Any, params: dict, profile: Optional[str], receive
             return _answer(400, error="missing job_id")
         from agent.estop import check_paused
         if check_paused("cron-webhook", logger):
-            return _answer(503, error="hermes is paused (ESTOP)", job_id=job_id)
+            return _answer(503, error="elnox is paused (ESTOP)", job_id=job_id)
         # Parity with the built-in ticker: E2EE / relay-fronted platforms need the LIVE adapters.
         run_kwargs = {"adapters": _delivery_adapters(runner, profile), "loop": loop}
         if not provider_supports_split_fire(provider):
@@ -204,7 +193,7 @@ def cron_fire_verb(runner: Any, loop: Any) -> Callable[[dict], dict]:
 
 def _run_now(runner: Any, loop: Any, params: dict, profile: Optional[str], received_at: float) -> dict:
     """The dashboard's Run now, claimed with the in-process path's own keywords
-    (``hermes_cli.web_server_cron._fire_cron_job_for_profile``) and run detached like a fire."""
+    (``elnox_cli.web_server_cron._fire_cron_job_for_profile``) and run detached like a fire."""
     from cron.scheduler_provider import (provider_fire_due_accepts, provider_supports_force_fire,
                                          provider_supports_split_fire)
     job_id, force = params.get("job_id"), params.get("force") is True

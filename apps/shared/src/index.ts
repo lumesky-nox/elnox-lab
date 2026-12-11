@@ -38,7 +38,6 @@ export {
   type SettlementDeps,
   type SettlementOutcome
 } from './charge-settlement'
-export { type CloudSignInIpcFacts, cloudSignInIpcFacts, cloudSignInIpcSentinel, unwrapCloudSignInIpc } from './cloud-signin-ipc'
 export {
   contrastRatio,
   darken,
@@ -78,7 +77,7 @@ export {
   type LivenessForceCloseReason,
   probeGatewayLiveness
 } from './gateway-liveness-policy'
-export { HERMES_CLOUD_MANAGED, isHermesCloudUrl } from './hermes-cloud'
+export { ELNOX_CLOUD_MANAGED, LEGACY_CLOUD_CONNECTION_ERROR, isElnoxCloudUrl, isLegacyCloudConnection } from './elnox-cloud'
 export {
   applyDocumentLocale,
   type EndonymLocale,
@@ -159,7 +158,7 @@ export {
 export { isDefinitiveSessionMutationRejection, randomUuid } from './session-http-mutations'
 export { skillInvocationText } from './skill-scaffold'
 export {
-  type HermesSkin,
+  type ElnoxSkin,
   SKIN_BRANDING_TOKENS,
   SKIN_COLOR_TOKENS,
   type SkinBranding,
@@ -235,12 +234,12 @@ export {
 export * from './user-device'
 export {
   BROWSER_NATIVE_DIAL,
-  buildHermesWebSocketUrl,
+  buildElnoxWebSocketUrl,
   type GatewayAuthMode,
   GatewayReauthRequiredError,
   type GatewayWsConnection,
   type GatewayWsUrlResult,
-  type HermesWebSocketUrlOptions,
+  type ElnoxWebSocketUrlOptions,
   isGatewayReauthRequired,
   normalizeBasePath,
   resolveGatewayWsUrl,

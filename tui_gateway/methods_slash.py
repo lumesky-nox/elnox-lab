@@ -48,14 +48,14 @@ def _format_live_review_output(sid: str, session: Optional[dict], arg: str) -> s
         snapshot = list(session.get("history", []))
     snapshot = snapshot or list(getattr(agent, "_session_messages", None) or [])
     # slash.exec runs on the RPC pool, not inside a turn: bind the same session identity a turn binds
-    # (HERMES_UI_SESSION_ID + steer authority), or delegate_task registers the reviewer with no owner
+    # (ELNOX_UI_SESSION_ID + steer authority), or delegate_task registers the reviewer with no owner
     # and `subagent.list` hides it — the Desktop status stack then shows nothing for /review.
     tokens = _set_session_context(session["session_key"], ui_session_id=sid)
     runtime_token = _current_runtime_session_record.set(session)
     try:
         from agent.review_engine import format_dispatch_note, start_review
         # slash.exec is off-turn (RPC pool). start_review → resolve_runtime_provider
-        # reads HERMES_CODEX_BASE_URL via get_secret; under multiplex that raises
+        # reads ELNOX_CODEX_BASE_URL via get_secret; under multiplex that raises
         # UnscopedSecretError unless the same runtime scope a turn binds is here
         # (#117544; same wrap as _compress_live_with_feedback / #116611).
         with _session_profile_runtime_scope(session):
@@ -144,40 +144,15 @@ def _usage_route(session: dict) -> dict:
         return {}
 
 
-def _usage_on_nous_route(route: dict) -> bool:
-    """The /billing topup CTA applies to a Nous route only; another provider's session sees the balance alone."""
-    from agent.billing_links import is_nous_inference_route
-    return is_nous_inference_route(route.get("provider") or "", route.get("base_url") or "")
-
-
-def _usage_nous_fields(session: dict) -> dict:
-    """``session.usage``'s Nous fields: ``nous_route`` (the /billing topup CTA applies), plus the balance lines
-    whenever Nous is signed in (``nous_credits_usage_fields``, which never raises), in the session's scope."""
-    from agent.account_usage_nous import nous_credits_usage_fields
-    with _session_profile_runtime_scope(session):
-        nous_route = _usage_on_nous_route(_usage_route(session))
-        return {**nous_credits_usage_fields(session.get("agent"), nous_route=nous_route), "nous_route": nous_route}
-
-
 def _usage_account_blocks(session: dict) -> list[str]:
-    """Provider limits then the Nous section (``nous_usage_lines``), as CLI/messaging /usage show them;
-    neither needs an agent. Both read the session profile's credentials, unreadable outside its scope
-    when multiplexed (#132422)."""
+    """Read provider limits under the session profile, even before an agent exists."""
     from agent.account_usage import account_limit_lines
-    from agent.account_usage_nous import nous_usage_lines
-    agent = session.get("agent")
     lines: list[str] = []
     with _session_profile_runtime_scope(session):
         route = _usage_route(session)
         with contextlib.suppress(Exception):
             lines += account_limit_lines(route.get("provider"), base_url=route.get("base_url"),
                                          api_key=route.get("api_key"))
-        with contextlib.suppress(Exception):
-            # Window plans: the last reply's gauges lift the portal's lagging percents (``is True``: a
-            # Mock agent's attribute is not a plan). Every other account: no gauges.
-            state = getattr(agent, "_credits_state", None)
-            window = getattr(state, "is_usage_window", False) is True
-            lines += nous_usage_lines(nous_route=_usage_on_nous_route(route), credits_state=state if window else None)
     return lines
 
 
@@ -239,7 +214,7 @@ def _format_live_history_output(sid: str, session: dict, arg: str) -> str:
     lines = ["Conversation History", "────────────────────────────────────────"]
     for idx, message in enumerate(messages, start=1):
         role = str(message.get("role") or "unknown")
-        label = {"user": "You", "assistant": "Hermes"}.get(role, role.title())
+        label = {"user": "You", "assistant": "Elnox"}.get(role, role.title())
         text = str(message.get("text") or message.get("context") or "").strip()
         text = f"{text[:400]}..." if len(text) > 400 else text
         lines.append(f"[{label} #{idx}] {text or '(no text)'}")
@@ -330,7 +305,7 @@ def _format_live_tools_output(sid: str, session: dict, arg: str) -> str:
 
 def _format_live_help_output(sid: str, session: dict, arg: str) -> str:
     try:
-        from hermes_cli.commands import COMMANDS_BY_CATEGORY
+        from elnox_cli.commands import COMMANDS_BY_CATEGORY
         lines = ["Available commands:", ""]
         for category, commands in COMMANDS_BY_CATEGORY.items():
             lines.append(f"{category}:")
@@ -467,7 +442,7 @@ def _mirror_approvals(sid, session, agent, arg) -> None:
 def _mirror_personality(sid, session, agent, arg) -> None:
     if arg and agent:
         pname, new_prompt = _validate_personality(arg, _load_cfg())
-        from hermes_cli.personality import persist_personality  # single owner: no surface drift
+        from elnox_cli.personality import persist_personality  # single owner: no surface drift
         persist_personality(pname)
         _apply_personality_to_session(sid, session, new_prompt, pname)
 
@@ -500,7 +475,7 @@ def _mirror_autoprune(sid, session, agent, arg) -> str:
     """An answered low-disk question drops its sticky notice (``later`` too: it re-arms in a week);
     ``status``, a typo or a failed save leave it up."""
     from pathlib import Path
-    from hermes_cli.prune_advisor import answered
+    from elnox_cli.prune_advisor import answered
     home = session.get("profile_home")
     if arg and answered(Path(home) if home else None):
         _emit("notification.clear", sid, {"key": "sessions.auto_prune"})
@@ -553,7 +528,7 @@ def _mirror_slash_side_effects(sid: str, session: dict, command: str) -> str:
     name, arg, agent = parts[0], (parts[1].strip() if len(parts) > 1 else ""), session.get("agent")
     if name == "compact":  # /compact aliases /compress; the compute-host control forwards the raw alias
         name = "compress"
-    from hermes_cli.codex_runtime_switch import runtime_flag_args
+    from elnox_cli.codex_runtime_switch import runtime_flag_args
     if name == "model" and runtime_flag_args(arg) is not None:
         return ""  # `/model --runtime`: a config write the worker made, nothing live to mirror
     if name in _MUTATES_WHILE_RUNNING:

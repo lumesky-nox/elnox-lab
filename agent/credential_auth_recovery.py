@@ -77,14 +77,6 @@ def _refresh_after_401(agent: Any, retry: Any, status_code: Optional[int]) -> Au
         retry.vertex_auth_retry_attempted = True
         if agent._try_refresh_vertex_client_credentials():
             return AuthRefresh(True, (("status", "🔐 Vertex AI token refreshed after 401. Retrying request..."),))
-    if (agent.api_mode in ("chat_completions", "anthropic_messages") and agent.provider == "nous"
-            and not retry.nous_auth_retry_attempted):
-        retry.nous_auth_retry_attempted = True
-        # The pool already spent this episode's one forced refresh (and its backoff retries):
-        # a second force here would redeem the rotating grant again for a server-side 401.
-        if not nous_pool_refreshed_this_turn(agent) and agent._try_refresh_nous_client_credentials(force=True):
-            return AuthRefresh(True, (("status", "🔐 Nous agent key refreshed after 401. Retrying request..."),))
-        notes.append(("nous_401", ""))
     if not retry.provider_auth_refresh_attempted and (profile := _credential_refresh_profile(agent)) is not None:
         retry.provider_auth_refresh_attempted = True
         if agent._try_refresh_provider_runtime_credentials(reason="unauthorized"):

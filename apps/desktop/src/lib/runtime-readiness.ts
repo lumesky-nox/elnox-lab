@@ -10,7 +10,7 @@ export interface SetupStatusSnapshot {
   inference_provider?: string
   /** Present only when the boot bootstrap could not create the free-tier
    *  identity: the failure code, its sentence, and whether / when a retry can
-   *  succeed. Same shape as `free_tier.status`. */
+   *  succeed on an older backend. */
   error?: string
   error_code?: string
   retryable?: boolean
@@ -47,10 +47,6 @@ export interface RuntimeReadinessResult {
   checksDisagree: boolean
   /** Passed through from `setup.runtime_check.error_code`. */
   errorCode?: string
-  /** Passed through from `setup.runtime_check`: the resolved route is the free
-   *  tier. Undefined when the check did not answer (older backend, transport
-   *  fallback) — never read it as "not free tier". */
-  freeTier?: boolean
   /** Passed through from `setup.runtime_check`: the model the route resolved
    *  to. Undefined when the check did not answer. */
   model?: string
@@ -119,7 +115,7 @@ export async function fetchRuntimeReadinessSignals(
 }
 
 // The checks' own failure sentences. With nothing set up they only restate that in CLI terms
-// (`hermes model`, the home path), so every surface gets the caller's default instead; a requested
+// (`elnox model`, the home path), so every surface gets the caller's default instead; a requested
 // provider keeps its cause, since that check was about that provider.
 function reportedFailure(
   signals: RuntimeReadinessSignals,
@@ -156,12 +152,9 @@ export function interpretRuntimeReadiness(
   const runtimeOk = typeof signals.runtime?.ok === 'boolean' ? Boolean(signals.runtime.ok) : undefined
   const failure = reportedFailure(signals, options, setupConfigured)
 
-  // Route facts the check reported, carried through untouched so consumers
-  // (free-tier chrome) don't have to re-issue setup.runtime_check. Left
-  // undefined when the check said nothing — "absent" and "false" differ.
+  // Route facts the runtime check reported; leave missing values absent.
   const route = {
     errorCode: normalizeMessage(signals.runtime?.error_code) ?? undefined,
-    freeTier: typeof signals.runtime?.free_tier_route === 'boolean' ? signals.runtime.free_tier_route : undefined,
     model: normalizeMessage(signals.runtime?.model) ?? undefined
   }
 

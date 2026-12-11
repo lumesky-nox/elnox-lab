@@ -6,7 +6,7 @@ description: "Permission-aware, ephemeral WebMCP capabilities with origin allowl
 maintainer: NifasathA
 tier: community
 category: web
-requires_hermes: ">=0.23.1"
+requires_elnox: ">=0.23.1"
 version: "0.1.0"
 docs_url: https://github.com/NifasathA/hermes-webmcp-guard/blob/9f5fead8f5c30f2fe65c833944d8f18c0591c722/README.md
 readme: true

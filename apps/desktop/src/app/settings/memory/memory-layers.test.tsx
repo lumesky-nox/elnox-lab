@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type * as HermesApi from '@/hermes'
-import { getMemoryProviderConfig, getMemoryStatus, saveMemoryProviderConfig } from '@/hermes'
-import type { MemoryProviderConfig, MemoryProviderStatus, MemoryStatusResponse } from '@/types/hermes'
+import type * as ElnoxApi from '@/elnox'
+import { getMemoryProviderConfig, getMemoryStatus, saveMemoryProviderConfig } from '@/elnox'
+import type { MemoryProviderConfig, MemoryProviderStatus, MemoryStatusResponse } from '@/types/elnox'
 
-vi.mock('@/hermes', async importOriginal => ({
-  ...(await importOriginal<typeof HermesApi>()),
+vi.mock('@/elnox', async importOriginal => ({
+  ...(await importOriginal<typeof ElnoxApi>()),
   getCuratorStatus: vi.fn(() => new Promise(() => {})),
   getMemoryProviderConfig: vi.fn(),
   getMemoryStatus: vi.fn(),

@@ -51,7 +51,6 @@ export interface ConnectorDialogProps {
   onDisconnect?: () => void
   /** Escape inside the dialog; return true when it cancelled something, so the dialog stays open. */
   onEscape?: () => boolean
-  onOpenAdmin?: () => void
   onOpenChange: (open: boolean) => void
   onServerToggle?: (next: boolean) => void
   onToggleForMe?: (next: boolean) => void
@@ -256,7 +255,7 @@ function leadVerb({
   return { run: onVerb, verb }
 }
 
-function HostedLead({ card, connectElement, onOpenAdmin, onVerb, orgDisabledCount = 0 }: PartProps) {
+function HostedLead({ card, connectElement, onVerb, orgDisabledCount = 0 }: PartProps) {
   const { t } = useI18n()
   const waiting = card.verb === 'stopWaiting' && connectElement === undefined ? onVerb : undefined
   const reason = card.reason ? (card.reason.text ?? t.connectorsPage.card.reason[card.reason.key]) : undefined
@@ -281,7 +280,7 @@ function HostedLead({ card, connectElement, onOpenAdmin, onVerb, orgDisabledCoun
         </div>
       ) : null}
 
-      <OrgNote count={orgDisabledCount} onOpenAdmin={onOpenAdmin} />
+      <OrgNote count={orgDisabledCount} />
     </div>
   )
 }
@@ -340,7 +339,7 @@ function FootLine({ children }: { children: string }) {
   )
 }
 
-function OrgNote({ count, onOpenAdmin }: { count: number; onOpenAdmin?: () => void }) {
+function OrgNote({ count }: { count: number }) {
   const { t } = useI18n()
   const copy = t.connectorsPage.dialog
 
@@ -351,11 +350,6 @@ function OrgNote({ count, onOpenAdmin }: { count: number; onOpenAdmin?: () => vo
   return (
     <div className="grid gap-1 rounded-md bg-(--ui-orange)/8 p-2.5">
       <p className="text-[0.7rem] text-(--ui-text-secondary)">{copy.orgNote(count)}</p>
-      {onOpenAdmin ? (
-        <Button className="justify-self-start" onClick={onOpenAdmin} size="inline" variant="textStrong">
-          {copy.orgLink}
-        </Button>
-      ) : null}
     </div>
   )
 }

@@ -14,9 +14,8 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
-from urllib.parse import urljoin
 
-from hermes_cli.version_info import hermes_user_agent
+from elnox_cli.version_info import elnox_user_agent
 from utils import is_truthy_value
 from speech.transcription.audio import _transcode_audio_for_stt
 from speech.transcription.settings import (
@@ -35,7 +34,7 @@ _ASR_TEXT_RE = re.compile(
 
 
 def _has_xai_stt_credentials() -> bool:
-    from hermes_cli.auth_xai import resolve_xai_http_credentials  # health: allow PLC0415 -- call-time import keeps the auth stack off this module's import path
+    from elnox_cli.auth_xai import resolve_xai_http_credentials  # health: allow PLC0415 -- call-time import keeps the auth stack off this module's import path
     return bool(resolve_xai_http_credentials().get("api_key"))
 
 
@@ -166,7 +165,7 @@ def _transcribe_openai(
                 create_kwargs["prompt"] = prompt
             with open(path, "rb") as audio_file:
                 return client.audio.transcriptions.create(file=audio_file, **create_kwargs)
-        with tempfile.TemporaryDirectory(prefix="hermes-stt-") as work_dir:
+        with tempfile.TemporaryDirectory(prefix="elnox-stt-") as work_dir:
             try:
                 transcription = _create_transcription(file_path)
             except APIStatusError as exc:
@@ -254,24 +253,24 @@ def _transcribe_xai(
     file_path: str, model_name: str, *, language: Optional[str] = None, prompt: Optional[str] = None
 ) -> dict[str, Any]:
     """Transcribe via xAI ``POST /v1/stt`` (multipart). Supports ITN, diarization, word timestamps."""
-    from hermes_cli.config import get_env_value
+    from elnox_cli.config import get_env_value
     from speech.transcription.transcriber import _load_stt_config, _resolve_stt_language
-    from hermes_cli.auth_xai import resolve_xai_http_credentials  # health: allow PLC0415 -- call-time import keeps the auth stack off this module's import path
-    from hermes_cli.auth import DEFAULT_XAI_OAUTH_BASE_URL, _xai_validate_inference_base_url  # health: allow PLC0415 -- call-time import keeps the auth stack off this module's import path
+    from elnox_cli.auth_xai import resolve_xai_http_credentials  # health: allow PLC0415 -- call-time import keeps the auth stack off this module's import path
+    from elnox_cli.auth import DEFAULT_XAI_OAUTH_BASE_URL, _xai_validate_inference_base_url  # health: allow PLC0415 -- call-time import keeps the auth stack off this module's import path
     if prompt:
         _log_prompt_unsupported("STT provider 'xai'")
     # STT is API-billed: prefer the explicit XAI_API_KEY over the xAI OAuth/Grok-subscription
     # credential, which may be valid for Grok yet hit spending-limit errors on /v1/stt.
-    # The shared HERMES_XAI_BASE_URL/XAI_BASE_URL pair stays origin-pinned for the key;
+    # The shared ELNOX_XAI_BASE_URL/XAI_BASE_URL pair stays origin-pinned for the key;
     # stt.xai.base_url / XAI_STT_BASE_URL remain the deliberate per-endpoint overrides below.
     direct_api_key = str(get_env_value("XAI_API_KEY") or "").strip()
-    shared_override = str(get_env_value("HERMES_XAI_BASE_URL") or get_env_value("XAI_BASE_URL") or "")
+    shared_override = str(get_env_value("ELNOX_XAI_BASE_URL") or get_env_value("XAI_BASE_URL") or "")
     creds = {"provider": "xai", "api_key": direct_api_key,
              "base_url": _xai_validate_inference_base_url(shared_override, fallback=DEFAULT_XAI_OAUTH_BASE_URL)
              } if direct_api_key else resolve_xai_http_credentials()
     api_key = str(creds.get("api_key") or "").strip()
     if not api_key:
-        return _error_result("No xAI credentials found. Configure xAI OAuth in `hermes model` or set XAI_API_KEY")
+        return _error_result("No xAI credentials found. Configure xAI OAuth in `elnox model` or set XAI_API_KEY")
     stt_config = _load_stt_config()
     xai_config = stt_config.get("xai") or {}
 
@@ -288,7 +287,7 @@ def _transcribe_xai(
 
     def _post() -> Any:
         # Always name the model: xAI moved the server default from 1.0 to 2.0 mid-September and
-        # will retire 1.0, so an omitted field silently changes what Hermes runs.
+        # will retire 1.0, so an omitted field silently changes what Elnox runs.
         resolved_model = normalize_xai_stt_model(model_name)
         data: dict[str, str] = {"model": resolved_model}
         if language:
@@ -300,7 +299,7 @@ def _transcribe_xai(
         data.update({flag: "true" for flag, default in flags if is_truthy_value(xai_config.get(flag, default))})
 
         def _post_transcription(bearer: str, endpoint_base_url: str):
-            headers = {"Authorization": f"Bearer {bearer}", "User-Agent": hermes_user_agent("Hermes-Agent")}
+            headers = {"Authorization": f"Bearer {bearer}", "User-Agent": elnox_user_agent("Elnox-Agent")}
             return _post_audio_multipart(f"{endpoint_base_url}/stt", headers, file_path, data)
 
         response = _post_transcription(api_key, _resolve_base_url(creds))
@@ -335,7 +334,7 @@ def _transcribe_elevenlabs(
     file_path: str, model_name: str, *, language: Optional[str] = None, prompt: Optional[str] = None
 ) -> dict[str, Any]:
     """Transcribe using ElevenLabs Scribe STT API."""
-    from hermes_cli.config import get_env_value
+    from elnox_cli.config import get_env_value
     from speech.transcription.transcriber import _load_stt_config, _resolve_provider_key, _resolve_stt_language
     if prompt:
         _log_prompt_unsupported("STT provider 'elevenlabs'")
@@ -369,12 +368,12 @@ def _transcribe_elevenlabs(
 def _transcribe_deepinfra(
     file_path: str, model_name: str, *, language: Optional[str] = None, prompt: Optional[str] = None
 ) -> dict[str, Any]:
-    """Resolve DeepInfra credentials/model (shared ``hermes_cli.models`` helpers), then delegate to :func:`_transcribe_openai`."""
+    """Resolve DeepInfra credentials/model (shared ``elnox_cli.models`` helpers), then delegate to :func:`_transcribe_openai`."""
     from speech.transcription.transcriber import _load_stt_config, _resolve_provider_key
     api_key = _resolve_provider_key("DEEPINFRA_API_KEY", "deepinfra")
     if not api_key:
         return _error_result("DEEPINFRA_API_KEY not set")
-    from hermes_cli.models import deepinfra_base_url, deepinfra_model_ids
+    from elnox_cli.models import deepinfra_base_url, deepinfra_model_ids
     # ``stt.deepinfra: null`` in YAML yields None, not {} — coalesce.
     base_url = deepinfra_base_url(_get_stt_section(_load_stt_config(), "deepinfra"))
     resolved_model = model_name or next(iter(deepinfra_model_ids("stt")), None)
@@ -417,44 +416,18 @@ def _direct_openai_credentials(cfg_api_key: str, cfg_base_url: str) -> Optional[
 
 
 def _resolve_openai_audio_client_config() -> tuple[str, str]:
-    """``(api_key, base_url)`` for the OpenAI STT client, strict on the stored ``stt`` selection:
-    ``"nous"`` -> managed gateway ONLY (a direct OPENAI_API_KEY must NOT override it); any other
-    stored provider -> direct credentials ONLY (no silent managed fallback); never-configured ->
-    legacy ladder: direct credentials, then the managed gateway. Failures raise ValueError."""
+    """Resolve direct OpenAI-compatible STT without rerouting a retired managed pin."""
     from speech.transcription.transcriber import _load_stt_config
-    from tools.managed_tool_gateway import resolve_managed_tool_gateway
-    from tools.tool_backend_helpers import (
-        NOUS_MANAGED_PROVIDER, managed_nous_tools_enabled, nous_tool_gateway_unavailable_message,
-        read_selection, selection_error)
-    openai_cfg = _load_stt_config().get("openai") or {}
+    from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection, retired_managed_selection_error, selection_error
+
     selected = read_selection("stt")
-
-    def _managed() -> Optional[tuple[str, str]]:
-        gateway = resolve_managed_tool_gateway("openai-audio")
-        if gateway is None:
-            return None
-        return gateway.nous_user_token, urljoin(f"{gateway.gateway_origin.rstrip('/')}/", "v1")
-
     if selected == NOUS_MANAGED_PROVIDER:
-        managed = _managed()
-        if managed is None:
-            raise ValueError(selection_error("stt", NOUS_MANAGED_PROVIDER,
-                                             "the Nous Tool Gateway is not available (not entitled or unreachable)"))
-        return managed
+        raise ValueError(retired_managed_selection_error("stt"))
+    openai_cfg = _load_stt_config().get("openai") or {}
     direct = _direct_openai_credentials(openai_cfg.get("api_key", ""), openai_cfg.get("base_url", ""))
     if direct is not None:
         return direct
-    if selected is not None:
-        raise ValueError(selection_error(
-            "stt", selected,
-            "neither stt.openai.api_key in config nor VOICE_TOOLS_OPENAI_KEY/OPENAI_API_KEY is set"))
-    managed = _managed()
-    if managed is None:
-        message = "Neither stt.openai.api_key in config nor VOICE_TOOLS_OPENAI_KEY/OPENAI_API_KEY is set"
-        if managed_nous_tools_enabled():
-            message += ". " + nous_tool_gateway_unavailable_message("managed OpenAI audio for transcription")
-        raise ValueError(message)
-    return managed
+    raise ValueError(selection_error("stt", selected or "openai", "no direct OpenAI audio credential is configured"))
 
 
 def _extract_transcript_text(transcription: Any) -> str:

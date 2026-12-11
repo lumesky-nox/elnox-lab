@@ -13,19 +13,16 @@ from agent.secret_scope import serves_routed_profile
 from terminal_backends.device import build_device_environment
 from terminal_backends.docker import DockerEnvironment as _DockerEnvironment
 from terminal_backends.local import LocalEnvironment as _LocalEnvironment
-from terminal_backends.managed_modal import ManagedModalEnvironment as _ManagedModalEnvironment
 from terminal_backends.modal import ModalEnvironment as _ModalEnvironment
 from terminal_backends.ssh import SSHEnvironment as _SSHEnvironment
-from tools.managed_tool_gateway import is_managed_tool_gateway_ready
 from terminal_backends.config import _get_plugin_env_provider
-from tools.tool_backend_helpers import (has_direct_modal_credentials, managed_nous_tools_enabled,
-                                        nous_tool_gateway_unavailable_message, resolve_modal_backend_state)
+from tools.tool_backend_helpers import has_direct_modal_credentials, resolve_modal_backend_state
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("tools.terminal_tool")
 
 # Human reason for the most recent failed requirements check (None after a passing one). The CLI
-# startup notice and `hermes doctor` read it through terminal_backend_unavailable_reason() so the user
+# startup notice and `elnox doctor` read it through terminal_backend_unavailable_reason() so the user
 # hears WHY the terminal tool is missing instead of discovering it on first use.
 _last_unavailable_reason: Optional[str] = None
 
@@ -104,33 +101,19 @@ def _is_supported_vercel_runtime(runtime: str) -> bool:
 def _get_modal_backend_state(modal_mode: object | None) -> dict[str, Any]:
     """Resolve direct vs managed Modal backend selection."""
     return resolve_modal_backend_state(modal_mode, has_direct=has_direct_modal_credentials(),
-                                       managed_ready=is_managed_tool_gateway_ready("modal"))
+                                       managed_ready=False, managed_enabled=False)
 
 
 def _modal_unavailable_reason(modal_state: dict[str, Any]) -> tuple[str, str]:
     """(log message, ValueError message) for a modal_state with no selected backend.
     Single decision shared by the requirements checker and the env builder."""
-    gateway = nous_tool_gateway_unavailable_message("managed Modal execution")
-    if modal_state["managed_mode_blocked"] or modal_state["mode"] == "managed":
-        tail = (("Nous Tool Gateway access is not currently available and no direct Modal credentials/config "
-                 f"were found. {gateway} Choose TERMINAL_MODAL_MODE=direct/auto to use direct Modal credentials.")
-                if modal_state["managed_mode_blocked"] else f"the managed tool gateway is unavailable. {gateway}")
-        return (f"Modal backend selected with TERMINAL_MODAL_MODE=managed, but {tail}",
-                f"Modal backend is configured for managed mode, but {tail}")
-    managed = managed_nous_tools_enabled()
-    if modal_state["mode"] == "direct":
-        missing = "no direct Modal credentials/config were found"
-        if serves_routed_profile():
-            missing = ("this profile does not set both MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (the ~/.modal.toml "
-                       "login serves only a single-profile Hermes)")
-        return (f"Modal backend selected with TERMINAL_MODAL_MODE=direct, but {missing}. "
-                f"Configure Modal or choose TERMINAL_MODAL_MODE={'managed/auto' if managed else 'auto'}.",
-                f"Modal backend is configured for direct mode, but {missing}.")
-    found = "or managed tool gateway was found" if managed else "was found"
-    fix = ", set up the managed gateway, or" if managed else " or"
-    return (f"Modal backend selected but no direct Modal credentials/config {found}. "
-            f"Configure Modal{fix} choose a different TERMINAL_ENV.",
-            f"Modal backend selected but no direct Modal credentials/config {found}.")
+    if modal_state["mode"] == "managed":
+        message = "Managed Modal is no longer supported. Select direct Modal explicitly to use its credentials."
+    elif serves_routed_profile():
+        message = "This profile must set both MODAL_TOKEN_ID and MODAL_TOKEN_SECRET for direct Modal."
+    else:
+        message = "Configure direct Modal credentials or choose a different terminal backend."
+    return message, message
 
 
 # --- Environment builders. Signature: (*, image, cwd, timeout, cc, task_id, ssh_config, local_config, host_cwd)
@@ -142,7 +125,7 @@ def _build_local_env(*, cwd, timeout, local_config=None, **_):
 def _build_docker_env(*, image, cwd, timeout, cc, task_id, host_cwd, **_):
     from tools.terminal_tool import (_docker_session_isolation_enabled, _has_isolation_overrides,
                                      _maybe_reap_docker_orphans)
-    # One-shot reaper for labeled containers orphaned by prior Hermes processes that died before
+    # One-shot reaper for labeled containers orphaned by prior Elnox processes that died before
     # atexit (SIGKILL / OOM / closed terminal); ``terminal.docker_orphan_reaper: false`` disables it.
     _maybe_reap_docker_orphans(cc)
     # A session-keyed container must not outlive its session, so cross-process reuse/persist is
@@ -176,11 +159,9 @@ def _build_modal_env(*, image, cwd, timeout, cc, task_id, **_):
         except Exception:
             pass
     modal_state = _get_modal_backend_state(cc.get("modal_mode"))
-    selected = modal_state["selected_backend"]
-    if selected not in ("managed", "direct"):
+    if modal_state["selected_backend"] != "direct":
         raise ValueError(_modal_unavailable_reason(modal_state)[1])
-    cls = _ManagedModalEnvironment if selected == "managed" else _ModalEnvironment
-    return cls(image=image, cwd=cwd, timeout=timeout, modal_sandbox_kwargs=sandbox_kwargs,
+    return _ModalEnvironment(image=image, cwd=cwd, timeout=timeout, modal_sandbox_kwargs=sandbox_kwargs,
                persistent_filesystem=res["persistent_filesystem"], task_id=task_id)
 
 
@@ -233,20 +214,20 @@ def _stamp_sandbox_home(env_obj, provider, cwd) -> None:
         home = declared
     if isinstance(home, str) and home.startswith("/") and home != "/":
         try:
-            env_obj._hermes_sandbox_home = home
+            env_obj._elnox_sandbox_home = home
         except AttributeError:
             pass
 
 
 def _refuse_plugin_host_provider(provider, env_type) -> None:
-    from hermes_cli.plugin_host import is_hosted_object
+    from elnox_cli.plugin_host import is_hosted_object
     if is_hosted_object(provider):
         # The environment would come back as an opaque placeholder, and its execute() would run outside
         # this process's interrupt, activity and terminal-scope state: refuse before the host starts a
         # sandbox nothing here could use or clean up.
         raise ValueError(
             f"terminal.backend is {env_type}, a plugin that runs in the plugin host (plugins.isolation: host), "
-            f"and the host cannot hand its environment to Hermes, so commands cannot run in it. Set "
+            f"and the host cannot hand its environment to Elnox, so commands cannot run in it. Set "
             f"plugins.isolation: in_process to use this backend.")
 
 
@@ -254,7 +235,7 @@ def _stamp_plugin_env(env_obj, provider, cwd):
     # Stamp the backend name so path-resolution and progress surfaces can identify plugin
     # backends without class-name sniffing. Test doubles may reject attributes.
     try:
-        env_obj._hermes_backend_name = provider.name.strip().lower()
+        env_obj._elnox_backend_name = provider.name.strip().lower()
     except AttributeError:
         pass
     _stamp_sandbox_home(env_obj, provider, cwd)
@@ -274,7 +255,7 @@ def _build_plugin_env(*, env_type, image, cwd, timeout, cc, task_id, **_):
     except Exception:
         plugin_names = []
     known = ", ".join(f"'{n}'" for n in [*_ENV_BUILDERS, *plugin_names])
-    from hermes_cli.left_core_migration import terminal_backend_install_hint
+    from elnox_cli.left_core_migration import terminal_backend_install_hint
     raise ValueError(f"Unknown environment type: {env_type}. Use {known}{terminal_backend_install_hint(env_type)}")
 
 
@@ -361,7 +342,7 @@ def _check_vercel(config: dict[str, Any]) -> bool:
                        "Use the default shared setting (51200 MB).")
     if importlib.util.find_spec("vercel") is None:
 
-        return _reject("vercel is required for the Vercel Sandbox terminal backend. Run hermes setup terminal and select Vercel Sandbox.")
+        return _reject("vercel is required for the Vercel Sandbox terminal backend. Run elnox setup terminal and select Vercel Sandbox.")
     from agent.secret_scope import get_secret
     if get_secret("VERCEL_OIDC_TOKEN"):
         return True
@@ -388,7 +369,7 @@ def _ssh_pre(config: dict[str, Any]) -> bool:
     if config.get("ssh_host") and config.get("ssh_user"):
         return True
     return _reject("the SSH host and user are not configured (TERMINAL_SSH_HOST / TERMINAL_SSH_USER); "
-                   "run `hermes setup terminal` to enter them or pick the 'local' backend")
+                   "run `elnox setup terminal` to enter them or pick the 'local' backend")
 
 
 def _daytona_post(config: dict[str, Any]) -> bool:
@@ -403,7 +384,7 @@ _BACKEND_SPECS: dict[str, dict[str, Any]] = {
                           "Docker is not installed — no docker executable in PATH or the usual install locations")},
     "ssh": {"pre": _ssh_pre},
     "modal": {"pre": _modal_pre,
-              "module": ("modal", "modal is required for direct modal terminal backend. Run hermes setup terminal and select Modal.")},
+              "module": ("modal", "modal is required for direct modal terminal backend. Run elnox setup terminal and select Modal.")},
     "vercel_sandbox": {"pre": _check_vercel},
     "daytona": {"post": _daytona_post},
 }
@@ -443,7 +424,7 @@ def _check_plugin_requirements(config: dict[str, Any]) -> bool:
     if provider is not None:
         ok = bool(provider.check_requirements(config))
         return ok or _reject(f"the {env_type!r} plugin backend reported its requirements are not met")
-    from hermes_cli.left_core_migration import terminal_backend_install_hint
+    from elnox_cli.left_core_migration import terminal_backend_install_hint
     return _reject(f"Unknown TERMINAL_ENV '{env_type}'. Use one of: {', '.join(_ENV_BUILDERS)}, or a plugin-registered "
                    f"backend{terminal_backend_install_hint(env_type)}")
 

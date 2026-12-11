@@ -179,7 +179,6 @@ BEATS: tuple[Beat, ...] = (
     Beat("theme", lambda facts, picks: {"picker": "accent"}, picks=("accent", "mode"), value="accent"),
     Beat("layout", lambda facts, picks: {"options": list(LAYOUT_OPTIONS)}, picks=("layout",), value="layout",
          values=lambda facts, picks: _option_ids(LAYOUT_OPTIONS)),
-    Beat("connectors", lambda facts, picks: {}, picks=("connected", "newly_connected")),
     Beat("plugins", lambda facts, picks: {"plugins": list(facts.plugins[:MAX_PLUGINS])}, picks=("installed",),
          when=lambda facts, picks: bool(facts.plugins)),
     Beat("tour", lambda facts, picks: {"options": list(TOUR_OPTIONS)}, picks=("tour",), value="tour",
@@ -241,10 +240,6 @@ def _build_picks_error(record: dict, event: Shown, facts: Facts) -> str | None:
     return None
 
 
-def _has_suggestions(suggest: Any) -> bool:
-    return isinstance(suggest, list | tuple) and any(str(slug).strip() for slug in suggest)
-
-
 def _shown(record: dict, event: Shown, facts: Facts, now: float) -> Step:
     if not BEAT_BY_ID[event.beat].when(facts, record["picks"]):
         record["beats"][event.beat] = SKIPPED
@@ -252,11 +247,6 @@ def _shown(record: dict, event: Shown, facts: Facts, now: float) -> Step:
     if event.beat == "build" and (error := _build_picks_error(record, event, facts)):
         # No ``beat``: no card was shown, so the transcript draws nothing for this refusal.
         return Step(record, {"error": error})
-    if event.beat == "connectors" and record["look_around"] == "not_offered":
-        # The offer reaches the model only here, so it is offered now; suggestions mean it already looked.
-        record["look_around"] = "offered"
-        if not _has_suggestions(event.suggest):
-            return Step(record, {"error": "offer first"}, "offer_first")
     # A later card on screen means the user moved on from an earlier card left open.
     for earlier in BEAT_IDS[:BEAT_IDS.index(event.beat)]:
         if record["beats"][earlier] == SHOWN:
@@ -371,9 +361,6 @@ def _applied_beats(event: Applied) -> list[tuple[str, dict]]:
         theme = {key: values[key] for key in ("accent", "mode") if key in values}
         settled = [("theme", theme)] if theme else []
         return [*settled, ("layout", {"layout": values["layout"]})] if values.get("layout") else settled
-    if event.tool == "manage_connections" and args.get("action") == "display" and "connected" in result:
-        return [("connectors", {"connected": list(result.get("connected") or ()),
-                                "newly_connected": list(result.get("newly_connected") or ())})]
     if event.tool == "gui_tour" and args.get("action") == "start" and not result.get("error"):
         return [("tour", {"tour": args.get("preset") or "full"})]
     return []

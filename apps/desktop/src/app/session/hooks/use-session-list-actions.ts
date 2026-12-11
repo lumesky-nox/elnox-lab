@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { ambientOwnerConnectionId } from '@/api/client'
-import { getApiRequestConnection, listAllProfileSessions, listSidebarSessions, type SessionInfo } from '@/hermes'
-import { cloudSignInRefusalOf } from '@/lib/browser-transport'
+import { getApiRequestConnection, listAllProfileSessions, listSidebarSessions, type SessionInfo } from '@/elnox'
 import { sameCronSignature } from '@/lib/session-signatures'
 import {
   isMessagingSource,
@@ -62,7 +61,6 @@ import {
   markSidebarSnapshotLive,
   sidebarSnapshotScopeForProfile
 } from '@/store/sidebar-snapshot'
-import { windowCloudMachineParked } from '@/store/window-machine-redial'
 
 import { refreshCronJobs as refreshCronJobsStore } from '../../cron/cron-actions'
 
@@ -82,7 +80,7 @@ import {
 } from './session-list-refresh-coverage'
 
 // The recents list is local-only: cron rows have their own section, kanban
-// dispatcher workers are read on the board, finite one-shot runs (`hermes -z`,
+// dispatcher workers are read on the board, finite one-shot runs (`elnox -z`,
 // `chat -q`) are not conversations, and each messaging platform
 // (telegram, discord, …) is fetched separately into its own self-managed
 // sidebar section (refreshMessagingSessions). Excluding them here keeps
@@ -873,11 +871,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
           setMessagingTruncated(prev => (messagingErrors?.length ? prev : messagingCapped))
         }
       } catch (error) {
-        // A refused Cloud sign-in is the one Sign in again prompt (its own notice), and a parked Cloud
-        // machine (asleep, waking) is available: neither is a list failure, never "Could not load chats".
-        if (!cloudSignInRefusalOf(error) && !windowCloudMachineParked()) {
-          noteSnapshotFailure(owns(), surfaceEmptyError, snapshot)
-        }
+        noteSnapshotFailure(owns(), surfaceEmptyError, snapshot)
 
         throw error
       } finally {

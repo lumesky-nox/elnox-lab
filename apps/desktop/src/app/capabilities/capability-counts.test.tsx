@@ -10,15 +10,14 @@ import { SettingsOwnerContext } from '../settings/profile-scope'
 
 import { useConnectorsCount, useMessagingCount, usePluginsCount } from './capability-counts'
 
-const { request, connectors, config, pluginServers, messaging } = vi.hoisted(() => ({
+const { request, config, pluginServers, messaging } = vi.hoisted(() => ({
   request: vi.fn(),
-  connectors: { current: {} as Record<string, unknown> },
   config: { current: {} as Record<string, unknown> },
   pluginServers: { current: [] as Record<string, unknown>[] },
   messaging: vi.fn()
 }))
 
-vi.mock(import('@/hermes'), async importOriginal => ({
+vi.mock(import('@/elnox'), async importOriginal => ({
   ...(await importOriginal()),
   getMessagingPlatforms: (...args: unknown[]) => messaging(...args)
 }))
@@ -27,10 +26,9 @@ vi.mock('../settings/settings-owner-request', () => ({
   useSettingsGatewayRequest: () => Object.assign(request, { ownerKey: '["local","ops"]' })
 }))
 vi.mock('./connectors/data/queries', () => ({
-  useConnectorsListQuery: () => connectors.current,
   usePluginServers: () => pluginServers.current
 }))
-vi.mock('../hooks/use-config-record', () => ({ useHermesConfigRecord: () => config.current }))
+vi.mock('../hooks/use-config-record', () => ({ useElnoxConfigRecord: () => config.current }))
 
 beforeEach(() => {
   $gatewayState.set('open')
@@ -109,35 +107,22 @@ it('on an agent page, counts the app-wide desktop plugins the page lists alongsi
   await waitFor(() => expect(result.current.value).toBe(3))
 })
 
-it('connectors settle as failed when either read fails, not as an endless skeleton', () => {
-  connectors.current = { data: undefined, isError: true, refetch: vi.fn() }
-  config.current = { data: { mcp_servers: {} }, isError: false, refetch: vi.fn() }
+it('connectors settle as failed when the MCP configuration read fails', () => {
+  config.current = { data: undefined, isError: true, refetch: vi.fn() }
   const { result, rerender } = renderHook(() => useConnectorsCount('ops'))
 
   expect(result.current.failed).toBe(true)
   expect(result.current.value).toBeUndefined()
 
-  connectors.current = { data: { available: true, connectors: [{ connected: true }, { connected: false }] }, isError: false, refetch: vi.fn() }
+  config.current = { data: { mcp_servers: { local: { command: 'npx', args: ['example'] } } }, isError: false, refetch: vi.fn() }
   rerender()
   expect(result.current).toMatchObject({ failed: false, value: 1 })
 })
 
-it('connectors count includes plugin servers, separate hosted/local cards, and disabled installed locals', () => {
-  connectors.current = {
-    data: {
-      available: true,
-      connectors: [
-        { connector: 'notion', connected: true, enabled: true },
-        { connector: 'slack', connected: false, enabled: true }
-      ]
-    },
-    isError: false,
-    refetch: vi.fn()
-  }
+it('connectors count includes plugin servers and disabled installed locals', () => {
   config.current = {
     data: {
       mcp_servers: {
-        // Same name as hosted 'notion' — separate local card once catalog pairing is gone.
         notion: { url: 'https://mcp.notion.com/mcp' },
         // Disabled installed local server — still listed under Connected.
         'paused-local': { command: 'npx', args: ['paused'], enabled: false }
@@ -151,8 +136,7 @@ it('connectors count includes plugin servers, separate hosted/local cards, and d
   ]
   const { result } = renderHook(() => useConnectorsCount('ops'))
 
-  // hosted notion (1) + local notion (1) + paused-local (1) + meshy plugin (1) = 4
-  expect(result.current).toMatchObject({ failed: false, value: 4 })
+  expect(result.current).toMatchObject({ failed: false, value: 3 })
 })
 
 it('counts set-up platforms for the full scope and refreshes on platforms.changed', async () => {

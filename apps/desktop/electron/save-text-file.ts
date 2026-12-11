@@ -114,8 +114,8 @@ export async function selectSavePath(options: any, deps: SaveTextFileDeps): Prom
   return result.canceled || !result.filePath ? null : result.filePath
 }
 
-/** `hermes:selectSavePath` (path only) and `hermes:saveTextFileAs` (dialog + main-process write). */
+/** `elnox:selectSavePath` (path only) and `elnox:saveTextFileAs` (dialog + main-process write). */
 export function registerSaveDialogIpc(ipcMain: IpcMainLike, deps: SaveTextFileDeps): void {
-  ipcMain.handle('hermes:selectSavePath', (_event, options = {}) => selectSavePath(options, deps))
-  ipcMain.handle('hermes:saveTextFileAs', (_event, request) => saveTextFileAs(request || {}, deps))
+  ipcMain.handle('elnox:selectSavePath', (_event, options = {}) => selectSavePath(options, deps))
+  ipcMain.handle('elnox:saveTextFileAs', (_event, request) => saveTextFileAs(request || {}, deps))
 }

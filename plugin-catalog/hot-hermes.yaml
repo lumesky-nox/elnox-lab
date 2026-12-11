@@ -9,7 +9,7 @@ description: >-
 maintainer: firetussin
 tier: community
 category: desktop
-requires_hermes: ">=0.23.0"
+requires_elnox: ">=0.23.0"
 version: "0.1.2"
 platforms: []
 image: https://raw.githubusercontent.com/firetussin/hermes-hot-hermes/e5bba328bd2ed247bc07f314de85d7acf92cad3d/docs/hot-hermes.png
@@ -21,7 +21,7 @@ known_issues:
   - Socket retention does not guarantee tool, session or provider-cache residency; no speed improvement has been measured.
   - Screenshots use a labelled synthetic fixture; v0.1.1 live Start succeeded; v0.1.2 installer acceptance is pending.
 capabilities:
-  provides_tools: [hot_hermes_status]
+  provides_tools: [hot_elnox_status]
   provides_hooks: []
   provides_middleware: []
   requires_env: []

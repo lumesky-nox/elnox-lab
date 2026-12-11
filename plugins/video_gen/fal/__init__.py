@@ -168,7 +168,7 @@ def _resolve_family(explicit: Optional[str]) -> tuple[str, dict[str, Any]]:
     """Decide which FAL family to use. Returns ``(family_id, meta)``."""
     import os
     try:
-        from hermes_cli.config import load_config
+        from elnox_cli.config import load_config
         cfg = load_config()
     except Exception as exc:
         logger.debug("Could not load video_gen config: %s", exc)
@@ -221,9 +221,6 @@ _fal_client_lock = threading.Lock()
 # Managed FAL gateway (Nous Subscription)
 # ---------------------------------------------------------------------------
 
-_managed_fal_video_client: Any = None
-_managed_fal_video_client_config: Any = None
-_managed_fal_video_client_lock = threading.Lock()
 
 
 def _load_fal_client() -> Any:
@@ -236,69 +233,22 @@ def _load_fal_client() -> Any:
         return _fal_client
 
 
-def _resolve_managed_fal_video_gateway():
-    """Resolve the FAL video route from the stored ``video_gen`` selection: ``"nous"`` → managed only (unentitled ⇒
-    selection-naming error); other stored provider → direct only (missing FAL_KEY ⇒ error); never-configured → autodetect."""
-    from tools.managed_tool_gateway import resolve_managed_tool_gateway
-    from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, fal_key_is_configured, read_selection, selection_error
+def _fal_video_available() -> bool:
+    from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, fal_key_is_configured, read_selection, retired_managed_selection_error, selection_error
     selected = read_selection("video_gen")
     if selected == NOUS_MANAGED_PROVIDER:
-        gateway = resolve_managed_tool_gateway("fal-queue")
-        if gateway is None:
-            raise ValueError(selection_error("video_gen", NOUS_MANAGED_PROVIDER, "the Nous Tool Gateway is not available (not entitled or unreachable)"))
-        return gateway
-    if selected is not None:
-        if not fal_key_is_configured():
-            raise ValueError(selection_error("video_gen", selected, "FAL_KEY is not set"))
-        return None
-    return None if fal_key_is_configured() else resolve_managed_tool_gateway("fal-queue")
-
-
-def _fal_video_available() -> bool:
-    """True if the selected (or, never-configured, any) FAL backend is reachable; raises on a stored-but-broken selection."""
-    from tools.tool_backend_helpers import fal_key_is_configured
-    return _resolve_managed_fal_video_gateway() is not None or fal_key_is_configured()
-
-
-def _get_managed_fal_video_client(managed_gateway):
-    """Reuse the managed FAL client so its internal httpx.Client is not leaked per call."""
-    global _managed_fal_video_client, _managed_fal_video_client_config
-    from tools.fal_common import _ManagedFalSyncClient
-    client_config = (managed_gateway.gateway_origin.rstrip("/"), managed_gateway.nous_user_token)
-    with _managed_fal_video_client_lock:
-        if _managed_fal_video_client is None or _managed_fal_video_client_config != client_config:
-            _managed_fal_video_client = _ManagedFalSyncClient(_load_fal_client(), key=managed_gateway.nous_user_token,
-                                                              queue_run_origin=managed_gateway.gateway_origin)
-            _managed_fal_video_client_config = client_config
-        return _managed_fal_video_client
+        raise ValueError(retired_managed_selection_error("video_gen"))
+    if selected is not None and not fal_key_is_configured():
+        raise ValueError(selection_error("video_gen", selected, "FAL_KEY is not set"))
+    return fal_key_is_configured()
 
 
 def _submit_fal_video_request(endpoint: str, arguments: dict[str, Any]):
-    """Submit via direct credentials or the managed queue gateway; ``wait_fal_queue_result`` blocks."""
-    client = _load_fal_client()
-    headers = {"x-idempotency-key": str(uuid.uuid4())}
-    managed_gateway = _resolve_managed_fal_video_gateway()
-    from tools.fal_common import (
-        _extract_http_status, _managed_fal_billing_error, direct_fal_client, submit_managed_fal_with_rate_limit_retry,
-    )
-    if managed_gateway is None:
-        return direct_fal_client(client).submit(endpoint, arguments=arguments, headers=headers)
-    try:
-        return submit_managed_fal_with_rate_limit_retry(
-            lambda request_headers: _get_managed_fal_video_client(managed_gateway).submit(
-                endpoint, arguments=arguments, headers=request_headers),
-            what="video endpoint", name=endpoint)
-    except Exception as exc:
-        status = _extract_http_status(exc)
-        if status is not None and 400 <= status < 500:
-            billing = _managed_fal_billing_error(exc, "endpoint")
-            if billing is not None:
-                raise ValueError(
-                    f"Nous Subscription gateway rejected endpoint '{endpoint}' (HTTP {status}): {billing}") from exc
-            raise ValueError(f"Nous Subscription gateway rejected endpoint '{endpoint}' (HTTP {status}). This model may not yet be enabled "
-                             f"on the Nous Portal's FAL proxy. Either:\n  • Set FAL_KEY in your environment to use FAL.ai directly, or\n"
-                             f"  • Pick a different model via `hermes tools` → Video Generation.") from exc
-        raise
+    from tools.fal_common import direct_fal_client
+    if not _fal_video_available():
+        raise ValueError(_NO_BACKEND_MSG)
+    return direct_fal_client(_load_fal_client()).submit(
+        endpoint, arguments=arguments, headers={"x-idempotency-key": str(uuid.uuid4())})
 
 
 # The managed FAL gateway answers HTTP 413 above ~4.5 MB of request body, so the tool layer
@@ -315,10 +265,6 @@ def _upscale_video(video_url: str, source_request_id: Optional[str] = None) -> O
     try:
         logger.info("Upscaling video with SeedVR2 (%dx)...", UPSCALER_FACTOR)
         arguments: dict[str, Any] = {"video_url": video_url, "upscale_mode": "factor", "upscale_factor": UPSCALER_FACTOR}
-        if _resolve_managed_fal_video_gateway() is not None:
-            if not source_request_id:
-                raise RuntimeError("Managed SeedVR upscale requires the source FAL request id")
-            arguments["source_request_id"] = source_request_id
         from tools.fal_common import wait_fal_queue_result
         result = wait_fal_queue_result(_submit_fal_video_request(UPSCALER_ENDPOINT, arguments))
     except Exception as exc:
@@ -330,10 +276,9 @@ def _upscale_video(video_url: str, source_request_id: Optional[str] = None) -> O
     return url
 
 
-_NO_BACKEND_MSG = ("No FAL backend available. Either set FAL_KEY (run `hermes tools` → Video Generation → FAL to configure) "
-                   "or sign in to Nous (`hermes setup`) for managed gateway access.")
+_NO_BACKEND_MSG = "Set FAL_KEY to use FAL video generation directly."
 _MODALITY_MISSING_MSG = {
-    "image": "FAL family {fid} has no image-to-video endpoint. Pick a family with image-to-video support via `hermes tools` → Video Generation.",
+    "image": "FAL family {fid} has no image-to-video endpoint. Pick a family with image-to-video support via `elnox tools` → Video Generation.",
     "text": "FAL family {fid} has no text-to-video endpoint. Pass an image_url to use its image-to-video endpoint, or pick a different family.",
 }
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-hermes-env" python3 "$0" "$@"'
+#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-elnox-env" python3 "$0" "$@"'
 """Render ``tui_gateway/contracts`` into TypeScript and OpenRPC.
 
 Python-only (the Python CI lane has no Node): Pydantic's ``model_json_schema()`` output is walked
@@ -17,7 +17,7 @@ import subprocess
 import sys
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, get_args, get_type_hints
+from typing import Any, get_args
 
 from pydantic import TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
@@ -27,27 +27,16 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tui_gateway import contracts
-from tui_gateway.contracts.connectors import (
-    ConnectorAccountStatus,
-    ConnectorErrorReason,
-    ConnectorToolFacet,
-    ConnectorToolsSource,
-)
+from tui_gateway.contracts.connectors import ConnectorErrorReason
 from tui_gateway.contracts.connectors_operation import ConnectionSettleReason, ConnectionTargetState
 from tui_gateway.contracts.registry import CANONICAL_METHODS, CANONICAL_NAMESPACES, EVENTS, METHODS, SERVER_REQUESTS
 from tools.connectors.contract import SettleReason, TargetState
-from tools.connectors.gateway.wire import ConnectionStatus
-from tools.connectors.portal.tools_cache import ToolsRead
-from tools.connectors.portal.wire import ConnectorTool
 
 TS_OUT = ROOT / "apps" / "shared" / "src" / "gateway-contract.generated.ts"
 OPENRPC_OUT = ROOT / "apps" / "shared" / "src" / "gateway-contract.openrpc.json"
 _ENUM_PAIRS = (
     ("ConnectionTargetState", ConnectionTargetState, "TargetState", TargetState),
     ("ConnectionSettleReason", ConnectionSettleReason, "SettleReason", SettleReason),
-    ("ConnectorAccountStatus", ConnectorAccountStatus, "ConnectionStatus", ConnectionStatus),
-    ("ConnectorToolFacet", ConnectorToolFacet, "ConnectorTool.facet", ConnectorTool.model_fields["facet"].annotation),
-    ("ConnectorToolsSource", ConnectorToolsSource, "ToolsRead.source", get_type_hints(ToolsRead)["source"]),
 )
 
 HEADER = (
@@ -247,7 +236,7 @@ def render_ts() -> str:
     out.append("export type RpcMethod = keyof RpcMethods\n")
     out.append("export const RPC_METHODS = [\n" + _const_items(sorted(METHODS)) + "] as const satisfies readonly RpcMethod[]\n")
 
-    out.append("\n// ── Canonical (hermes-gateway-v1) methods only the session authority serves ──\n")
+    out.append("\n// ── Canonical (elnox-gateway-v1) methods only the session authority serves ──\n")
     out.append("export interface CanonicalRpcMethods {\n")
     for m in sorted(CANONICAL_METHODS.values(), key=lambda x: x.name):
         out.append(_doc(m.doc, "  "))
@@ -335,7 +324,7 @@ def render_openrpc() -> str:
 
     doc = {
         "openrpc": "1.3.2",
-        "info": {"title": "Hermes TUI/Desktop gateway", "version": "1",
+        "info": {"title": "Elnox TUI/Desktop gateway", "version": "1",
                  "description": "Generated from tui_gateway/contracts by scripts/gen_gateway_contracts.py."},
         "methods": [
             {"name": m.name, "summary": " ".join(m.doc.split()),

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { isRecord } from '@hermes/shared/i18n'
+import { isRecord } from '@elnox/shared/i18n'
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
@@ -69,7 +69,7 @@ const keep = (reason: string, ...keys: string[]) => Object.fromEntries(keys.map(
 
 /** Redesign keys that keep a classic noun on purpose, grouped by why. */
 const REDESIGN_KEEPS: Record<string, string> = {
-  // A sign-in / auth "session" (and its token), not a Hermes conversation.
+  // A sign-in / auth "session" (and its token), not a Elnox conversation.
   ...keep(
     'sign-in session',
     'boot.failure.remoteDescription',
@@ -217,7 +217,7 @@ const REDESIGN_ONLY_BASE = [
   'skills.inventoryScopeHint'
 ]
 
-// Words that exist only in the redesign (Machines names a Hermes gateway there): classic must not gain
+// Words that exist only in the redesign (Machines names a Elnox gateway there): classic must not gain
 // them anywhere `main` did not have them.
 const REDESIGN_TERMS = /\b(routines?|library|machines?)\b/i
 
@@ -273,7 +273,7 @@ const CLASSIC_KEEPS: Record<string, string> = {
     'settings.connections.kindCloudDesc',
     'settings.connections.cloudAddHint'
   ),
-  // The login-service line is product-wide: the CLI installer and Hermes-Setup print the same words.
+  // The login-service line is product-wide: the CLI installer and Elnox-Setup print the same words.
   'gatewayAutostart.tooltip': 'the shared "run in the background" copy, worded the same in every installer'
 }
 

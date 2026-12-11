@@ -6,7 +6,7 @@ description: Fresh-context, tool-free design reviews with checked source evidenc
 maintainer: willbohn
 tier: community
 category: tools
-requires_hermes: ">=0.22.7"
+requires_elnox: ">=0.22.7"
 version: "0.5.0"
 docs_url: https://github.com/willbohn/hermes-egm#quickstart
 image: https://raw.githubusercontent.com/willbohn/hermes-egm/44ae53d6fee642f1bdfa306e0a322d86db106588/assets/banner.jpg

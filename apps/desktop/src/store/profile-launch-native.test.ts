@@ -8,12 +8,12 @@ import { $activeGatewayProfile } from '@/store/profile'
 // Electron's preload installs the bridge before any renderer module evaluates, so native Desktop
 // starts on `default` even if a page global names another profile.
 vi.hoisted(() => {
-  Object.assign(window, { __HERMES_DASHBOARD_PROFILE__: 'solo', hermesDesktop: {} })
+  Object.assign(window, { __ELNOX_DASHBOARD_PROFILE__: 'solo', elnoxDesktop: {} })
 })
 
 afterAll(() => {
-  Reflect.deleteProperty(window, '__HERMES_DASHBOARD_PROFILE__')
-  Reflect.deleteProperty(window, 'hermesDesktop')
+  Reflect.deleteProperty(window, '__ELNOX_DASHBOARD_PROFILE__')
+  Reflect.deleteProperty(window, 'elnoxDesktop')
 })
 
 it('native Desktop starts on default', () => {

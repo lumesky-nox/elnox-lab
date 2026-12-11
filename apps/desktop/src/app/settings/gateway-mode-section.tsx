@@ -1,6 +1,6 @@
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
-import { Check, Cloud, Globe, HelpCircle, Monitor, Terminal } from '@/lib/icons'
+import { Check, Globe, HelpCircle, Monitor, Terminal } from '@/lib/icons'
 import { selectableCardClass } from '@/lib/selectable-card'
 import { cn } from '@/lib/utils'
 import { usePortalShell } from '@/store/shell-variant'
@@ -22,10 +22,6 @@ interface ModeCardProps {
   onSelect: () => void
   title: string
 }
-
-// Classic reads local-first; the redesign leads with the hosted option (18563:12326).
-const CLASSIC_MODE_ORDER: readonly GatewayMode[] = ['local', 'cloud', 'remote', 'ssh']
-const REDESIGN_MODE_ORDER: readonly GatewayMode[] = ['cloud', 'remote', 'ssh', 'local']
 
 function ModeHint({ hint }: { hint: string }) {
   return (
@@ -94,21 +90,20 @@ interface GatewayModeSectionProps {
   onSelect: (mode: GatewayMode) => void
 }
 
-/** The four connection-mode cards: classic's caption + grid, or the redesign's titled card row. */
+/** The connection-mode cards: classic's caption + grid, or the redesign's titled card row. */
 export function GatewayModeSection({ mode, disabled, onSelect }: GatewayModeSectionProps) {
   const { t } = useI18n()
   const g = t.settings.gateway
   const pages = useSettingsPagesCopy()
   const redesign = usePortalShell()
 
-  const cards: Record<GatewayMode, Omit<ModeCardProps, 'active' | 'disabled' | 'mode' | 'onSelect'>> = {
+  const cards: Record<Exclude<GatewayMode, 'cloud'>, Omit<ModeCardProps, 'active' | 'disabled' | 'mode' | 'onSelect'>> = {
     local: { description: g.localDesc, icon: Monitor, title: g.localTitle },
-    cloud: { description: g.cloudDesc, icon: Cloud, title: g.cloudTitle },
-    remote: { description: g.remoteDesc, hint: g.remoteAuthHint, icon: Globe, title: g.remoteTitle },
+      remote: { description: g.remoteDesc, hint: g.remoteAuthHint, icon: Globe, title: g.remoteTitle },
     ssh: { description: g.sshDesc, hint: g.sshTrustHint, icon: Terminal, title: g.sshTitle }
   }
 
-  const render = (id: GatewayMode) => (
+  const render = (id: Exclude<GatewayMode, 'cloud'>) => (
     <ModeCard
       {...cards[id]}
       active={mode === id}
@@ -122,7 +117,7 @@ export function GatewayModeSection({ mode, disabled, onSelect }: GatewayModeSect
   if (redesign) {
     return (
       <SettingsGroup id={settingElementId(SETTING_IDS.gateway.connectionMode)} title={pages.gateway.connectionMode}>
-        <div className="gateway-mode-cards">{REDESIGN_MODE_ORDER.map(render)}</div>
+        <div className="gateway-mode-cards">{(['remote', 'ssh', 'local'] as const).map(render)}</div>
       </SettingsGroup>
     )
   }
@@ -132,8 +127,8 @@ export function GatewayModeSection({ mode, disabled, onSelect }: GatewayModeSect
       <div className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
         {g.modeTitle}
       </div>
-      <div className="grid auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2 min-[72rem]:grid-cols-4">
-        {CLASSIC_MODE_ORDER.map(render)}
+      <div className="grid auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2 min-[72rem]:grid-cols-3">
+        {(['local', 'remote', 'ssh'] as const).map(render)}
       </div>
     </div>
   )

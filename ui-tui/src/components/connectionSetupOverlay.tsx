@@ -1,4 +1,4 @@
-import { Box, Text, useInput } from '@hermes/ink'
+import { Box, Text, useInput } from '@elnox/ink'
 import type {
   ConnectionOperationTarget,
   ConnectionRespondParams,
@@ -6,8 +6,8 @@ import type {
   ConnectionTargetAction,
   ConnectionTargetEnvField,
   ConnectionTargetState,
-  ConnectorsConnectResult
-} from '@hermes/shared/gateway-events'
+  ConnectionOperationStatus
+} from '@elnox/shared/gateway-events'
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -41,7 +41,7 @@ interface AnsweredRow {
 
 const SENDING_TIMEOUT_MS = 5_000
 
-type SendResult = ConnectionRespondResult | ConnectorsConnectResult
+type SendResult = ConnectionRespondResult | ConnectionOperationStatus
 
 const mayAnswer = (operation: ConnectionOperationSnapshot | null, sid: null | string, busy: boolean): boolean =>
   Boolean(operation) && Boolean(sid) && !busy && !isSettledOperation(operation?.opId ?? '')
@@ -494,10 +494,10 @@ export function ConnectionSetupOverlay({ cols, t }: ConnectionSetupOverlayProps)
     setAnswered(answeredNow())
     send(
       () =>
-        gw.request<ConnectorsConnectResult>('connectors.connect', {
-          connectors: [target.name],
-          owner: { session_id: sid, type: 'session' },
-          reconnect: true
+        gw.request<ConnectionOperationStatus>('connection.retry', {
+          op_id: operation.opId,
+          targets: [target.name],
+          owner: { session_id: sid, type: 'session' }
         }),
       T.connection.notice.restartFailed
     )

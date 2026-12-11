@@ -2,7 +2,7 @@
  * native-oauth.ts
  *
  * Pure, electron-free helpers for the desktop's RFC 8252 (OAuth 2.0 for Native
- * Apps) login to a gated Hermes gateway: system-browser + loopback redirect +
+ * Apps) login to a gated Elnox gateway: system-browser + loopback redirect +
  * PKCE, with tokens returned to the app (never browser session cookies).
  *
  * Kept standalone (no `import 'electron'`) so it unit-tests with `node --test`
@@ -29,10 +29,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 import { type AdvertisedAuthProvider, oauthGuardMayHardFail } from './native-auth-decisions'
-import { CLOUD_AGENT_TOKEN_PROVIDER, PORTAL_TOKEN_PROVIDER } from './portal-oauth'
 
 // The gateway status field that lists supported auth flows. See
-// hermes_cli/web_server.py status handler.
+// elnox_cli/web_server.py status handler.
 const NATIVE_FLOW_ID = 'native_pkce'
 
 export interface NativePkcePair {
@@ -220,9 +219,8 @@ export function parseLoopbackCallback(requestUrl: string, expectedState: string)
   return { code }
 }
 
-// Provider markers only the desktop itself assigns (portal-oauth.ts). A
-// remote gateway is untrusted, so its token responses may never carry them.
-const DESKTOP_RESERVED_PROVIDERS = new Set([CLOUD_AGENT_TOKEN_PROVIDER, PORTAL_TOKEN_PROVIDER])
+// Reserved legacy markers must not be accepted from untrusted gateway responses.
+const DESKTOP_RESERVED_PROVIDERS = new Set(['elnox-cloud-agent', 'elnox-desktop'])
 
 /**
  * Normalize a `/auth/native/token` (or refresh) JSON response into a

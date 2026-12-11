@@ -15,7 +15,7 @@ description: >-
 maintainer: anonrouter
 tier: community
 category: models
-requires_hermes: ">=0.23.5"
+requires_elnox: ">=0.23.5"
 version: "0.1.0"
 docs_url: https://github.com/anonrouter/hermes-anonrouter-plugin#readme
 capabilities:

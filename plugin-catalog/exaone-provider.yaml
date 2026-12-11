@@ -7,7 +7,7 @@ description: "Community provider for K-EXAONE 2.5 via the EXAONE API Platform. D
 maintainer: ykoh42
 tier: community
 category: models
-requires_hermes: ">=0.23.3"
+requires_elnox: ">=0.23.3"
 docs_url: https://github.com/ykoh42/exaone-integrations/tree/main/packages/hermes-exaone#readme
 version: "0.1.0"
 platforms: []

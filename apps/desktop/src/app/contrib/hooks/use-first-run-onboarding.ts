@@ -1,10 +1,9 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef } from 'react'
 
-import { cloudPrimaryRow } from '@/app/gateway/hooks/cloud-primary'
 import { leaveIntro } from '@/components/onboarding/first-run/intro'
 import { firstRunIntro } from '@/components/onboarding/first-run/kickoff'
-import type { DesktopConnectionsRegistry, HermesConnection } from '@/global'
+import type { DesktopConnectionsRegistry, ElnoxConnection } from '@/global'
 import { hasBrowserHostBootstrap, isBrowserHostedDesktop } from '@/lib/platform'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { activeGatewayRoute, dialedGatewayModeFor, isActivePrimary, useGatewayActivationEpoch } from '@/store/gateway'
@@ -30,7 +29,7 @@ import { sessionRpcOwner } from '../session-rpc-dispatcher'
 function modeForConnection(
   connectionId: null | string,
   profile: string,
-  connection: Pick<HermesConnection, 'connectionId' | 'mode'> | null,
+  connection: Pick<ElnoxConnection, 'connectionId' | 'mode'> | null,
   primaryRoute: PrimaryGatewayRoute
 ): 'local' | 'remote' | null {
   const dialed = dialedGatewayModeFor(connectionId, profile)
@@ -58,7 +57,7 @@ function modeForConnection(
 // with no Continue (only decideOnboarding arms it), for good if the registry read never lands.
 function ownerRouteMode(
   owner: SessionOwnerRoute,
-  connection: Pick<HermesConnection, 'connectionId' | 'mode'> | null,
+  connection: Pick<ElnoxConnection, 'connectionId' | 'mode'> | null,
   primaryRoute: PrimaryGatewayRoute,
   gatewayOpen: boolean
 ): 'local' | 'remote' | null {
@@ -71,7 +70,7 @@ function ownerRouteMode(
 }
 
 function resolveOnboardingTargetMode(
-  connection: Pick<HermesConnection, 'connectionId' | 'mode'> | null,
+  connection: Pick<ElnoxConnection, 'connectionId' | 'mode'> | null,
   primaryRoute: PrimaryGatewayRoute,
   focusedStoredSessionId: null | string,
   gatewayOpen: boolean,
@@ -96,7 +95,7 @@ function resolveOnboardingTargetMode(
     // Primary route survives selectionRevision races where publish(conn) was skipped. A Cloud machine
     // primary is remote before its first dial answers: the app start never waits on that dial (asleep
     // or cold-starting) to learn there is no first-run check to hold the shell for.
-    return primaryRoute.mode ?? connection?.mode ?? (cloudPrimaryRow() ? 'remote' : null)
+    return primaryRoute.mode ?? connection?.mode ?? null
   }
 
   const activeRoute = activeGatewayRoute()
@@ -128,7 +127,7 @@ export function useFirstRunOnboarding(request: OnboardingRequest, open: Onboardi
           activationEpoch
         )
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- previous processed mode detects transitions; never read as current state
+  // eslint-disable-next-line elnox-desktop/no-atom-mirrored-ref -- previous processed mode detects transitions; never read as current state
   useEffect(() => {
     if (skipByHost) {
       markOnboardingDecided()

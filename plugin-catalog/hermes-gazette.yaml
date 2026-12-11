@@ -4,12 +4,12 @@
 name: hermes-gazette
 repo: https://github.com/Blackleets/hermes-gazette
 sha: e52186dbc2c4d26a15b4d1214a5217d5aa653c90
-description: "The Hermes Gazette — a daily newspaper for the Nous Research / Hermes ecosystem. Fetches RSS/Atom/JSON feeds with a stdlib-only engine, prints only stories with a verified publication date, and renders a mobile-first newsprint edition (HTML + Markdown + JSON) readable in the dashboard, Hermes Desktop, or delivered to a phone via the gateway."
+description: "The Elnox Gazette — a daily newspaper for the Nous Research / Elnox ecosystem. Fetches RSS/Atom/JSON feeds with a stdlib-only engine, prints only stories with a verified publication date, and renders a mobile-first newsprint edition (HTML + Markdown + JSON) readable in the dashboard, Elnox Desktop, or delivered to a phone via the gateway."
 maintainer: Blackleets
 tier: community
 category: tools
 version: "0.7.2"
-requires_hermes: ">=0.21.5"
+requires_elnox: ">=0.21.5"
 platforms: [linux, macos, windows]
 docs_url: https://github.com/Blackleets/hermes-gazette
 capabilities:

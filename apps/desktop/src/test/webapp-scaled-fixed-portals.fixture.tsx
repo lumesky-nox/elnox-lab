@@ -57,7 +57,7 @@ function previewData(number: number): GithubPrPreview {
 }
 
 Object.assign(window, {
-  hermesDesktop: {
+  elnoxDesktop: {
     api: async ({ path }: { path: string }) => {
       if (path.startsWith('/api/git/github-pr')) {
         const number = Number(new URLSearchParams(path.split('?')[1]).get('number')) || 165129

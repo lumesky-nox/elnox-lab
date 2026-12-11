@@ -1,6 +1,5 @@
-import type { ConnectionRequestPayload, ConnectionUpdatePayload, GatewayEvent } from '@hermes/shared'
+import type { ConnectionRequestPayload, ConnectionUpdatePayload, GatewayEvent } from '@elnox/shared'
 
-import { applyAccountConnectionUpdate } from '@/app/capabilities/connectors/data/account-operations'
 import { abortPreviewTyping } from '@/app/chat/right-rail/preview-typing-abort'
 import { pendingClarifyToolPayload } from '@/app/session/hooks/use-session-actions/restore-pending-clarify'
 import { connectionRequestToolPayload } from '@/app/session/hooks/use-session-actions/restore-pending-connection'
@@ -163,11 +162,7 @@ export function handleInputRequestEvent(ctx: GatewayEventContext): boolean {
   }
 
   if (isConnectionUpdateEvent(event)) {
-    if (event.payload.owner.type === 'account') {
-      applyAccountConnectionUpdate(event.payload)
-
-      return true
-    }
+    if (event.payload.owner.type !== 'session') return true
 
     updateConnectionRequest(sessionId ?? null, event.payload)
 

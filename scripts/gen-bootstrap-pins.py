@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-hermes-env" python3 "$0" "$@"'
+#!/usr/bin/env -S bash -c 'exec "$BASH" "$(dirname "$0")/run-in-elnox-env" python3 "$0" "$@"'
 """Generate the bootstrap pin fragments inside the installers.
 
 The installers bootstrap uv (and, on Windows, git) BEFORE any checkout
@@ -26,10 +26,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PINS_PATH = REPO_ROOT / "pm" / "lock.json"
-
-# Standalone installers cannot read the shared mirror layout before checkout.
-sys.path.insert(0, str(REPO_ROOT))
-from pm.artifact_mirror import mirror_url
 
 BEGIN_MARK = "# --- BEGIN GENERATED: bootstrap pins (scripts/gen-bootstrap-pins.py) ---"
 END_MARK = "# --- END GENERATED: bootstrap pins ---"
@@ -92,7 +88,6 @@ def _sh_fragment(uv: dict) -> str:
         lines += [
             f"        {target})",
             f'            UV_PIN_URL="{entry["url"]}"',
-            f'            UV_PIN_MIRROR="{mirror_url(entry["sha256"])}"',
             f'            UV_PIN_SHA256="{entry["sha256"]}"',
             "            ;;",
         ]
@@ -122,7 +117,6 @@ def _ps1_fragment(uv: dict, git: dict) -> str:
         lines += [
             f'    "{target}" = @{{',
             f'        Url    = "{entry["url"]}"',
-            f'        MirrorUrl = "{mirror_url(entry["sha256"])}"',
             f'        Sha256 = "{entry["sha256"]}"',
             "    }",
         ]
@@ -137,7 +131,6 @@ def _ps1_fragment(uv: dict, git: dict) -> str:
         lines += [
             f'    "{target}" = @{{',
             f'        Url    = "{entry["url"]}"',
-            f'        MirrorUrl = "{mirror_url(entry["sha256"])}"',
             f'        Sha256 = "{entry["sha256"]}"',
             "    }",
         ]
@@ -185,7 +178,7 @@ def main() -> int:
         "scripts/install.ps1": _splice(
             REPO_ROOT / "scripts" / "install.ps1", _ps1_fragment(uv, git), args.check
         ),
-        # setup-hermes.sh deliberately holds NO fragment: it runs after a
+        # setup-elnox.sh deliberately holds NO fragment: it runs after a
         # checkout exists, so it reads the pin straight from pm/lock.json
         # at run time (the pm.sh-derived bootstrap). The fragment exists
         # only for the curl|sh / irm|iex installers that bootstrap BEFORE

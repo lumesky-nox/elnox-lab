@@ -13,7 +13,7 @@ description: >-
 maintainer: veniceai
 tier: community
 category: models
-requires_hermes: ">=0.22.6"
+requires_elnox: ">=0.22.6"
 docs_url: https://github.com/veniceai/venice-hermes-plugin#readme
 version: "1.0.0"
 capabilities:

@@ -6,7 +6,7 @@ description: "Fix broken links in the final reply: when the model rewrites a URL
 maintainer: Harry-2546
 tier: community
 category: tools
-requires_hermes: ">=0.23.0"
+requires_elnox: ">=0.23.0"
 version: "0.1.2"
 readme: true
 capabilities:

@@ -1,5 +1,3 @@
-import type { ConnectorAccountRow } from '@hermes/shared'
-
 import type { McpToolsFilter } from '@/lib/mcp-tool-filter'
 
 export type ConnectorAuthType = 'apiKey' | 'none' | 'oauth'
@@ -9,7 +7,7 @@ export type ConnectorResidency = 'hosted' | 'local'
 export type LocalServerStatus = 'error' | 'needs-auth' | 'off' | 'ok' | 'probing' | 'unknown'
 
 /** One hosted account; `disabled` marks an account a reconnect replaced. */
-export type AccountRow = ConnectorAccountRow
+export type AccountRow = { alias?: null | string; status: string }
 
 export interface HostedConnectorInput {
   accountLabel?: string
@@ -31,6 +29,7 @@ export interface HostedConnectorInput {
 }
 
 export interface LocalServerInput {
+  description?: string
   authType?: ConnectorAuthType
   canAuthenticate?: boolean
   enabled: boolean

@@ -1,3 +1,5 @@
+import { isLegacyCloudConnection } from '../../shared/src/elnox-cloud'
+
 import {
   connectionScopeKey,
   modeIsRemoteLike,
@@ -16,7 +18,7 @@ interface SshRouteConfig {
   keyPath?: string
   mode: 'ssh'
   port?: number
-  remoteHermesPath?: string
+  remoteElnoxPath?: string
   remoteProfile?: string
   user?: string
 }
@@ -77,7 +79,7 @@ function profileOverrideRoute(
   profileConfig: null | Record<string, any>,
   override: NonNullable<ReturnType<typeof profileRemoteOverride>>
 ): DesktopRemoteRoute {
-  const kind = profileConfig?.mode === 'cloud' ? 'cloud' : 'remote'
+  const kind = 'remote' as const
   const authMode = override.authMode === 'oauth' ? 'oauth' : 'token'
   const route = { ...profileConfig, kind } as StoredRoute
 
@@ -87,7 +89,6 @@ function profileOverrideRoute(
       headers: override.headers,
       kind,
       ...(override.launcher ? { launcher: override.launcher } : {}),
-      org: kind === 'cloud' ? String(profileConfig?.org || '').trim() || undefined : undefined,
       source: 'profile' as const,
       token: override.token,
       url: override.url
@@ -110,6 +111,9 @@ export function resolveDesktopRemoteRoute({
 }: DesktopRemoteRouteInput): DesktopRemoteRoute | null {
   const profileKey = connectionScopeKey(profile)
   const profileConfig = profileKey ? config.profiles?.[profileKey] : null
+  if (profileConfig && isLegacyCloudConnection(profileConfig)) {
+    return { authMode: 'token', kind: 'cloud', source: 'profile', url: String(profileConfig.url || '') }
+  }
   const sshOverride = profileSshOverride(config, profile)
 
   if (sshOverride) {
@@ -135,12 +139,15 @@ export function resolveDesktopRemoteRoute({
   const envUrl = String(env.url || '').trim()
 
   if (envUrl) {
+    if (isLegacyCloudConnection({ url: envUrl })) {
+      return { authMode: 'token', kind: 'cloud', source: 'env', url: envUrl }
+    }
     const envToken = String(env.token || '').trim()
 
     if (!envToken) {
       throw new Error(
-        'HERMES_DESKTOP_REMOTE_URL is set but HERMES_DESKTOP_REMOTE_TOKEN is not. ' +
-          'Both must be provided to connect to a remote Hermes backend.'
+        'ELNOX_DESKTOP_REMOTE_URL is set but ELNOX_DESKTOP_REMOTE_TOKEN is not. ' +
+          'Both must be provided to connect to a remote Elnox backend.'
       )
     }
 
@@ -166,14 +173,18 @@ export function resolveDesktopRemoteRoute({
     // Registry-primary fallback (#91564/#90316): "Make primary" on a
     // registered remote/cloud/ssh gateway only rewrites connections.json —
     // the v1 config.mode stays 'local'. Without this rung the primary boot
-    // resolves local and spawns a loopback `hermes serve` the desktop never
+    // resolves local and spawns a loopback `elnox serve` the desktop never
     // uses (it dials the registry primary separately): duplicated MCP sets,
     // port squat, and a respawn on every poll. A 'local' registry primary
     // still resolves null, so genuinely-local desktops are untouched.
     return resolveRegistryPrimaryRoute(registry)
   }
 
-  const kind: 'cloud' | 'remote' = config.mode === 'cloud' ? 'cloud' : 'remote'
+  if (isLegacyCloudConnection({ ...config.remote, mode: config.mode })) {
+    return { authMode: 'token', kind: 'cloud', source: 'settings', url: String(config.remote?.url || '') }
+  }
+
+  const kind = 'remote' as const
   const authMode = normAuthMode(config.remote?.authMode)
   const route = { ...config.remote, kind } as StoredRoute
 
@@ -182,7 +193,6 @@ export function resolveDesktopRemoteRoute({
       authMode,
       headers: config.remote?.headers,
       kind,
-      org: kind === 'cloud' ? String(config.remote?.org || '').trim() || undefined : undefined,
       source: 'settings' as const,
       token: config.remote?.token,
       url: String(config.remote?.url || '')
@@ -209,6 +219,10 @@ function resolveRegistryPrimaryRoute(registry: ConnectionRegistry): DesktopRemot
     return null
   }
 
+  if (isLegacyCloudConnection(entry)) {
+    return { authMode: 'token', connectionId: entry.id, kind: 'cloud', source: 'registry', url: entry.url ?? '' }
+  }
+
   if (entry.kind === 'ssh') {
     const ssh = normalizeSshConfig({ ...entry, mode: 'ssh' })
 
@@ -226,7 +240,7 @@ function resolveRegistryPrimaryRoute(registry: ConnectionRegistry): DesktopRemot
     }
   }
 
-  if (entry.kind !== 'remote' && entry.kind !== 'cloud') {
+  if (entry.kind !== 'remote') {
     return null
   }
 
@@ -241,7 +255,6 @@ function resolveRegistryPrimaryRoute(registry: ConnectionRegistry): DesktopRemot
     connectionId: entry.id,
     headers: entry.headers,
     kind: entry.kind,
-    org: entry.kind === 'cloud' ? String(entry.org || '').trim() || undefined : undefined,
     source: 'registry',
     token: entry.token,
     url

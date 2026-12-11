@@ -5,12 +5,11 @@ import { Button } from '@/components/ui/button'
 import type { DesktopConnectionsRegistry } from '@/global'
 import { useI18n } from '@/i18n'
 import { Check, Loader2 } from '@/lib/icons'
-import { $activeConnectionId, $connectionsRegistry, selectConnection } from '@/store/connections'
+import { $activeConnectionId, $connectionsRegistry } from '@/store/connections'
 import { notifyError } from '@/store/notifications'
 import { usePortalShell } from '@/store/shell-variant'
 import { clearAllSidebarSnapshots } from '@/store/sidebar-snapshot'
 
-import { CloudModePanel } from './cloud-mode-panel'
 import { ConnectionsRegistrySection } from './connections-registry'
 import { type GatewayMode, GatewayModeSection } from './gateway-mode-section'
 import { ListRow, Pill, SettingsContent } from './primitives'
@@ -33,8 +32,7 @@ function servedMode(registry: DesktopConnectionsRegistry | null, activeId: null 
 const SAVED_CONNECTIONS_POLL_MS = 5_000
 
 /**
- * Machines in the Webapp: the same Connection mode cards and Hermes Cloud view as native Desktop
- * (the serving gateway holds the Nous accounts), which host serves the page and signing out of it,
+ * Machines in the Webapp: connection mode cards, which host serves the page and signing out of it,
  * then the Saved connections list this machine keeps. Local runtime controls and logs stay native.
  */
 export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
@@ -47,12 +45,11 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
   const registry = useStore($connectionsRegistry)
   const activeConnectionId = useStore($activeConnectionId)
   const [mode, setMode] = useState<GatewayMode>(() => servedMode(registry, activeConnectionId))
-  const [connectingId, setConnectingId] = useState<null | string>(null)
 
   useEffect(() => {
     let cancelled = false
 
-    void window.hermesDesktop
+    void window.elnoxDesktop
       .getConnectionConfig(null)
       .then(config => {
         if (!cancelled) {
@@ -70,7 +67,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
   // An edit in native Desktop or another tab shows here while the page is open (the read publishes
   // what changed, which the section and the gateway switcher follow).
   useEffect(() => {
-    const list = window.hermesDesktop?.connections?.list
+    const list = window.elnoxDesktop?.connections?.list
 
     if (!list) {
       return
@@ -86,7 +83,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
     setSigningOut(true)
 
     try {
-      await window.hermesDesktop.oauthLogoutConnectionConfig(url)
+      await window.elnoxDesktop.oauthLogoutConnectionConfig(url)
       // The signed-out account's chats must not paint on the next launch.
       clearAllSidebarSnapshots()
     } catch (err) {
@@ -121,29 +118,9 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
     />
   ) : null
 
-  const switchToMachine = async (id: string) => {
-    setConnectingId(id)
-
-    try {
-      await selectConnection(id)
-    } catch (err) {
-      notifyError(err, g.cloudConnectFailed)
-    } finally {
-      setConnectingId(null)
-    }
-  }
-
   // Local is the machine serving this page (shown once, here); Remote and SSH add a saved
   // connection in place, which this machine dials for the page.
-  const modePanels: Record<GatewayMode, () => ReactNode> = {
-    cloud: () => (
-      <CloudModePanel
-        activeConnectionId={activeConnectionId}
-        connectingId={connectingId}
-        connections={registry?.connections ?? []}
-        onUse={id => void switchToMachine(id)}
-      />
-    ),
+  const modePanels: Record<Exclude<GatewayMode, 'cloud'>, () => ReactNode> = {
     local: () => (hostRow ? <SettingsCard>{hostRow}</SettingsCard> : null),
     remote: () => <ConnectionsRegistrySection compose="remote" key="remote" />,
     ssh: () => <ConnectionsRegistrySection compose="ssh" key="ssh" />
@@ -152,7 +129,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
   const modeSection = (
     <>
       <GatewayModeSection disabled={false} mode={mode} onSelect={setMode} />
-      {modePanels[mode]()}
+      {mode !== 'cloud' ? modePanels[mode]() : null}
     </>
   )
 

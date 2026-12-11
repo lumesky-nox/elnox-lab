@@ -1,8 +1,7 @@
-import { isGatewayReauthRequired } from '@hermes/shared'
+import { isGatewayReauthRequired } from '@elnox/shared'
 
 import { translateNow } from '@/i18n'
 import { WEBAPP_LAUNCH_REQUIRED } from '@/lib/browser-launch-session'
-import { type CloudSignInRequiredError, offerCloudSignInRefusal } from '@/lib/browser-transport'
 import { $desktopBoot, completeDesktopBoot, failDesktopBoot } from '@/store/boot'
 import { activeGateway, isActivePrimary } from '@/store/gateway'
 import { notify, RECOVERY_ACTIONS } from '@/store/notifications'
@@ -25,10 +24,6 @@ export function createPrimaryReauthState(options: {
   let error: string | null = null
   let cause: unknown = null
   let notified = false
-  // A Cloud machine's refused Nous login: parks every automatic redial (backoff, focus, wake) like a
-  // sign-in verdict, shows only its own prompt, and lifts on the user's explicit open (clear()).
-  let refused: CloudSignInRequiredError | null = null
-
   const sync = () => {
     if (!options.isBootCompleted() || !error) {
       return
@@ -46,7 +41,6 @@ export function createPrimaryReauthState(options: {
       error = null
       cause = null
       notified = false
-      refused = null
     },
     finishBootOverlay() {
       options.markBootCompleted()
@@ -58,26 +52,14 @@ export function createPrimaryReauthState(options: {
       }
     },
     getCauseError() {
-      if (!error) {
-        return refused
-      }
+      if (!error) return null
 
       return cause ?? Object.assign(new Error(error), { needsOauthLogin: true })
     },
-    getError: () => error ?? refused?.message ?? null,
+    getError: () => error,
     recordFailure(err: unknown): unknown {
       if (options.isCancelled()) {
         return null
-      }
-
-      // A Cloud machine's refused Nous login: its own sign-in prompt, and no more automatic redials
-      // (the user's next open or a new sign-in tries again), never the gateway's re-auth notice.
-      const refusal = offerCloudSignInRefusal(err)
-
-      if (refusal) {
-        refused = refusal
-
-        return refusal
       }
 
       if (!isGatewayReauthRequired(err)) {

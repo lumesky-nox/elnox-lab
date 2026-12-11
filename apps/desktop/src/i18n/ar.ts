@@ -114,7 +114,7 @@ export const arOverrides = {
     retry: 'حاول مرة أخرى',
     more: 'عرض المزيد',
     pinned: 'التزام تمت مراجعته',
-    snapshotHint: 'من كتالوج Hermes. لا يتصل التصفح بمستودعات المصدر مطلقًا.',
+    snapshotHint: 'من كتالوج Elnox. لا يتصل التصفح بمستودعات المصدر مطلقًا.',
     installHint: 'راجع المصدر قبل التثبيت. تسري التغييرات على الجلسات الجديدة.',
     results: (count: number) => `النتائج: ${count.toLocaleString('ar')}`,
     back: 'العودة إلى النتائج'
@@ -135,7 +135,6 @@ export const arOverrides = {
   firstRun: arFirstRun,
   externalOpenFailed: arChrome.externalOpenFailed,
   sessionImport: arConnectors.sessionImport,
-  sendDiagnostics: arDiagnostics.sendDiagnostics,
   common: arCommon.common,
   fileMenu: arChrome.fileMenu,
   boot: arBoot.boot,
@@ -195,12 +194,12 @@ export const arOverrides = {
     toolsKeys: 'مفاتيح تتيح لوكلائك استخدام أدوات خارجية، مثل البحث على الويب أو الصوت.',
     mainModel: 'النموذج الذي تبدأ به المحادثات الجديدة، ومدى عمق تفكيره.',
     behavior: 'كيف يتحدث إليك وكلاؤك وما يعرضونه في المحادثة.',
-    projectsDiscovery: 'حيث يعمل وكلاؤك على هذا الكمبيوتر، والمجلدات التي يفحصها Hermes بحثًا عن المشاريع.'
+    projectsDiscovery: 'حيث يعمل وكلاؤك على هذا الكمبيوتر، والمجلدات التي يفحصها Elnox بحثًا عن المشاريع.'
   },
   freeTier: {
     offer: {
-      heading: 'واصل مع Hermes',
-      body: 'أنت تستخدم الحصة المجانية. إذا واصلت استخدام Hermes فستبدأ بمواجهة حدود الاستخدام. سجّل الدخول بحساب Nous مجاني للحصول على حصة أكبر.',
+      heading: 'واصل مع Elnox',
+      body: 'أنت تستخدم الحصة المجانية. إذا واصلت استخدام Elnox فستبدأ بمواجهة حدود الاستخدام. سجّل الدخول بحساب Nous مجاني للحصول على حصة أكبر.',
       signIn: 'تسجيل الدخول',
       notNow: 'ليس الآن'
     }

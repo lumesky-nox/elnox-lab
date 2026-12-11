@@ -108,7 +108,7 @@ import {
 import { useComposerScope, useComposerSurfaceId } from './scope'
 import { SendTargetHint } from './send-target-hint'
 import { ComposerStatusStack } from './status-stack'
-import { SessionStatusDrawer, StatusDrawerToggle } from './status-stack/drawer'
+import { StatusDrawerContent, StatusDrawerToggle } from './status-stack/drawer'
 import { extractClipboardImageBlobs, openDirectiveScope } from './text-utils'
 import { composerTextEntryProps, touchTapFocusHandlers } from './touch-text-entry'
 import { ComposerTriggerPopover } from './trigger-popover'
@@ -131,10 +131,10 @@ import { VoiceActivity, VoicePlaybackActivity } from './voice-activity'
 function composerSurfaceMode(
   redesigned: boolean,
   hudMode: boolean,
-  labels: { classic: string; hermes: string }
+  labels: { classic: string; elnox: string }
 ): { label: string; portal: boolean; showClassicVoiceActivity: boolean } {
   if (redesigned && !hudMode) {
-    return { label: labels.hermes, portal: true, showClassicVoiceActivity: false }
+    return { label: labels.elnox, portal: true, showClassicVoiceActivity: false }
   }
 
   return { label: labels.classic, portal: false, showClassicVoiceActivity: true }
@@ -410,7 +410,7 @@ export function ChatBar({
   const setupGuide = useStore($setupGuideOnboarding)
   const touchPointer = useStore($touchPointer)
   const tapFocus = useMemo(() => (touchPointer ? touchTapFocusHandlers() : undefined), [touchPointer])
-  const hudWindowing = window.hermesDesktop?.hud?.windowing
+  const hudWindowing = window.elnoxDesktop?.hud?.windowing
   const hudNativeDrag = hudMode && hudWindowing?.nativeDrag === true
 
   const { grabbing: hudGrabbing, onPointerDown: onHudDragPointerDown } = useHudComposerDrag(hudMode && !hudNativeDrag, {
@@ -1419,7 +1419,7 @@ export function ChatBar({
 
   const surfaceMode = composerSurfaceMode(redesigned, hudMode, {
     classic: t.composer.message,
-    hermes: t.composer.messageHermes
+    elnox: t.composer.messageElnox
   })
   const inputWidthClass = composerInputWidthClassFor(redesigned, stacked)
   const blurCompositionHandlers = useEditorBlurComposition({
@@ -1525,7 +1525,7 @@ export function ChatBar({
               queue). An in-flow dock child: the dock is bottom-anchored, so it
               grows upward over the thread and the dock's own measurement covers
               it. Collapses to nothing when every status is empty. */}
-          <SessionStatusDrawer collapsed={statusDrawerCollapsed} id={statusDrawerId} sessionId={statusSessionId}>
+          <StatusDrawerContent collapsed={statusDrawerCollapsed} id={statusDrawerId}>
             <ComposerStatusStack
               onSubmit={onSubmit}
               queue={renderComposerQueueSlot({
@@ -1545,7 +1545,7 @@ export function ChatBar({
               })}
               sessionId={statusSessionId}
             />
-          </SessionStatusDrawer>
+          </StatusDrawerContent>
           <ComposerPrimitive.Root
             className={cn(
               'group/composer relative w-full overflow-visible rounded-2xl',

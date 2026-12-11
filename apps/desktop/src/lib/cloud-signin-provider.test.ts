@@ -9,7 +9,7 @@ import { $desktopOnboarding, startCloudNousSignIn } from '@/store/onboarding'
 // the windows a Nous sign-in succeeded.
 
 afterEach(() => {
-  delete (window as { hermesDesktop?: unknown }).hermesDesktop
+  delete (window as { elnoxDesktop?: unknown }).elnoxDesktop
 })
 
 const settle = (id: string) => {
@@ -20,7 +20,7 @@ const settle = (id: string) => {
 
 it("an abandoned Cloud sign-in, then another provider's success, announces nothing", () => {
   const cloudSignInDone = vi.fn()
-  ;(window as { hermesDesktop?: unknown }).hermesDesktop = {
+  ;(window as { elnoxDesktop?: unknown }).elnoxDesktop = {
     cloudSignInDone,
     onCloudSignedIn: () => () => undefined,
     onCloudSignInRequested: () => () => undefined,

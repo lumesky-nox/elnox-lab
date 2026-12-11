@@ -1,4 +1,4 @@
-import { externalUrlTarget } from '@hermes/shared'
+import { externalUrlTarget } from '@elnox/shared'
 
 import { providerDisplayName } from './model-status-label'
 
@@ -205,7 +205,7 @@ const OAUTH_ONLY_PROVIDERS: ReadonlySet<string> = new Set([
 
 const OAUTH_AUTH_ERROR_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bnot logged into nous portal\b|\bno (?:access|refresh) token found for nous portal\b/i, 'nous'],
-  [/\bno codex credentials\b|\bhermes auth add openai-codex\b/i, 'openai-codex'],
+  [/\bno codex credentials\b|\belnox auth add openai-codex\b/i, 'openai-codex'],
   [/\bno xai oauth credentials\b|\bnot logged into xai oauth\b/i, 'xai-oauth'],
   [/\bnot logged into minimax oauth\b|\bno minimax oauth credentials\b/i, 'minimax-oauth']
 ]
@@ -398,7 +398,7 @@ export interface SessionRoute {
 }
 
 // Bare `custom` is the transport class every named endpoint shares, not a route
-// (hermes_cli/runtime_provider_custom.py::is_routable_provider), so it names no
+// (elnox_cli/runtime_provider_custom.py::is_routable_provider), so it names no
 // provider to compare: the session reports the named endpoint instead.
 const comparableProvider = (provider: string | undefined): string => {
   const value = provider?.trim().toLowerCase() ?? ''
@@ -431,7 +431,7 @@ export function errorSurfaceRouteLeft(surface: ErrorSurface | null | undefined, 
   return Boolean(failedProvider && currentProvider && failedProvider !== currentProvider)
 }
 
-/** Open logs / Send diagnostics / Copy details. Off for a plan limit: it is not a fault,
+/** Open logs / Copy details. Off for a plan limit: it is not a fault,
  *  and those links would bury the actions that fix it. */
 export function errorCardShowsDiagnostics(surface: ErrorSurface | null | undefined): boolean {
   return surface?.code !== 'usage_window'
@@ -453,7 +453,7 @@ export function formatErrorDiagnostics(input: {
   const model = input.surface?.model || input.model
 
   const lines = [
-    '── Hermes error details ──',
+    '── Elnox error details ──',
     input.failedAt ? `time: ${new Date(input.failedAt * 1000).toISOString()}` : null,
     input.surface ? `layer: ${input.surface.layer}` : null,
     input.surface ? `code: ${input.surface.code}` : null,
@@ -480,23 +480,20 @@ export type ErrorActionId =
   | 'retry_at_reset'
   | 'update_api_key'
   | 'sign_in_again'
-  | 'sign_in_free_tier'
   | 'connect_provider'
   | 'switch_provider'
   | 'choose_model'
   | 'compress'
   | 'start_new_session'
   | 'edit_message'
-  | 'open_hermes_folder'
+  | 'open_elnox_folder'
   | 'continue'
   | 'open_provider_settings'
   | 'open_setup_guide_tls'
   | 'open_setup_guide_local'
   | 'open_model_settings'
   | 'switch_to_model'
-  | 'use_credits'
   | 'open_billing'
-  | 'upgrade_plan'
 
 export interface ErrorCardActions {
   primary: ErrorActionId | null
@@ -504,17 +501,16 @@ export interface ErrorCardActions {
 }
 
 export const ERROR_SETUP_GUIDE_URLS = {
-  tls: 'https://hermes-agent.nousresearch.com/docs/user-guide/security#tls-certificate-trust',
-  local: 'https://hermes-agent.nousresearch.com/docs/user-guide/local-models#using-your-own-llama-server'
+  tls: 'https://github.com/lumesky-nox/elnox-docs/blob/main/docs/user-guide/security.md#tls-certificate-trust',
+  local: 'https://github.com/lumesky-nox/elnox-docs/blob/main/docs/user-guide/local-models.md#using-your-own-llama-server'
 } as const
 
 /** Provider pages where the user fixes an account-level routing/privacy block. */
 const PROVIDER_SETTINGS_URLS: Record<string, string> = {
-  openrouter: 'https://openrouter.ai/settings/privacy',
-  nous: 'https://portal.nousresearch.com'
+  openrouter: 'https://openrouter.ai/settings/privacy'
 }
 
-/** The provider's own settings page (privacy/data policy), when Hermes knows one. */
+/** The provider's own settings page (privacy/data policy), when Elnox knows one. */
 export function providerSettingsUrl(surface?: ErrorSurface | null): string | undefined {
   return PROVIDER_SETTINGS_URLS[(surface?.provider || '').toLowerCase()]
 }
@@ -525,10 +521,10 @@ const CODE_ACTIONS: Partial<Record<ErrorCodeKey, ErrorCardActions>> = {
   content_policy_blocked: { primary: 'edit_message' },
   context_overflow: { primary: 'compress', secondary: 'start_new_session' },
   data_policy_denied: { primary: 'choose_model', secondary: 'start_new_session' },
-  disk_full: { primary: 'open_hermes_folder', secondary: 'retry' },
-  free_tier_at_capacity: { primary: 'sign_in_free_tier', secondary: 'retry' },
+  disk_full: { primary: 'open_elnox_folder', secondary: 'retry' },
+  free_tier_at_capacity: { primary: 'connect_provider', secondary: 'retry' },
   // The allowance is several limits at once, so neither the card nor Retry promises a refresh.
-  free_tier_rate_limited: { primary: 'sign_in_free_tier', secondary: 'connect_provider' },
+  free_tier_rate_limited: { primary: 'connect_provider' },
   format_error: { primary: 'switch_provider', secondary: 'start_new_session' },
   free_tier_outage: { primary: 'retry' },
   model_not_found: { primary: 'choose_model' },
@@ -549,34 +545,25 @@ const CODE_ACTIONS: Partial<Record<ErrorCodeKey, ErrorCardActions>> = {
   loop_error: { primary: 'retry', secondary: 'start_new_session' }
 }
 
-// A window plan's limit: switch to the plan's recommended model, else spend credits
-// (Use credits when Keep going is off with a balance, else Add credits via Billing).
-// An older backend sends no structured limit: Billing, or another model.
-// Once the reset has passed the allowance is back, so a plain Retry replaces the scheduled one.
+// Offer a model switch or the existing time-based retry action.
 function usageWindowActions(surface: ErrorSurface): ErrorCardActions {
   const limit = surface.usageLimit
-  const credits: ErrorActionId = limit?.credits === 'use_credits' ? 'use_credits' : 'open_billing'
-
   if (limit?.suggestions.length) {
-    return { primary: 'switch_to_model', secondary: credits }
+    return { primary: 'switch_to_model' }
   }
 
-  if (!limit) {
-    return { primary: credits, secondary: 'choose_model' }
-  }
-
-  if (surface.resetsAt === undefined) {
-    return { primary: credits }
+  if (!limit || surface.resetsAt === undefined) {
+    return { primary: 'choose_model' }
   }
 
   if (surface.resetsAt * 1000 <= Date.now()) {
-    return { primary: credits, secondary: 'retry' }
+    return { primary: 'retry' }
   }
 
   // Still ahead: Retry at the reset, unless it is too far off for a browser timer (a monthly window).
   return scheduledRetryDelayMs(surface.resetsAt) === null
-    ? { primary: credits }
-    : { primary: credits, secondary: 'retry_at_reset' }
+    ? { primary: 'choose_model' }
+    : { primary: 'retry_at_reset' }
 }
 
 /** Actions for a model server the user runs (custom endpoint or the managed local runtime). */
@@ -628,17 +615,13 @@ export function errorCardActions(surface: ErrorSurface | null | undefined): Erro
     return { primary: 'choose_model' }
   }
 
-  if (surface.code === 'data_policy_denied' && surface.freeModel) {
-    return { primary: 'upgrade_plan', secondary: 'start_new_session' }
-  }
-
   if (byCode) {
     return byCode
   }
 
-  // Signing in is free and lifts the refusal; a transient one (rate limit) can also just be retried.
+  // Old guest errors now point to independent provider setup.
   if (isFreeTierSurface(surface)) {
-    return surface.retryable ? { primary: 'sign_in_free_tier', secondary: 'retry' } : { primary: 'sign_in_free_tier' }
+    return surface.retryable ? { primary: 'connect_provider', secondary: 'retry' } : { primary: 'connect_provider' }
   }
 
   if (

@@ -12,7 +12,7 @@ description: Recallic memory provider — self-hosted long-term memory that stor
 maintainer: Recallic
 tier: community
 category: memory
-requires_hermes: ">=0.23.5"
+requires_elnox: ">=0.23.5"
 docs_url: https://github.com/Recallic/Recallic/tree/main/integrations/hermes#readme
 capabilities:
   provides_tools: []

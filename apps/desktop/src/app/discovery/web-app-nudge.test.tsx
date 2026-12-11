@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { DesktopConnectionsRegistry, DesktopRegistryConnection, HermesConnection } from '@/global'
+import type { DesktopConnectionsRegistry, DesktopRegistryConnection, ElnoxConnection } from '@/global'
 import { isSharedPreferenceKey } from '@/lib/ui-preferences/keys'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $firstTimeSplashPlace } from '@/store/first-time-splash'
@@ -21,8 +21,8 @@ import { FirstTimeSplash } from './first-time-splash'
 const copy = firstTimeCopy('en').splash
 const CLOUD = 'https://atlas.agents.nousresearch.com'
 
-function live(patch: Partial<HermesConnection>): HermesConnection {
-  return { baseUrl: 'http://127.0.0.1:9119', mode: 'local', token: '', wsUrl: '', logs: [], ...patch } as HermesConnection
+function live(patch: Partial<ElnoxConnection>): ElnoxConnection {
+  return { baseUrl: 'http://127.0.0.1:9119', mode: 'local', token: '', wsUrl: '', logs: [], ...patch } as ElnoxConnection
 }
 
 function entry(patch: Partial<DesktopRegistryConnection> & Pick<DesktopRegistryConnection, 'id' | 'kind'>) {
@@ -52,9 +52,9 @@ let openExternal: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   window.localStorage.clear()
-  delete window.document.documentElement.dataset.hermesDesktopHost
+  delete window.document.documentElement.dataset.elnoxDesktopHost
   openExternal = vi.fn(() => Promise.resolve())
-  vi.stubGlobal('hermesDesktop', { openExternal })
+  vi.stubGlobal('elnoxDesktop', { openExternal })
   $webAppNudgeDismissed.set(false)
   $firstTimeSplashPlace.set(null)
   $connection.set(live({}))
@@ -65,7 +65,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  delete window.document.documentElement.dataset.hermesDesktopHost
+  delete window.document.documentElement.dataset.elnoxDesktopHost
 })
 
 describe('which cloud machine the nudge opens', () => {
@@ -176,7 +176,7 @@ describe('the Web app nudge on the Welcome screen', () => {
   })
 
   it('stays hidden inside the browser-hosted Webapp', () => {
-    window.document.documentElement.dataset.hermesDesktopHost = 'browser'
+    window.document.documentElement.dataset.elnoxDesktopHost = 'browser'
     $connection.set(live({ baseUrl: CLOUD, mode: 'remote', remoteKind: 'cloud' }))
     renderSplash()
 

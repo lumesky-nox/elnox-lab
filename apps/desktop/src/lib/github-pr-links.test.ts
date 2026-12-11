@@ -120,14 +120,14 @@ describe('loadGithubPrPreview', () => {
     setApiRequestProfile(null)
     __resetGithubPrPreviewCache()
     api = vi.fn()
-    Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: { api }, writable: true })
+    Object.defineProperty(window, 'elnoxDesktop', { configurable: true, value: { api }, writable: true })
   })
 
   afterEach(() => {
     setApiRequestLocalMode(false)
     setApiRequestConnection(null)
     setApiRequestProfile(null)
-    Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: undefined, writable: true })
+    Object.defineProperty(window, 'elnoxDesktop', { configurable: true, value: undefined, writable: true })
     vi.useRealTimers()
   })
 
@@ -405,7 +405,7 @@ describe('loadGithubPrPreview', () => {
   })
 
   it('does not call anything without a bridge', async () => {
-    Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: undefined, writable: true })
+    Object.defineProperty(window, 'elnoxDesktop', { configurable: true, value: undefined, writable: true })
     expect(await loadGithubPrPreview(ref)).toEqual({ retryable: false, status: 'error' })
   })
 

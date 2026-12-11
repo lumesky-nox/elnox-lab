@@ -12,7 +12,7 @@ import { type ComponentProps, type FC, type ReactNode, use, useEffect, useMemo, 
 import { useSessionView } from '@/app/chat/session-view'
 import { CatalogInstallTool } from '@/components/assistant-ui/catalog-install-tool'
 import { ClarifyTool } from '@/components/assistant-ui/clarify'
-import { ConnectorExecution, ConnectorTool } from '@/components/assistant-ui/connector-tool'
+import { ConnectorExecution } from '@/components/assistant-ui/connector-tool'
 import { MarkdownText, MarkdownTextContent } from '@/components/assistant-ui/markdown-text'
 import { McpSetupTool } from '@/components/assistant-ui/mcp-setup-tool'
 import { SetupBeatTool } from '@/components/assistant-ui/setup-beat/setup-beat-tool'
@@ -129,7 +129,7 @@ const SetupBeatToolPart: FC<TimelineToolCallProps> = props => {
 }
 
 const ConnectionsToolPart: FC<TimelineToolCallProps> = props =>
-  mcpTargets(props.toolName, props.args).length > 0 ? <McpSetupTool {...props} /> : <ConnectorTool {...props} />
+  mcpTargets(props.toolName, props.args).length > 0 ? <McpSetupTool {...props} /> : <ToolFallback {...props} />
 
 const TOOL_CARDS: Record<CardToolName, FC<TimelineToolCallProps>> = {
   clarify: ClarifyToolPart,

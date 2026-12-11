@@ -14,16 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agent.image_gen_provider import ImageGenProvider
-from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER
+from tools.tool_backend_helpers import NOUS_MANAGED_PROVIDER, read_selection, retired_managed_selection_error
 
 logger = logging.getLogger(__name__)
 
 # Providers that can ground generation on a reference image, in preference order.
-# OpenRouter/Nous run a quality-first model chain and may fall back depending on
-# account access, so fidelity can vary by configured backend.
-_REF_CAPABLE = ("nous", "openai", "openai-codex", "openrouter", "krea")
+_REF_CAPABLE = ("openai", "openai-codex", "openrouter", "krea")
 # Friendly display label per reference-capable provider (desktop pet-gen picker).
-_PROVIDER_LABELS = {"nous": "Nous Portal", "openrouter": "OpenRouter", "openai": "OpenAI", "openai-codex": "OpenAI (Codex)", "krea": "Krea"}
+_PROVIDER_LABELS = {"openrouter": "OpenRouter", "openai": "OpenAI", "openai-codex": "OpenAI (Codex)", "krea": "Krea"}
 
 
 class GenerationError(RuntimeError):
@@ -32,7 +30,7 @@ class GenerationError(RuntimeError):
 
 @dataclass(frozen=True)
 class SpriteProvider:
-    """Logical provider choice, the backend serving it, and a model only a managed redirect pins."""
+    """Logical provider choice and the backend serving it."""
 
     name: str
     provider: ImageGenProvider
@@ -42,7 +40,7 @@ class SpriteProvider:
 
 def _discover() -> None:
     try:
-        from hermes_cli.plugins import _ensure_plugins_discovered
+        from elnox_cli.plugins import _ensure_plugins_discovered
 
         _ensure_plugins_discovered()
     except Exception as exc:
@@ -57,49 +55,26 @@ def _available(name: str):
     return provider if provider is not None and provider.is_available() else None
 
 
-def _managed_krea_model() -> str | None:
-    """The stored native Krea id when the stored selection routes to the Krea gateway (a managed
-    ``nous`` pick, or no provider set), else ``None``."""
-    from plugins.image_gen._common import load_image_gen_config
-    from tools.image_generation_managed import KREA, managed_route
-
-    cfg = load_image_gen_config()
-    model = cfg.get("model")
-    if not isinstance(model, str) or managed_route(cfg.get("provider"), model) != KREA:
-        return None
-    return model.strip()
-
-
 def _candidate(name: str) -> SpriteProvider | None:
-    """The sprite backend for the logical choice *name*, or ``None`` when it cannot serve.
-
-    Nous Subscription is one choice spanning several gateways: a native Krea id under it goes to the
-    Krea backend (the Portal 404s on it), pinned so ``KREA_IMAGE_MODEL`` cannot swap the model, as the
-    image tool's managed route does; with Krea unavailable, Nous cannot serve. Every other choice keeps
-    its own model resolution (env override, ``image_gen.<provider>.model``): the top-level
-    ``image_gen.model`` may be another backend's id.
-    """
-    if (provider := _available(name)) is None:
-        return None
-    if name == NOUS_MANAGED_PROVIDER and (model := _managed_krea_model()):
-        krea = _available("krea")
-        return None if krea is None else SpriteProvider(name=name, provider=krea, supports_references=True, model=model)
-    return SpriteProvider(name=name, provider=provider, supports_references=True)
+    provider = _available(name)
+    return SpriteProvider(name=name, provider=provider, supports_references=True) if provider else None
 
 
 def resolve_provider(*, require_references: bool = True, prefer: str | None = None) -> SpriteProvider:
     """Pick the image provider for sprite work.
 
-    Preference: ``HERMES_PET_IMAGE_PROVIDER`` (QA override, unknown values ignored),
+    Preference: ``ELNOX_PET_IMAGE_PROVIDER`` (QA override, unknown values ignored),
     then *prefer* (desktop picker), then the active provider, then the first available
-    — each only if ref-capable and configured (Nous with a native Krea model only while the
-    Krea backend is available). With *require_references* off, any available active
-    provider is accepted (prompt-only base drafts).
+    — each only if ref-capable and configured. A retired managed pin never
+    falls through to a direct provider. With *require_references* off, the
+    active provider may also be used for prompt-only drafts.
     """
+    forced = os.environ.get("ELNOX_PET_IMAGE_PROVIDER", "").strip().lower()
+    if NOUS_MANAGED_PROVIDER in (read_selection("image_gen"), forced, prefer):
+        raise GenerationError(retired_managed_selection_error("image_gen"))
     _discover()
     from agent.image_gen_registry import get_active_provider
 
-    forced = os.environ.get("HERMES_PET_IMAGE_PROVIDER", "").strip().lower()
     for name in (forced, prefer):
         if name in _REF_CAPABLE and (sprite := _candidate(name)) is not None:
             return sprite
@@ -113,20 +88,12 @@ def resolve_provider(*, require_references: bool = True, prefer: str | None = No
     for name in _REF_CAPABLE:
         if (sprite := _candidate(name)) is not None:
             return sprite
-    # The scan above found Nous unable to serve; when it is configured, that means its Krea model
-    # lacks the Krea backend. Raised before the prompt-only fallback, which would send the Krea id
-    # to another backend (FAL swaps in its default model; the Portal 404s on it).
-    if _available(NOUS_MANAGED_PROVIDER) is not None:
-        raise GenerationError(
-            "The selected Nous image model needs the Krea gateway, but that backend is "
-            "unavailable. Check Nous Subscription under `hermes tools` → Image Generation."
-        )
     if not require_references and active is not None and active.is_available():
         return SpriteProvider(name=getattr(active, "name", "unknown"), provider=active, supports_references=False)
     raise GenerationError(
         "Pet generation needs an image backend that supports reference images. "
-        "Open `hermes tools` → Image Generation and configure Nous Portal, "
-        "OpenRouter, or OpenAI (gpt-image-2) with an API key."
+        "Open `elnox tools` → Image Generation and configure "
+        "OpenRouter or OpenAI (gpt-image-2) with an API key."
     )
 
 
@@ -185,7 +152,7 @@ def generate(
 
     refs = [str(p) for p in (reference_images or [])]
 
-    # Providers disagree on the ref kwarg name: our OpenRouter/Nous backends read
+    # Providers disagree on the ref kwarg name: our OpenRouter backend read
     # ``reference_images``, OpenAI's gpt-image-2 reads ``reference_image_urls``.
     # Send both; each ignores the other.
     ref_kwargs = {"reference_images": refs, "reference_image_urls": refs} if refs else {}

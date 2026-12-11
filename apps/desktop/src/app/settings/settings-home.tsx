@@ -43,7 +43,7 @@ import { type SettingsHomeRowId, useSettingsHomeCopy } from './settings-home-cop
 
 /** The one-time "these settings apply to every agent" note stays dismissed across launches. */
 export const $settingsHomeBannerDismissed = persistentAtom(
-  'hermes.desktop.settingsHomeBannerDismissed',
+  'elnox.desktop.settingsHomeBannerDismissed',
   false,
   Codecs.bool
 )

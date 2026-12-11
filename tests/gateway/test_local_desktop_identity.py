@@ -37,16 +37,16 @@ async def _connect(tmp_path, monkeypatch, *, native=True, config=None):
     from gateway.session_controls import AuthorityConnection
     from tui_gateway import server
 
-    home = tmp_path / ".hermes"
+    home = tmp_path / ".elnox"
     home.mkdir()
     if config:
         (home / "config.yaml").write_text(config, encoding="utf-8")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    monkeypatch.setattr(server, "_hermes_home", str(home))
+    monkeypatch.setenv("ELNOX_HOME", str(home))
+    monkeypatch.setattr(server, "_elnox_home", str(home))
     monkeypatch.setattr(server, "_db", None)
-    monkeypatch.setattr("gateway.run._hermes_home", home)
-    for name in ("HERMES_DESKTOP", "HERMES_DASHBOARD_SESSION_TOKEN"):
+    monkeypatch.setattr("gateway.run._elnox_home", home)
+    for name in ("ELNOX_DESKTOP", "ELNOX_DASHBOARD_SESSION_TOKEN"):
         monkeypatch.delenv(name, raising=False)
     store = SessionStore(home / "sessions", GatewayConfig())
     runner = SimpleNamespace(_session_db=store.persistence, session_store=store, _draining=False, adapters={},
@@ -90,7 +90,7 @@ async def test_a_fresh_install_is_offered_onboarding_once_the_desktop_says_it_is
         assert server_requests.answers_requests(conn.transport)
 
         after = await _request(conn, 4, "onboarding.state", {"assume_fresh": True})
-        assert after["result"]["run"] is True and after["result"]["eligible"] is True, after
+        assert after["result"]["run"] is True and after["result"]["eligible"] is False, after
     finally:
         await conn.connection.close()
 
@@ -115,7 +115,7 @@ async def test_a_desktop_chat_runs_its_turns_as_work_for_the_local_desktop(tmp_p
     from contextlib import nullcontext
     from gateway.session_local_recovery import local_source
     from gateway.session_policy import local_desktop_turn
-    from hermes_cli.anon_auth import on_local_desktop_backend
+    from elnox_cli.anon_auth import on_local_desktop_backend
 
     conn = await _connect(tmp_path, monkeypatch,
                           config="model:\n  provider: openrouter\n  default: anthropic/claude-sonnet-4\n")
@@ -142,7 +142,7 @@ async def test_a_desktop_chat_runs_its_turns_as_work_for_the_local_desktop(tmp_p
 async def test_a_trial_users_desktop_chat_runs_on_the_free_model(tmp_path, monkeypatch):
     """A claimed welcome trial and no configured model: the chat freezes the free model instead of
     no model at all (a launch policy with no model can never be restored)."""
-    from hermes_cli import anon_auth
+    from elnox_cli import anon_auth
     guest = {"auth_method": anon_auth.ANON_AUTH_METHOD, anon_auth.WELCOME_CLAIM_FLAG: True}
     monkeypatch.setattr(anon_auth, "current_nous_state", lambda *a, **k: guest)
     conn = await _connect(tmp_path, monkeypatch)
@@ -162,29 +162,14 @@ async def test_a_trial_users_desktop_chat_runs_on_the_free_model(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_launch_claims_the_trial_and_opens_onboarding_on_it(tmp_path, monkeypatch):
-    """The whole first launch: the claim mints the guest, and the chat it opens runs on the free model."""
-    from hermes_cli import anon_auth, welcome_trial
-    state = {}
-    guest = {"auth_method": anon_auth.ANON_AUTH_METHOD, anon_auth.WELCOME_CLAIM_FLAG: True}
-
-    def claim(**kwargs):
-        if welcome_trial.claim_blocker(assume_fresh=kwargs.get("assume_fresh", False)):
-            return None
-        state.update(guest)
-        return dict(guest)
-
-    monkeypatch.setattr(anon_auth, "current_nous_state", lambda *a, **k: dict(state) if state else None)
-    monkeypatch.setattr(welcome_trial, "claim_desktop_free_tier", claim)
-    monkeypatch.setattr(welcome_trial, "_has_nous_identity", lambda: bool(state))
+async def test_a_fresh_launch_without_a_provider_leaves_onboarding_due(tmp_path, monkeypatch):
     conn = await _connect(tmp_path, monkeypatch)
     try:
         await _request(conn, 1, "client.capabilities", {"desktop_local": True})
-        started = await _request(conn, 2, "onboarding.start",
-                                 {"fresh_launch": True, "assume_fresh": True, "facts_source": "local", "locale": "en"})
-        assert "result" in started, started
-        resumed = await _request(conn, 3, "session.resume", {"session_id": started["result"]["stored_session_id"]})
-        assert "error" not in resumed, resumed
+        started = await _request(conn, 2, "onboarding.start", {"fresh_launch": True})
+        assert started["error"]["code"] == 5080, started
+        state = await _request(conn, 3, "onboarding.state", {})
+        assert state["result"]["run"] and state["result"]["session_id"] is None
     finally:
         await conn.connection.close()
 
@@ -192,7 +177,7 @@ async def test_a_fresh_launch_claims_the_trial_and_opens_onboarding_on_it(tmp_pa
 @pytest.mark.asyncio
 async def test_a_trial_users_desktop_chat_can_be_created_and_resumed(tmp_path, monkeypatch):
     """An explicitly claimed trial supplies the model for a normal resumable Desktop chat."""
-    from hermes_cli import anon_auth
+    from elnox_cli import anon_auth
     guest = {"auth_method": anon_auth.ANON_AUTH_METHOD, anon_auth.WELCOME_CLAIM_FLAG: True}
     monkeypatch.setattr(anon_auth, "current_nous_state", lambda *a, **k: guest)
     conn = await _connect(tmp_path, monkeypatch)
@@ -211,7 +196,7 @@ async def test_a_trial_users_desktop_chat_can_be_created_and_resumed(tmp_path, m
 
 @pytest.mark.asyncio
 async def test_the_first_local_desktop_connection_runs_the_desktop_boot_work(tmp_path, monkeypatch):
-    from hermes_cli import anon_auth, free_tier_bootstrap, onboarding_run
+    from elnox_cli import anon_auth, free_tier_bootstrap, onboarding_run
     from tui_gateway import server
     seen = []
     monkeypatch.setattr(onboarding_run, "latch_first_install", lambda: seen.append(anon_auth.on_local_desktop_backend()))
@@ -233,24 +218,24 @@ def test_the_desktop_boot_work_runs_for_the_launch_profile_whichever_profile_con
     gateway a Desktop connection runs in its own profile's scope, so a first connection for another
     profile must not build the launch record from that profile's home."""
     from agent import secret_scope
-    from hermes_cli import free_tier_bootstrap, onboarding_run
-    from hermes_constants import get_hermes_home, get_process_hermes_home, set_hermes_home_override
+    from elnox_cli import free_tier_bootstrap, onboarding_run
+    from elnox_constants import get_elnox_home, get_process_elnox_home, set_elnox_home_override
     from tui_gateway import server
-    launch = get_process_hermes_home()
+    launch = get_process_elnox_home()
     secondary = tmp_path / "profiles" / "work"
     secondary.mkdir(parents=True)
     seen = []
-    monkeypatch.setattr(onboarding_run, "latch_first_install", lambda: seen.append(get_hermes_home()))
+    monkeypatch.setattr(onboarding_run, "latch_first_install", lambda: seen.append(get_elnox_home()))
     monkeypatch.setattr(server, "_local_desktop_boot_started", False)
     monkeypatch.setattr(secret_scope, "_MULTIPLEX_ACTIVE", True)
     free_tier_bootstrap.reset_for_tests()
-    token = set_hermes_home_override(secondary)
+    token = set_elnox_home_override(secondary)
     try:
         server.begin_local_desktop_boot()
         assert free_tier_bootstrap.wait_for_record(timeout=20) is not None
     finally:
-        from hermes_constants import reset_hermes_home_override
-        reset_hermes_home_override(token)
+        from elnox_constants import reset_elnox_home_override
+        reset_elnox_home_override(token)
         free_tier_bootstrap.reset_for_tests()
     assert seen == [launch]
 
@@ -263,7 +248,7 @@ async def test_an_exact_create_retry_from_a_socket_not_yet_declared_local_resume
     from contextlib import nullcontext
     from gateway.session_local_recovery import local_source
     from gateway.session_policy import local_desktop_turn
-    from hermes_cli.anon_auth import on_local_desktop_backend
+    from elnox_cli.anon_auth import on_local_desktop_backend
 
     conn = await _connect(tmp_path, monkeypatch,
                           config="model:\n  provider: openrouter\n  default: anthropic/claude-sonnet-4\n")
@@ -292,7 +277,7 @@ async def test_an_exact_create_retry_from_a_socket_not_yet_declared_local_resume
 async def test_a_chat_opened_on_the_trial_moves_to_the_provider_the_user_connects(tmp_path, monkeypatch):
     """A trial-only chat runs on the free model; once the user connects a real provider, the same
     chat's next turn runs on that provider's model instead of asking a paid route for nous/welcome."""
-    from hermes_cli import anon_auth
+    from elnox_cli import anon_auth
     from gateway.session_policy import restore_policy
     guest = {"auth_method": anon_auth.ANON_AUTH_METHOD, anon_auth.WELCOME_CLAIM_FLAG: True}
     monkeypatch.setattr(anon_auth, "current_nous_state", lambda *a, **k: guest)
@@ -317,8 +302,8 @@ async def test_a_chat_opened_on_the_trial_moves_to_the_provider_the_user_connect
 async def test_a_desktop_boot_that_could_not_record_the_install_tries_again_on_the_next_connection(
         tmp_path, monkeypatch):
     """The gateway outlives app launches. A first boot whose install record failed (a locked
-    config.yaml) is retried when the Desktop next connects, as the per-launch ``hermes serve`` did."""
-    from hermes_cli import free_tier_bootstrap, onboarding_run
+    config.yaml) is retried when the Desktop next connects, as the per-launch ``elnox serve`` did."""
+    from elnox_cli import free_tier_bootstrap, onboarding_run
     from tui_gateway import server
     attempts = []
 
@@ -353,7 +338,7 @@ async def test_a_desktop_chat_saved_before_the_mark_moved_still_resumes_and_runs
     from gateway.session_local import publish_local_policy
     from gateway.session_local_recovery import local_source
     from gateway.session_policy import local_desktop_turn
-    from hermes_cli.anon_auth import on_local_desktop_backend
+    from elnox_cli.anon_auth import on_local_desktop_backend
 
     conn = await _connect(tmp_path, monkeypatch,
                           config="model:\n  provider: openrouter\n  default: anthropic/claude-sonnet-4\n")

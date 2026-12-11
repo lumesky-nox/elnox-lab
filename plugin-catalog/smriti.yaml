@@ -8,7 +8,7 @@ description: >-
 maintainer: vn-envy
 tier: community
 category: memory
-requires_hermes: ">=0.23.0"
+requires_elnox: ">=0.23.0"
 version: "0.1.0"
 platforms: [macos]
 capabilities:

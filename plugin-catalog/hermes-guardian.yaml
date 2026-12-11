@@ -7,19 +7,19 @@ version: "0.2.0"
 maintainer: "Oluseyix"
 tier: community
 category: tools
-requires_hermes: ">=0.23.1"
+requires_elnox: ">=0.23.1"
 platforms: [linux, macos]
 readme: true
 description: >-
-  Deterministic allow/approve/block policies for Hermes tool calls, with read-only
+  Deterministic allow/approve/block policies for Elnox tool calls, with read-only
   Policy Lab regression simulation and operator-reviewed policy proposals. Exact tool-name
   rules, explicit protected local paths, a deliberately limited shell grammar,
   and payload-free persistent decision audits. Unknown tools default to block;
   ambiguous recognized-tool arguments, invalid policy, and audit failures block.
-  Uses the public pre_tool_call hook and native Hermes approval directives.
-  Disclosure: reads its own settings through Hermes and filesystem metadata and
+  Uses the public pre_tool_call hook and native Elnox approval directives.
+  Disclosure: reads its own settings through Elnox and filesystem metadata and
   symlink targets for path comparisons; writes redacted JSONL under the active
-  profile's plugin-data/hermes-guardian directory. No protected file-content reads,
+  profile's plugin-data/elnox-guardian directory. No protected file-content reads,
   enforcement-hook network calls, subprocesses, model calls, credential storage, telemetry,
   core overrides, or self-updater. The operator CLI optionally uses public ctx.llm
   structured generation, sending instructions and policy paths to the configured

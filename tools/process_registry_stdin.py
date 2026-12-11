@@ -14,7 +14,7 @@ import threading
 import weakref
 from dataclasses import dataclass, field
 
-from hermes_platform.host.facts import os_family
+from elnox_platform.host.facts import os_family
 
 try:
     import termios

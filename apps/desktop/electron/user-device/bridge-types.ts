@@ -1,4 +1,4 @@
-// window.hermesDesktop.userDevice: the preload surface over hermes:user-device:*.
+// window.elnoxDesktop.userDevice: the preload surface over elnox:user-device:*.
 import type {
   DeviceAuthorizeRequestParams,
   DeviceAuthorizeResult,

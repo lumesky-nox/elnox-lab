@@ -1,4 +1,3 @@
-import { isGatewayReauthRequired } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -10,24 +9,16 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { DesktopConnectionConfigInput } from '@/global'
 import { useI18n } from '@/i18n'
-import { reestablishCloudAgentSession } from '@/lib/cloud-agent-session'
 import { hostHas } from '@/lib/host-capabilities'
 import { AlertCircle, FileText, Globe, Loader2 } from '@/lib/icons'
 import { coerceRemoteUrlScheme } from '@/lib/remote-url'
 import { cn } from '@/lib/utils'
-import {
-  $activeConnectionId,
-  $connectionsRegistry,
-  refreshConnectionsRegistry,
-  selectConnection
-} from '@/store/connections'
+import { $connectionsRegistry, refreshConnectionsRegistry } from '@/store/connections'
 import { managedUpdatesSupported } from '@/store/managed-updates'
 import { notify, notifyError, readableError } from '@/store/notifications'
 import { requestRoute } from '@/store/recovery-requests'
 import { usePortalShell } from '@/store/shell-variant'
 
-import { CloudModePanel } from './cloud-mode-panel'
-import { CloudSignInPendingRow } from './cloud-sign-in-pending'
 import { ConnectionsRegistrySection } from './connections-registry'
 import { CONTROL_TEXT } from './constants'
 import { GatewayAutostartSetting, useGatewayAutostartShown } from './gateway-autostart-setting'
@@ -66,7 +57,7 @@ export interface GatewaySettingsState {
   sshUser: string
   sshPort: number | null
   sshKeyPath: string
-  sshRemoteHermesPath: string
+  sshRemoteElnoxPath: string
   sshRemoteProfile: string
 }
 
@@ -87,7 +78,7 @@ const EMPTY_STATE: GatewaySettingsState = {
   sshUser: '',
   sshPort: null,
   sshKeyPath: '',
-  sshRemoteHermesPath: '',
+  sshRemoteElnoxPath: '',
   sshRemoteProfile: ''
 }
 
@@ -101,10 +92,6 @@ export function normalizeGatewaySettingsState(
   const defined = Object.fromEntries(Object.entries(config).filter(([, value]) => value != null))
 
   return { ...EMPTY_STATE, ...defined }
-}
-
-export function savedCloudConnectionUrl(config: Pick<GatewaySettingsState, 'mode' | 'remoteUrl'>): string {
-  return config.mode === 'cloud' ? config.remoteUrl.trim().replace(/\/+$/, '').toLowerCase() : ''
 }
 
 interface GatewaySettingsProps {
@@ -216,7 +203,7 @@ interface GatewayConnectionActionsProps {
   testing: boolean
 }
 
-/** Test/Save under the connection form. Cloud connects from the agent picker, so it has none. */
+/** Test/Save under the connection form. */
 function GatewayConnectionActions({
   embedded,
   envOverride,
@@ -284,7 +271,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
     host: 'settings',
     enabled: !loading && state.mode === 'remote',
     beforeOAuthLogin: async (payload: DesktopConnectionConfigInput): Promise<void> => {
-      await window.hermesDesktop.saveConnectionConfig(payload)
+      await window.elnoxDesktop.saveConnectionConfig(payload)
     },
     onNotice: notify
   })
@@ -298,8 +285,6 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
   const saveOwner = useRef<number | null>(null)
   const signingSeq = useRef(0)
   const contextSeq = useRef(0)
-  const registry = useStore($connectionsRegistry)
-  const activeConnectionId = useStore($activeConnectionId)
 
   useEffect(() => {
     void refreshConnectionsRegistry().catch(err => notifyError(err, g.failedLoad))
@@ -327,15 +312,9 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
   // so confirm resumes the right one.
   const [plainTextConfirm, setPlainTextConfirm] = useState<null | { apply: boolean }>(null)
 
-  // --- Hermes Cloud (cloud mode) state ---
-  // Accounts and machines live on the gateway (CloudModePanel); this page keeps only the saved-row
-  // switch and its re-auth: a pending browser sign-in and which row is mid-connect.
-  const [cloudBrowserPending, setCloudBrowserPending] = useState(false)
-  const [cloudConnectingId, setCloudConnectingId] = useState<null | string>(null)
-
   useEffect(() => {
     let cancelled = false
-    const desktop = window.hermesDesktop
+    const desktop = window.elnoxDesktop
 
     if (!desktop?.getConnectionConfig) {
       setLoading(false)
@@ -371,64 +350,6 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
   // prefers a fresh probe result over the saved value.
   const trimmedUrl = coerceRemoteUrlScheme(state.remoteUrl)
 
-  // A saved cloud connection's gateway session can lapse while the app sits
-  // on a local-primary device — the dial then rejects with a reauth-shaped
-  // error whose copy points here ("Open Settings → Gateway and sign in
-  // again"), yet nothing else in Settings re-authenticates a cloud row. Run
-  // the one recovery that exists for this state — drop the lapsed bearer,
-  // ensure the portal session (browser sign-in, with Copy link / Cancel while
-  // pending), exchange for the agent — then retry the switch once. A cancelled
-  // browser sign-in ends quietly; everything else stays a plain failed switch.
-  const selectSavedCloudWithReauth = async (id: string, dashboardUrl?: string) => {
-    try {
-      await selectConnection(id)
-    } catch (error) {
-      if (!isGatewayReauthRequired(error)) {
-        throw error
-      }
-
-      const desktop = window.hermesDesktop
-
-      // Cloud registry URLs are the persisted agent dashboardUrl. Keep saved
-      // rows usable without discovery, but never run the cascade against ''.
-      if (!desktop?.cloud || !dashboardUrl) {
-        throw error
-      }
-
-      const outcome = await reestablishCloudAgentSession(desktop, dashboardUrl, {
-        onBrowserSignIn: setCloudBrowserPending
-      })
-
-      if (outcome === 'cancelled') {
-        return
-      }
-
-      if (outcome !== 'connected') {
-        notify({
-          kind: 'warning',
-          title: t.boot.failure.signInIncompleteTitle,
-          message: t.boot.failure.browserSignInIncompleteMessage
-        })
-
-        throw error
-      }
-
-      await selectConnection(id)
-    }
-  }
-
-  const activateSavedCloud = async (id: string, dashboardUrl?: string) => {
-    setCloudConnectingId(id)
-
-    try {
-      await selectSavedCloudWithReauth(id, dashboardUrl)
-    } catch (err) {
-      notifyError(err, g.cloudConnectFailed)
-    } finally {
-      setCloudConnectingId(null)
-    }
-  }
-
   useEffect(() => {
     // One-directional: a saved host that isn't in the suggestions must render
     // the free-text input (rehydration). Never force custom OFF here — that
@@ -441,12 +362,12 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
   }, [state.sshHost, sshHostSuggestions])
 
   useEffect(() => {
-    if (state.mode !== 'ssh' || !window.hermesDesktop?.sshConfigHosts) {
+    if (state.mode !== 'ssh' || !window.elnoxDesktop?.sshConfigHosts) {
       return
     }
 
     let cancelled = false
-    void window.hermesDesktop
+    void window.elnoxDesktop
       .sshConfigHosts()
       .then(result => {
         if (!cancelled) {
@@ -462,7 +383,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
     return () => void (cancelled = true)
   }, [state.mode])
 
-  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- monotonic request-sequence counters, not an atom mirror
+  // eslint-disable-next-line elnox-desktop/no-atom-mirrored-ref -- monotonic request-sequence counters, not an atom mirror
   useEffect(() => {
     contextSeq.current += 1
     sshTestSeq.current += 1
@@ -478,7 +399,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
     state.sshUser,
     state.sshPort,
     state.sshKeyPath,
-    state.sshRemoteHermesPath,
+    state.sshRemoteElnoxPath,
     state.sshRemoteProfile
   ])
 
@@ -499,7 +420,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
           sshUser: state.sshUser.trim(),
           sshPort: state.sshPort,
           sshKeyPath: state.sshKeyPath.trim(),
-          sshRemoteHermesPath: state.sshRemoteHermesPath.trim(),
+          sshRemoteElnoxPath: state.sshRemoteElnoxPath.trim(),
           // A blank clears an existing remote-profile mapping.
           sshRemoteProfile: state.sshRemoteProfile.trim()
         }),
@@ -523,8 +444,8 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
 
     try {
       const next = apply
-        ? await window.hermesDesktop.applyConnectionConfig(payload(allowPlainTextToken))
-        : await window.hermesDesktop.saveConnectionConfig(payload(allowPlainTextToken))
+        ? await window.elnoxDesktop.applyConnectionConfig(payload(allowPlainTextToken))
+        : await window.elnoxDesktop.saveConnectionConfig(payload(allowPlainTextToken))
 
       if (seq !== saveSeq.current) {
         return
@@ -552,7 +473,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
 
       const errors = {
         'auth-failed': g.sshErrAuth,
-        'hermes-not-found': g.sshErrNotInstalled,
+        'elnox-not-found': g.sshErrNotInstalled,
         'host-key-changed': g.sshErrHostKey,
         'interactive-auth': g.sshErrInteractiveAuth,
         timeout: g.sshErrTimeout,
@@ -601,14 +522,14 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
   }
 
   const resolveSshHost = async (host: string) => {
-    if (!host || !window.hermesDesktop?.sshResolveHost) {
+    if (!host || !window.elnoxDesktop?.sshResolveHost) {
       return
     }
 
     const seq = ++sshResolveSeq.current
 
     try {
-      const resolved = await window.hermesDesktop.sshResolveHost(host)
+      const resolved = await window.elnoxDesktop.sshResolveHost(host)
 
       if (seq !== sshResolveSeq.current) {
         return
@@ -646,7 +567,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
     setLastTest(null)
 
     try {
-      const result = await window.hermesDesktop.testConnectionConfig(payload())
+      const result = await window.elnoxDesktop.testConnectionConfig(payload())
 
       if (seq !== sshTestSeq.current) {
         return
@@ -655,7 +576,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
       if (!result.reachable) {
         const errors = {
           'auth-failed': g.sshErrAuth,
-          'hermes-not-found': g.sshErrNotInstalled,
+          'elnox-not-found': g.sshErrNotInstalled,
           'host-key-changed': g.sshErrHostKey,
           'interactive-auth': g.sshErrInteractiveAuth,
           timeout: g.sshErrTimeout,
@@ -698,7 +619,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
     )
   }
 
-  if (!window.hermesDesktop?.getConnectionConfig) {
+  if (!window.elnoxDesktop?.getConnectionConfig) {
     return <EmptyState description={g.unavailableDesc} title={g.unavailableTitle} />
   }
 
@@ -742,19 +663,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
           onSelect={mode => setState(current => ({ ...current, mode }))}
         />
 
-        {/* Hermes Cloud: the Nous account the gateway holds, its machines and the saved Cloud rows.
-          Replaces the URL/token form while in cloud mode. */}
-        {state.mode === 'cloud' && !state.envOverride ? (
-          <CloudModePanel
-            activeConnectionId={activeConnectionId}
-            connectingId={cloudConnectingId}
-            connections={registry?.connections ?? []}
-            onUse={(id, url) => void activateSavedCloud(id, url)}
-            pending={cloudBrowserPending ? <CloudSignInPendingRow copy={g} /> : null}
-          />
-        ) : null}
-
-        {/* An env-pinned remote (HERMES_DESKTOP_REMOTE_URL) still renders this
+        {/* An env-pinned remote (ELNOX_DESKTOP_REMOTE_URL) still renders this
           block: the override pins the URL/mode, but the browser SESSION is not
           env-owned — docs promise "you still sign in from the Gateway settings
           panel" (user-guide/desktop.md). Hiding it left a lapsed session with
@@ -875,22 +784,19 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
               action={
                 <Input
                   className={cn('h-8 font-mono', CONTROL_TEXT)}
-                  onChange={event => setState(current => ({ ...current, sshRemoteHermesPath: event.target.value }))}
-                  placeholder={g.sshHermesPathPlaceholder}
-                  value={state.sshRemoteHermesPath}
+                  onChange={event => setState(current => ({ ...current, sshRemoteElnoxPath: event.target.value }))}
+                  placeholder={g.sshElnoxPathPlaceholder}
+                  value={state.sshRemoteElnoxPath}
                 />
               }
-              description={g.sshHermesPathDesc}
-              title={g.sshHermesPathTitle}
+              description={g.sshElnoxPathDesc}
+              title={g.sshElnoxPathTitle}
             />
           </SettingsCard>
         ) : null}
 
         {lastTest ? <div className={cn('text-xs text-primary', !redesign && 'mt-4')}>{lastTest}</div> : null}
 
-        {/* Test/Save apply to local + remote. Cloud connects via the agent picker
-          above (which applies a cloud connection on select), so its only
-          bottom-row action would be redundant — hidden in cloud mode. */}
         {state.mode !== 'cloud' ? (
           <GatewayConnectionActions
             embedded={embedded}
@@ -942,7 +848,7 @@ function GatewayDiagnosticsRows({ keychain }: { keychain: ReturnType<typeof useK
       <KeychainEncryptionSetting keychain={keychain} />
       <ListRow
         action={
-          <Button onClick={() => void window.hermesDesktop?.revealLogs()} size="sm" variant="textStrong">
+          <Button onClick={() => void window.elnoxDesktop?.revealLogs()} size="sm" variant="textStrong">
             <FileText />
             {g.openLogs}
           </Button>

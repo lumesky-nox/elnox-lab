@@ -1,13 +1,10 @@
-"""The ``manage_connections`` card on the session authority: ``connection.respond``, the operation's ``status``/``wake`` and the card's Try again (``connectors.connect`` with ``reconnect``), plus the open card a resume restores (``pending_connection``).
-
-The operation lives in ``tools/connectors/live.py`` under the turn's session key (the live session's route) and profile, so a card can only drive its own session's operation. Account-owned calls (the Connectors page) are not the session's and stay on the legacy handlers (``tui_gateway/methods_connectors.py``). Answers and refusals share that file's code (``tools.connectors.run.respond``, ``tui_gateway/connector_refusals.py``); ``ConnectorRefusal`` carries a refusal through the authority's error path.
-"""
+"""Native MCP and plugin catalog cards on the owning session authority."""
 import asyncio
 from functools import partial
 
 from persistence.core.errors import AuthorityRefusal
 
-METHODS = ('connection.respond', 'connectors.operation.status', 'connectors.operation.wake', 'connectors.connect')
+METHODS = ('connection.respond', 'connectors.operation.status', 'connection.retry')
 
 
 class ConnectorRefusal(AuthorityRefusal):
@@ -73,17 +70,11 @@ async def _handle(connection, method, _ref, params):
     if ref.session_id not in authority.sessions:
         raise AuthorityRefusal('not_found')
     route = authority.sessions[ref.session_id].route
-    if method == 'connectors.connect':
-        operation = live.current(route, profile_home=authority.profile_id)
-    else:
-        operation = live.get(route, request.op_id, profile_home=authority.profile_id)
+    operation = live.get(route, request.op_id, profile_home=authority.profile_id)
     if operation is None:
         raise ConnectorRefusal(*refusals.UNKNOWN_OPERATION)
     if method == 'connectors.operation.status':
         return _view(operation)
-    if method == 'connectors.operation.wake':
-        operation.wake.set()
-        return {'status': 'ok'}
     if method == 'connection.respond':
         return await asyncio.to_thread(_respond, operation, answer)
     return await asyncio.to_thread(_retry, authority, ref, operation, request)
@@ -102,25 +93,13 @@ def _respond(operation, answer):
 def _retry(authority, ref, operation, request):
     """The card's Try again, under the session's own context, as the sidecar ran it for its session."""
     from tools.connectors import run
-    from tools.connectors.gateway.errors import GatewayAuthError
-    from tui_gateway.connector_refusals import (INVALID_PARAMS, REISSUE_REFUSALS, REISSUE_REFUSED, REQUEST_FAILED,
-                                                UNKNOWN_TARGET_REFUSAL, auth_refusal)
-    if not request.reconnect:
-        raise ConnectorRefusal(*INVALID_PARAMS)
-    for name in request.connectors:
-        target = operation.target(name)
-        # A retry naming another account must not re-mint this one.
-        if target is not None and ((request.alias is not None and target.alias != request.alias)
-                                   or request.connection_id not in (None, target.repair_id, target.connection_id)):
-            raise ConnectorRefusal(*UNKNOWN_TARGET_REFUSAL)
+    from tui_gateway.connector_refusals import REISSUE_REFUSALS, REISSUE_REFUSED, REQUEST_FAILED
     with _session_context(authority, ref):
         _require_connectors(authority, ref)
         try:
-            reason = run.reissue(operation, request.connectors)
+            reason = run.reissue(operation, request.targets)
         except AuthorityRefusal:
             raise
-        except GatewayAuthError as exc:
-            raise ConnectorRefusal(*auth_refusal(exc)) from exc
         except Exception as exc:  # health: allow BLE001 -- the sidecar's _connector_guard: one named failure
             raise ConnectorRefusal(*REQUEST_FAILED) from exc
     if reason is not None:
@@ -131,10 +110,9 @@ def _retry(authority, ref, operation, request):
 def _require_connectors(authority, ref):
     """The sidecar's ``_session_connector_gate``: connectors on, and ``manage_connections`` in the session's tools."""
     from tools import toolsets
-    from tools.connectors import connectors_available
     from tui_gateway import connector_refusals as refusals
     enabled, disabled = _session_toolsets(authority, ref)
-    if 'manage_connections' not in toolsets._select_tool_names(enabled, disabled, quiet_mode=True) or not connectors_available():
+    if 'manage_connections' not in toolsets._select_tool_names(enabled, disabled, quiet_mode=True):
         raise ConnectorRefusal(*refusals.CONNECTORS_UNAVAILABLE)
 
 

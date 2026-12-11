@@ -11,8 +11,7 @@ import {
   type PairingUser,
   type ProfileScope,
   profileScopeKey,
-  type TelegramOnboardingApplyResponse
-} from '@/hermes'
+} from '@/elnox'
 
 import { type CatalogInstallHandlers, catalogRowId } from './catalog-platforms'
 import { hasChanges, platformChanges } from './live-apply'
@@ -33,7 +32,6 @@ export interface MessagingPortalProps {
   onQueryChange: (value: string) => void
   onRevoke: (user: PairingUser) => void
   onSave: (platform: MessagingPlatformInfo) => void
-  onTelegramApplied: (result: TelegramOnboardingApplyResponse) => void
   onToggle: (platform: MessagingPlatformInfo, enabled: boolean) => void
   pendingByPlatform: Record<string, PairingUser[]>
   platforms: MessagingPlatformInfo[] | null
@@ -62,7 +60,6 @@ export function MessagingPortal({
   onQueryChange,
   onRevoke,
   onSave,
-  onTelegramApplied,
   onToggle,
   pendingByPlatform,
   platforms,
@@ -184,7 +181,6 @@ export function MessagingPortal({
           onExitComplete={releaseSheet}
           onRevoke={onRevoke}
           onSave={() => onSave(activeSheet.platform)}
-          onTelegramApplied={onTelegramApplied}
           onToggle={enabled => onToggle(activeSheet.platform, enabled)}
           open={Boolean(sheetPlatform)}
           pending={pendingByPlatform[activeSheet.platform.id] ?? []}

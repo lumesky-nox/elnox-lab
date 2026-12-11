@@ -1,6 +1,6 @@
 """Session-cumulative usage for a local viewer (wave A2 / CALLMAP W3).
 
-Main's HermesCLI read its status bar (context, ``◷`` latency, ``t/s``, the spinner's ``↓ N tok``),
+Main's ElnoxCLI read its status bar (context, ``◷`` latency, ``t/s``, the spinner's ``↓ N tok``),
 ``/usage`` and the exit summary straight off the in-process agent's ``session_*`` counters,
 ``context_compressor`` and ``get_rate_limit_state()``. On the session authority the agent lives in
 the gateway, so the same numbers are projected here: published as ``session.usage`` after every API
@@ -238,7 +238,7 @@ def usage_frame(stats: dict) -> dict:
     ``SessionUsagePayload`` (``tui_gateway/contracts/events.py``) allows either view — the TUI
     ``usage`` object (``server._start_usage_ticker``) or the session-cumulative counters at the top
     level — and the readers on the far end want different halves. The classic CLI
-    (``hermes_cli.gateway_connection.SessionState.apply_event``) keeps the top-level counters
+    (``elnox_cli.gateway_connection.SessionState.apply_event``) keeps the top-level counters
     whenever they are present and ignores the nested view; ACP (``acp_adapter.gateway_server``)
     reads only the top level; a Desktop bundle older than ``usageFromTick`` reads only
     ``payload.usage``, so its context / cache-hit / tokens-per-second meters render their empty
@@ -246,7 +246,7 @@ def usage_frame(stats: dict) -> dict:
     viewer from one frame, and leaves the counters untouched for every existing consumer.
 
     ``usage`` is the standard status-bar projection of the embedded ticker's ``server._get_usage``
-    view, with two exceptions: ``dev_credits_spent_micros`` (``HERMES_DEV_CREDITS`` only) is not
+    view, with two exceptions: ``dev_credits_spent_micros`` (``ELNOX_DEV_CREDITS`` only) is not
     carried, and ``avg_latency_s`` / ``avg_tps`` are rounded from the counters' two decimals rather
     than the raw values, so they can differ by 0.1 at a rounding boundary. A Desktop bundle that
     reads only ``payload.usage`` fills its meters here too. The
@@ -378,36 +378,25 @@ def snapshot_usage(authority, ref, agent) -> dict | None:
 
 
 async def account_usage(connection, ref, params):
-    """``session.account_usage {session_id}``: the CLI's /usage account blocks for the route this
-    session runs (``_session_runtime``: its agent's, else the one its next turn resolves, so
-    ``provider: auto`` is the saved login), fetched off the loop in the owning profile's scope:
-    the provider's plan limits, then the Nous section whenever Nous is signed in (``nous_usage_view``), with
-    the same read's dollar model on a Nous route (``nous_usage``: the classic CLI's two-bar block)."""
+    """Provider plan limits for the session’s inference route, under the owner’s profile scope."""
     import asyncio
     from agent.account_usage import account_limit_lines
-    from agent.account_usage_nous import nous_usage_view
-    from agent.billing_usage import usage_model_wire
-    from agent.billing_links import is_nous_inference_route
     from gateway.session_authorities import owner_scope
     from gateway.session_llm_oneshot import _session_runtime
-    from hermes_cli.auth import AuthError
+    from elnox_cli.auth import AuthError
     await connection.authority.resolve(connection.actor, ref)
     authority = connection.authority
     runtime = _session_runtime(authority, ref)
-    credits_state = getattr(authority.agent(ref), "_credits_state", None)  # the last reply's Nous gauges
 
     def fetch():
         with owner_scope(authority):
             try:
                 route = runtime() or {}
-            except AuthError:  # signed out: no route to report limits or a Nous balance for
+            except AuthError:
                 route = {}
             provider, base_url = route.get("provider") or "", route.get("base_url") or ""
             lines = account_limit_lines(provider, base_url=base_url or None, api_key=route.get("api_key"))
-            nous_route = is_nous_inference_route(provider, base_url)
-            nous, usage = nous_usage_view(nous_route=nous_route, credits_state=credits_state)
-        dollars = usage_model_wire(usage)
-        return {"lines": lines, "nous_lines": nous, "nous_route": nous_route} | ({"nous_usage": dollars} if dollars else {})
+        return {"lines": lines}
     return await asyncio.to_thread(fetch)
 
 

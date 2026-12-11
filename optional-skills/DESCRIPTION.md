@@ -2,14 +2,14 @@
 
 Official skills maintained by Nous Research that are **not activated by default**.
 
-These skills ship with the hermes-agent repository but are not copied to
-`~/.hermes/skills/` during setup. They are discoverable via the Skills Hub:
+These skills ship with the elnox-agent repository but are not copied to
+`~/.elnox/skills/` during setup. They are discoverable via the Skills Hub:
 
 ```bash
-hermes skills browse               # browse all skills, official shown first
-hermes skills browse --source official  # browse only official optional skills
-hermes skills search <query>       # finds optional skills labeled "official"
-hermes skills install <identifier> # copies to ~/.hermes/skills/ and activates
+elnox skills browse               # browse all skills, official shown first
+elnox skills browse --source official  # browse only official optional skills
+elnox skills search <query>       # finds optional skills labeled "official"
+elnox skills install <identifier> # copies to ~/.elnox/skills/ and activates
 ```
 
 ## Why optional?

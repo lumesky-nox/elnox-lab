@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ErrorBanner } from '@/components/ui/error-state'
-import type { ProfileScope } from '@/hermes'
+import type { ProfileScope } from '@/elnox'
 import {
   getRelayLinks,
   getRelayLinkState,
@@ -12,7 +12,7 @@ import {
   type RelayLinkedAccount,
   requestRelayLink,
   unlinkRelayAccount
-} from '@/hermes'
+} from '@/elnox'
 import { useI18n } from '@/i18n'
 import { openExternalLink } from '@/lib/external-link'
 import { Copy, ExternalLink, QrCode } from '@/lib/icons'
@@ -40,7 +40,7 @@ async function renderQr(payload: string): Promise<string> {
   return QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 192 })
 }
 
-// The IPC bridge hands a router refusal over as "Error invoking remote method 'hermes:api': Error:
+// The IPC bridge hands a router refusal over as "Error invoking remote method 'elnox:api': Error:
 // 409: {"detail":{"code":…,"message":…}}"; the card shows the connector's sentence, not the envelope.
 function relayErrorText(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
@@ -90,7 +90,7 @@ export function RelayLinkSetup({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [portalUrl, setPortalUrl] = useState<null | string>(null)
+  const [externallyManaged, setExternallyManaged] = useState(false)
   // Accounts linked when the code was minted: only an id not in this set proves a new link.
   const linkedBefore = useRef<Set<string>>(new Set())
 
@@ -98,7 +98,7 @@ export function RelayLinkSetup({
     try {
       const response = await getRelayLinks(scopeProfile)
       const row = response.platforms.find(entry => entry.platform === platform.id)
-      setPortalUrl(response.managed_by === 'portal' ? (response.portal_url ?? null) : null)
+      setExternallyManaged(response.managed_by === 'portal')
       setAccounts(row?.accounts ?? [])
       setBotUrl(row?.bot_url ?? null)
       setError('')
@@ -272,16 +272,10 @@ export function RelayLinkSetup({
             <Badge variant="success">{r.badge}</Badge>
           </div>
           <p className="mt-1 text-[length:var(--conversation-caption-font-size)] leading-(--conversation-caption-line-height) text-(--ui-text-tertiary)">
-            {portalUrl ? r.managedIntro : r.intro(platform.name)}
+            {externallyManaged ? r.managedIntro : r.intro(platform.name)}
           </p>
         </div>
-        {portalUrl && (
-          <Button onClick={() => openExternalLink(portalUrl)} size="sm">
-            <ExternalLink />
-            {r.openPortal}
-          </Button>
-        )}
-        {!portalUrl && !link && (
+        {!externallyManaged && !link && (
           <Button disabled={busy} onClick={() => void start()} size="sm">
             <QrCode />
             {accounts && accounts.length > 0 ? r.linkAnother(platform.name) : r.link(platform.name)}
@@ -295,7 +289,7 @@ export function RelayLinkSetup({
           {accounts.map(account => (
             <div className="flex items-center justify-between gap-2" key={account.platformUserId}>
               <span className="truncate text-sm">{accountLabel(account)}</span>
-              {!portalUrl && (
+              {!externallyManaged && (
                 <Button onClick={() => void unlink(account)} size="sm" variant="ghost">
                   {r.unlink}
                 </Button>

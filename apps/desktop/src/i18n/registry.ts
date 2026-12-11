@@ -25,7 +25,7 @@ import {
   mergeTranslations,
   type TranslationOverride,
   unflattenMessages
-} from '@hermes/shared/i18n'
+} from '@elnox/shared/i18n'
 import { atom } from 'nanostores'
 
 import { portalPresentation } from '@/store/shell-presentation'

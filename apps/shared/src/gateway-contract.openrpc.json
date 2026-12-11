@@ -1,7 +1,7 @@
 {
   "openrpc": "1.3.2",
   "info": {
-    "title": "Hermes TUI/Desktop gateway",
+    "title": "Elnox TUI/Desktop gateway",
     "version": "1",
     "description": "Generated from tui_gateway/contracts by scripts/gen_gateway_contracts.py."
   },
@@ -75,114 +75,6 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ApprovalRespondResult"
-        }
-      }
-    },
-    {
-      "name": "billing.auto_reload",
-      "summary": "Enable/disable auto top-up with its threshold and reload amount (billing:manage).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/BillingAutoReloadParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingMutationResult"
-        }
-      }
-    },
-    {
-      "name": "billing.charge",
-      "summary": "Start a one-off top-up charge (billing:manage, idempotent).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/BillingChargeParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingChargeResult"
-        }
-      }
-    },
-    {
-      "name": "billing.charge_status",
-      "summary": "Poll one charge by id.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/BillingChargeStatusParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingChargeStatusResult"
-        }
-      }
-    },
-    {
-      "name": "billing.keep_going_on_credits",
-      "summary": "Window plans: turn 'Keep going on credits' on/off (billing:manage).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/BillingKeepGoingOnCreditsParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingMutationResult"
-        }
-      }
-    },
-    {
-      "name": "billing.state",
-      "summary": "Read-only billing view (no scope); the Nous free tier is answered locally without a portal call.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingStateResult"
-        }
-      }
-    },
-    {
-      "name": "billing.step_up",
-      "summary": "Run the billing:manage device flow; the URL/code arrive via billing.step_up.verification.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/BillingStepUpParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingStepUpResult"
         }
       }
     },
@@ -314,7 +206,7 @@
     },
     {
       "name": "cli.exec",
-      "summary": "Run ``hermes <argv>`` non-interactively and capture its output; ``blocked`` explains a refusal.",
+      "summary": "Run ``elnox <argv>`` non-interactively and capture its output; ``blocked`` explains a refusal.",
       "params": [
         {
           "name": "params",
@@ -547,116 +439,26 @@
       }
     },
     {
-      "name": "connectors.accounts",
-      "summary": "The scoped member's hosted connector accounts, optionally filtered by connector slug.",
+      "name": "connection.retry",
+      "summary": "Retry failed or expired targets of an owned native connection operation.",
       "params": [
         {
           "name": "params",
           "schema": {
-            "$ref": "#/components/schemas/ConnectorAccountsParams"
+            "$ref": "#/components/schemas/ConnectionRetryParams"
           }
         }
       ],
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/ConnectorAccountsResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.accounts.remove",
-      "summary": "Remove one hosted connector account owned by the scoped member.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectorAccountsRemoveParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorAccountsRemoveResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.accounts.rename",
-      "summary": "Name or rename one hosted connector account owned by the scoped member.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectorAccountsRenameParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorAccountRow"
-        }
-      }
-    },
-    {
-      "name": "connectors.catalog",
-      "summary": "The hosted connector catalog available to the scoped member.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorsCatalogResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.connect",
-      "summary": "Start or re-initiate authorization for named connectors on a session or account operation.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectorsConnectParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorsConnectResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.list",
-      "summary": "Connector catalog + connection state for one session or profile account owner.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectorsListParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorsListResult"
+          "$ref": "#/components/schemas/ConnectionOperationStatus"
         }
       }
     },
     {
       "name": "connectors.operation.status",
-      "summary": "The current snapshot of one open session or account operation.",
+      "summary": "The current snapshot of one open session operation.",
       "params": [
         {
           "name": "params",
@@ -669,78 +471,6 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ConnectionOperationStatus"
-        }
-      }
-    },
-    {
-      "name": "connectors.operation.wake",
-      "summary": "The browser leg came back (hermes://connections/done): read the accounts now, not at the next tick.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectionOperationParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectionWakeResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.policy.get",
-      "summary": "Policy layers for the scoped member, from organization to member scope.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorPolicyGetResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.policy.set",
-      "summary": "Apply one scoped member connector or tool-list policy change.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectorPolicySetParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorPolicySetResult"
-        }
-      }
-    },
-    {
-      "name": "connectors.tools",
-      "summary": "The scoped profile's cached or current tool list for one connector.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ConnectorToolsParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/ConnectorToolsResult"
         }
       }
     },
@@ -795,24 +525,6 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/DelegationStatusResult"
-        }
-      }
-    },
-    {
-      "name": "diagnostics.share_nous",
-      "summary": "Upload a force-redacted debug bundle to Nous-internal diagnostics storage.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/DiagnosticsShareNousParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/DiagnosticsShareNousResult"
         }
       }
     },
@@ -993,96 +705,6 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/FileAttachResult"
-        }
-      }
-    },
-    {
-      "name": "free_tier.ack_notice",
-      "summary": "Mark the one-time availability notice as shown on the free-tier identity.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/FreeTierAckNoticeResult"
-        }
-      }
-    },
-    {
-      "name": "free_tier.challenge_result",
-      "summary": "Report a browser window outcome for the matching pending attempt; mint remains authoritative.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/FreeTierChallengeResultParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/FreeTierChallengeResult"
-        }
-      }
-    },
-    {
-      "name": "free_tier.claim_nudge",
-      "summary": "Claim the due sign-in offer; true for exactly one caller each time an offer comes due.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/FreeTierClaimNudgeParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/FreeTierClaimNudgeResult"
-        }
-      }
-    },
-    {
-      "name": "free_tier.provision",
-      "summary": "Explicit retry of the free-tier identity mint when the boot bootstrap could not create it.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/FreeTierProvisionResult"
-        }
-      }
-    },
-    {
-      "name": "free_tier.status",
-      "summary": "Pure read of the focused profile's free-tier identity state (no network, no side effects).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/FreeTierStatusResult"
         }
       }
     },
@@ -2528,7 +2150,7 @@
     },
     {
       "name": "plugins.catalog.lookup",
-      "summary": "One curated plugin-catalog entry by name, from the backend's live catalog (cached, with the in-tree fallback and kill list); backs hermes://plugin/install?catalog= deep links.",
+      "summary": "One curated plugin-catalog entry by name, from the backend's live catalog (cached, with the in-tree fallback and kill list); backs elnox://plugin/install?catalog= deep links.",
       "params": [
         {
           "name": "params",
@@ -3104,7 +2726,7 @@
     },
     {
       "name": "reload.env",
-      "summary": "Re-read ~/.hermes/.env (CLI /reload parity); built agents keep their pool until /new.",
+      "summary": "Re-read ~/.elnox/.env (CLI /reload parity); built agents keep their pool until /new.",
       "params": [
         {
           "name": "params",
@@ -3662,7 +3284,7 @@
     },
     {
       "name": "session.save",
-      "summary": "Export the transcript to ~/.hermes/sessions/saved (classic /save).",
+      "summary": "Export the transcript to ~/.elnox/sessions/saved (classic /save).",
       "params": [
         {
           "name": "params",
@@ -3770,7 +3392,7 @@
     },
     {
       "name": "session.usage",
-      "summary": "Token / context / cost counters for the session (+ Nous credit lines when available).",
+      "summary": "Token / context / cost counters for the session.",
       "params": [
         {
           "name": "params",
@@ -4273,96 +3895,6 @@
       }
     },
     {
-      "name": "subscription.change",
-      "summary": "Schedule a downgrade / same-price change or a period-end cancellation.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/SubscriptionChangeParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingPendingChangeResult"
-        }
-      }
-    },
-    {
-      "name": "subscription.preview",
-      "summary": "Chargeless quote of what a plan change would do (billing:manage).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/SubscriptionPreviewParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/SubscriptionPreviewResult"
-        }
-      }
-    },
-    {
-      "name": "subscription.resume",
-      "summary": "Clear a scheduled downgrade / cancellation (re-enables recurring spend).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/BillingPendingChangeResult"
-        }
-      }
-    },
-    {
-      "name": "subscription.state",
-      "summary": "Current plan, tier catalog and usage for the picker; fail-open when logged out.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/SubscriptionStateResult"
-        }
-      }
-    },
-    {
-      "name": "subscription.upgrade",
-      "summary": "Prorate, charge and flip the plan (billing:manage, idempotent).",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/SubscriptionUpgradeParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/SubscriptionUpgradeResult"
-        }
-      }
-    },
-    {
       "name": "system.battery",
       "summary": "Host battery for the status bar; always resolves, ``available: false`` when unreadable.",
       "params": [
@@ -4467,24 +3999,6 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ToolsetsListResult"
-        }
-      }
-    },
-    {
-      "name": "usage.bars",
-      "summary": "Two-bar dollar usage view shared by /usage, /topup and /subscription; fail-open to unavailable.",
-      "params": [
-        {
-          "name": "params",
-          "schema": {
-            "$ref": "#/components/schemas/ProfileParams"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/UsageModel"
         }
       }
     },
@@ -6040,15 +5554,6 @@
         "title": "AutoContinue",
         "type": "object"
       },
-      "AutoReloadCardKind": {
-        "enum": [
-          "canonical",
-          "distinct",
-          "none"
-        ],
-        "title": "AutoReloadCardKind",
-        "type": "string"
-      },
       "BatteryCategory": {
         "description": "``agent/battery.py::battery_category`` colour bucket.",
         "enum": [
@@ -6060,169 +5565,6 @@
         ],
         "title": "BatteryCategory",
         "type": "string"
-      },
-      "BillingAutoReload": {
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "threshold_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Threshold Usd"
-          },
-          "threshold_display": {
-            "title": "Threshold Display",
-            "type": "string"
-          },
-          "reload_to_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reload To Usd"
-          },
-          "reload_to_display": {
-            "title": "Reload To Display",
-            "type": "string"
-          },
-          "card": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BillingAutoReloadCard"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "enabled",
-          "threshold_display",
-          "reload_to_display"
-        ],
-        "title": "BillingAutoReload",
-        "type": "object"
-      },
-      "BillingAutoReloadCard": {
-        "additionalProperties": false,
-        "description": "Only ``distinct`` carries the payment-method identity.",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/AutoReloadCardKind"
-          },
-          "payment_method_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payment Method Id"
-          },
-          "brand": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Brand"
-          },
-          "last4": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Last4"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "title": "BillingAutoReloadCard",
-        "type": "object"
-      },
-      "BillingAutoReloadParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "enabled": {
-            "default": false,
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "threshold": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Threshold"
-          },
-          "top_up_amount": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Top Up Amount"
-          }
-        },
-        "title": "BillingAutoReloadParams",
-        "type": "object"
       },
       "BillingBlock": {
         "additionalProperties": false,
@@ -6281,1303 +5623,6 @@
           "message"
         ],
         "title": "BillingBlock",
-        "type": "object"
-      },
-      "BillingCardInfo": {
-        "additionalProperties": false,
-        "properties": {
-          "brand": {
-            "title": "Brand",
-            "type": "string"
-          },
-          "last4": {
-            "title": "Last4",
-            "type": "string"
-          },
-          "masked": {
-            "title": "Masked",
-            "type": "string"
-          },
-          "display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Display"
-          },
-          "resolved_via": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Resolved Via"
-          }
-        },
-        "required": [
-          "brand",
-          "last4",
-          "masked"
-        ],
-        "title": "BillingCardInfo",
-        "type": "object"
-      },
-      "BillingChargeParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "amount_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Amount Usd"
-          },
-          "idempotency_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Idempotency Key"
-          }
-        },
-        "title": "BillingChargeParams",
-        "type": "object"
-      },
-      "BillingChargeResult": {
-        "additionalProperties": false,
-        "description": "``202 {chargeId}`` \u2014 money is not confirmed yet; poll ``billing.charge_status``.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          },
-          "charge_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Charge Id"
-          },
-          "idempotency_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Idempotency Key"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "BillingChargeResult",
-        "type": "object"
-      },
-      "BillingChargeStatusParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "charge_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Charge Id"
-          }
-        },
-        "title": "BillingChargeStatusParams",
-        "type": "object"
-      },
-      "BillingChargeStatusResult": {
-        "additionalProperties": false,
-        "description": "Single status read (pending | settled | failed); the caller drives the poll cadence.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Status"
-          },
-          "amount_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Amount Usd"
-          },
-          "settled_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Settled At"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "BillingChargeStatusResult",
-        "type": "object"
-      },
-      "BillingKeepGoingOnCreditsParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "enabled": {
-            "default": false,
-            "title": "Enabled",
-            "type": "boolean"
-          }
-        },
-        "title": "BillingKeepGoingOnCreditsParams",
-        "type": "object"
-      },
-      "BillingMonthlyCap": {
-        "additionalProperties": false,
-        "properties": {
-          "limit_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Limit Usd"
-          },
-          "limit_display": {
-            "title": "Limit Display",
-            "type": "string"
-          },
-          "spent_this_month_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Spent This Month Usd"
-          },
-          "spent_display": {
-            "title": "Spent Display",
-            "type": "string"
-          },
-          "is_default_ceiling": {
-            "title": "Is Default Ceiling",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "limit_display",
-          "spent_display",
-          "is_default_ceiling"
-        ],
-        "title": "BillingMonthlyCap",
-        "type": "object"
-      },
-      "BillingMutationResult": {
-        "additionalProperties": false,
-        "description": "A write with no success payload beyond ``ok``.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "BillingMutationResult",
-        "type": "object"
-      },
-      "BillingPaymentMethod": {
-        "additionalProperties": false,
-        "description": "``_serialize_payment_method``: each kind emits only its own fields (a ``card`` never carries\n``email``; ``unknown`` carries what the server called it in ``raw_kind``).",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/PaymentMethodKind"
-          },
-          "brand": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Brand"
-          },
-          "last4": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Last4"
-          },
-          "wallet": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Wallet"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Email"
-          },
-          "raw_kind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Raw Kind"
-          },
-          "resolved_via": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Resolved Via"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "title": "BillingPaymentMethod",
-        "type": "object"
-      },
-      "BillingPendingChangeResult": {
-        "additionalProperties": false,
-        "description": "``_billing_pending_change``: ``message`` + the raw NAS body in ``payload`` on success.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "BillingPendingChangeResult",
-        "type": "object"
-      },
-      "BillingStateResult": {
-        "additionalProperties": false,
-        "description": "``_serialize_billing_state`` (money as strings); the ``except`` fallback emits only\n``ok / logged_in / free_tier_account / error``, so everything else is optional.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "logged_in": {
-            "title": "Logged In",
-            "type": "boolean"
-          },
-          "free_tier_account": {
-            "default": false,
-            "title": "Free Tier Account",
-            "type": "boolean"
-          },
-          "free_tier_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Free Tier Model"
-          },
-          "org_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Org Name"
-          },
-          "org_slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Org Slug"
-          },
-          "role": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Role"
-          },
-          "is_admin": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Is Admin"
-          },
-          "can_change_plan": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Can Change Plan"
-          },
-          "can_charge": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Can Charge"
-          },
-          "balance_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Balance Usd"
-          },
-          "balance_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Balance Display"
-          },
-          "cli_billing_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Cli Billing Enabled"
-          },
-          "charge_presets": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Charge Presets"
-          },
-          "charge_presets_display": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Charge Presets Display"
-          },
-          "min_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Min Usd"
-          },
-          "max_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Max Usd"
-          },
-          "card": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BillingCardInfo"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "payment_method": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BillingPaymentMethod"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "monthly_cap": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BillingMonthlyCap"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "auto_reload": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BillingAutoReload"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "keep_going_on_credits": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Keep Going On Credits"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "usage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UsageModel"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "plan_usage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlanUsage"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "ok",
-          "logged_in"
-        ],
-        "title": "BillingStateResult",
-        "type": "object"
-      },
-      "BillingStepUpParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "session_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Session Id"
-          }
-        },
-        "title": "BillingStepUpParams",
-        "type": "object"
-      },
-      "BillingStepUpResult": {
-        "additionalProperties": false,
-        "description": "``granted`` false when the server downscopes (also on every error envelope).",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          },
-          "granted": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Granted"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "BillingStepUpResult",
-        "type": "object"
-      },
-      "BillingStepUpVerificationPayload": {
-        "additionalProperties": false,
-        "description": "``methods_session`` billing.step_up on_verification.",
-        "properties": {
-          "verification_url": {
-            "title": "Verification Url",
-            "type": "string"
-          },
-          "user_code": {
-            "title": "User Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "verification_url",
-          "user_code"
-        ],
-        "title": "BillingStepUpVerificationPayload",
         "type": "object"
       },
       "BotDeliveryListParams": {
@@ -11771,7 +9816,7 @@
             "default": null
           },
           "desktop_protocol": {
-            "const": "hermes-gateway-v1",
+            "const": "elnox-gateway-v1",
             "title": "Desktop Protocol",
             "type": "string"
           },
@@ -12159,9 +10204,9 @@
             "title": "Unattended",
             "type": "boolean"
           },
-          "hermes_launched": {
+          "elnox_launched": {
             "default": false,
-            "title": "Hermes Launched",
+            "title": "Elnox Launched",
             "type": "boolean"
           },
           "surface": {
@@ -12366,7 +10411,7 @@
         "type": "object"
       },
       "CatalogAppState": {
-        "description": "The desktop app a catalog plugin drives, from its ``hermes_platform`` declaration.",
+        "description": "The desktop app a catalog plugin drives, from its ``elnox_platform`` declaration.",
         "enum": [
           "present",
           "missing_app",
@@ -13967,7 +12012,7 @@
       },
       "ConfigProviderRef": {
         "additionalProperties": true,
-        "description": "``hermes_cli/models.py::list_available_providers`` row.",
+        "description": "``elnox_cli/models.py::list_available_providers`` row.",
         "properties": {
           "id": {
             "title": "Id",
@@ -14400,22 +12445,7 @@
             "title": "Profile"
           },
           "owner": {
-            "discriminator": {
-              "mapping": {
-                "account": "#/components/schemas/AccountOwner",
-                "session": "#/components/schemas/SessionOwner"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionOwner"
-              },
-              {
-                "$ref": "#/components/schemas/AccountOwner"
-              }
-            ],
-            "title": "Owner"
+            "$ref": "#/components/schemas/SessionOwner"
           },
           "op_id": {
             "title": "Op Id",
@@ -14753,7 +12783,7 @@
             ],
             "default": null
           },
-          "requires_hermes": {
+          "requires_elnox": {
             "anyOf": [
               {
                 "type": "string"
@@ -14763,7 +12793,7 @@
               }
             ],
             "default": null,
-            "title": "Requires Hermes"
+            "title": "Requires Elnox"
           },
           "has_desktop_half": {
             "anyOf": [
@@ -14987,22 +13017,7 @@
             "title": "Profile"
           },
           "owner": {
-            "discriminator": {
-              "mapping": {
-                "account": "#/components/schemas/AccountOwner",
-                "session": "#/components/schemas/SessionOwner"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionOwner"
-              },
-              {
-                "$ref": "#/components/schemas/AccountOwner"
-              }
-            ],
-            "title": "Owner"
+            "$ref": "#/components/schemas/SessionOwner"
           },
           "op_id": {
             "title": "Op Id",
@@ -15038,6 +13053,45 @@
           "settled"
         ],
         "title": "ConnectionRespondResult",
+        "type": "object"
+      },
+      "ConnectionRetryParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SessionOwner"
+          },
+          "op_id": {
+            "title": "Op Id",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "owner",
+          "op_id",
+          "targets"
+        ],
+        "title": "ConnectionRetryParams",
         "type": "object"
       },
       "ConnectionSettleReason": {
@@ -15317,1294 +13371,6 @@
           "owner"
         ],
         "title": "ConnectionUpdatePayload",
-        "type": "object"
-      },
-      "ConnectionWakeResult": {
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "const": "ok",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "ConnectionWakeResult",
-        "type": "object"
-      },
-      "ConnectorAccountRow": {
-        "additionalProperties": false,
-        "properties": {
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/ConnectorAccountStatus"
-          },
-          "status_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Status Reason"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "alias": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Alias"
-          },
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "disabled": {
-            "default": false,
-            "title": "Disabled",
-            "type": "boolean"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "updated_at": {
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "connection_id",
-          "connector",
-          "status",
-          "label",
-          "active",
-          "created_at",
-          "updated_at"
-        ],
-        "title": "ConnectorAccountRow",
-        "type": "object"
-      },
-      "ConnectorAccountStatus": {
-        "enum": [
-          "pending",
-          "active",
-          "failed",
-          "expired",
-          "revoked",
-          "inactive"
-        ],
-        "title": "ConnectorAccountStatus",
-        "type": "string"
-      },
-      "ConnectorAccountsParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "connector": {
-            "anyOf": [
-              {
-                "pattern": "^[a-z0-9][a-z0-9_-]*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Connector"
-          }
-        },
-        "title": "ConnectorAccountsParams",
-        "type": "object"
-      },
-      "ConnectorAccountsRemoveParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "connection_id": {
-            "minLength": 1,
-            "title": "Connection Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "connection_id"
-        ],
-        "title": "ConnectorAccountsRemoveParams",
-        "type": "object"
-      },
-      "ConnectorAccountsRemoveResult": {
-        "additionalProperties": false,
-        "properties": {
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "status": {
-            "const": "removed",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "connection_id",
-          "connector",
-          "status"
-        ],
-        "title": "ConnectorAccountsRemoveResult",
-        "type": "object"
-      },
-      "ConnectorAccountsRenameParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "connection_id": {
-            "minLength": 1,
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "alias": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "title": "Alias",
-            "type": "string"
-          }
-        },
-        "required": [
-          "connection_id",
-          "alias"
-        ],
-        "title": "ConnectorAccountsRenameParams",
-        "type": "object"
-      },
-      "ConnectorAccountsResult": {
-        "additionalProperties": false,
-        "properties": {
-          "accounts": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorAccountRow"
-            },
-            "title": "Accounts",
-            "type": "array"
-          }
-        },
-        "required": [
-          "accounts"
-        ],
-        "title": "ConnectorAccountsResult",
-        "type": "object"
-      },
-      "ConnectorCatalogRow": {
-        "additionalProperties": false,
-        "properties": {
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "category": {
-            "title": "Category",
-            "type": "string"
-          },
-          "logo_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Logo Url"
-          }
-        },
-        "required": [
-          "slug",
-          "name",
-          "description",
-          "category"
-        ],
-        "title": "ConnectorCatalogRow",
-        "type": "object"
-      },
-      "ConnectorChange": {
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "const": "connector",
-            "title": "Type",
-            "type": "string"
-          },
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "type",
-          "connector",
-          "enabled"
-        ],
-        "title": "ConnectorChange",
-        "type": "object"
-      },
-      "ConnectorPolicyAllowBody": {
-        "additionalProperties": false,
-        "properties": {
-          "mode": {
-            "const": "allow",
-            "title": "Mode",
-            "type": "string"
-          },
-          "connectors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Connectors",
-            "type": "array"
-          },
-          "tools": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "title": "Tools",
-            "type": "object"
-          },
-          "tags": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyTags"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "mode",
-          "connectors",
-          "tools"
-        ],
-        "title": "ConnectorPolicyAllowBody",
-        "type": "object"
-      },
-      "ConnectorPolicyDenyAllBody": {
-        "additionalProperties": false,
-        "properties": {
-          "mode": {
-            "const": "deny-all",
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mode"
-        ],
-        "title": "ConnectorPolicyDenyAllBody",
-        "type": "object"
-      },
-      "ConnectorPolicyDenyBody": {
-        "additionalProperties": false,
-        "properties": {
-          "mode": {
-            "const": "deny",
-            "title": "Mode",
-            "type": "string"
-          },
-          "disabled_connectors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Disabled Connectors",
-            "type": "array"
-          },
-          "tools": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "title": "Tools",
-            "type": "object"
-          },
-          "tags": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyTags"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "mode",
-          "disabled_connectors",
-          "tools"
-        ],
-        "title": "ConnectorPolicyDenyBody",
-        "type": "object"
-      },
-      "ConnectorPolicyEffectiveAllow": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "const": 1,
-            "title": "Version",
-            "type": "integer"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "string"
-          },
-          "issued_at_ms": {
-            "title": "Issued At Ms",
-            "type": "integer"
-          },
-          "mode": {
-            "const": "allow",
-            "title": "Mode",
-            "type": "string"
-          },
-          "connectors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Connectors",
-            "type": "array"
-          },
-          "tools": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "title": "Tools",
-            "type": "object"
-          },
-          "tags": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyTags"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "version",
-          "revision",
-          "issued_at_ms",
-          "mode",
-          "connectors",
-          "tools"
-        ],
-        "title": "ConnectorPolicyEffectiveAllow",
-        "type": "object"
-      },
-      "ConnectorPolicyEffectiveDeny": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "const": 1,
-            "title": "Version",
-            "type": "integer"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "string"
-          },
-          "issued_at_ms": {
-            "title": "Issued At Ms",
-            "type": "integer"
-          },
-          "mode": {
-            "const": "deny",
-            "title": "Mode",
-            "type": "string"
-          },
-          "disabled_connectors": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Disabled Connectors",
-            "type": "array"
-          },
-          "tools": {
-            "additionalProperties": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "title": "Tools",
-            "type": "object"
-          },
-          "tags": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyTags"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "version",
-          "revision",
-          "issued_at_ms",
-          "mode",
-          "disabled_connectors",
-          "tools"
-        ],
-        "title": "ConnectorPolicyEffectiveDeny",
-        "type": "object"
-      },
-      "ConnectorPolicyEffectiveDenyAll": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "const": 1,
-            "title": "Version",
-            "type": "integer"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "string"
-          },
-          "issued_at_ms": {
-            "title": "Issued At Ms",
-            "type": "integer"
-          },
-          "mode": {
-            "const": "deny-all",
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "version",
-          "revision",
-          "issued_at_ms",
-          "mode"
-        ],
-        "title": "ConnectorPolicyEffectiveDenyAll",
-        "type": "object"
-      },
-      "ConnectorPolicyEffectiveUnrestricted": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "const": 1,
-            "title": "Version",
-            "type": "integer"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "string"
-          },
-          "issued_at_ms": {
-            "title": "Issued At Ms",
-            "type": "integer"
-          },
-          "mode": {
-            "const": "unrestricted",
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "version",
-          "revision",
-          "issued_at_ms",
-          "mode"
-        ],
-        "title": "ConnectorPolicyEffectiveUnrestricted",
-        "type": "object"
-      },
-      "ConnectorPolicyGetResult": {
-        "additionalProperties": false,
-        "properties": {
-          "layers": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorPolicyLayer"
-            },
-            "title": "Layers",
-            "type": "array"
-          },
-          "effective": {
-            "discriminator": {
-              "mapping": {
-                "allow": "#/components/schemas/ConnectorPolicyEffectiveAllow",
-                "deny": "#/components/schemas/ConnectorPolicyEffectiveDeny",
-                "deny-all": "#/components/schemas/ConnectorPolicyEffectiveDenyAll",
-                "unrestricted": "#/components/schemas/ConnectorPolicyEffectiveUnrestricted"
-              },
-              "propertyName": "mode"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveUnrestricted"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveDenyAll"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveAllow"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveDeny"
-              }
-            ],
-            "title": "Effective"
-          }
-        },
-        "required": [
-          "layers",
-          "effective"
-        ],
-        "title": "ConnectorPolicyGetResult",
-        "type": "object"
-      },
-      "ConnectorPolicyLayer": {
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/ConnectorPolicyLayerKind"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "string"
-          },
-          "body": {
-            "discriminator": {
-              "mapping": {
-                "allow": "#/components/schemas/ConnectorPolicyAllowBody",
-                "deny": "#/components/schemas/ConnectorPolicyDenyBody",
-                "deny-all": "#/components/schemas/ConnectorPolicyDenyAllBody",
-                "unrestricted": "#/components/schemas/ConnectorPolicyUnrestrictedBody"
-              },
-              "propertyName": "mode"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyUnrestrictedBody"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyDenyAllBody"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyAllowBody"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyDenyBody"
-              }
-            ],
-            "title": "Body"
-          }
-        },
-        "required": [
-          "kind",
-          "revision",
-          "body"
-        ],
-        "title": "ConnectorPolicyLayer",
-        "type": "object"
-      },
-      "ConnectorPolicyLayerKind": {
-        "enum": [
-          "org",
-          "role",
-          "member"
-        ],
-        "title": "ConnectorPolicyLayerKind",
-        "type": "string"
-      },
-      "ConnectorPolicySetParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "change": {
-            "discriminator": {
-              "mapping": {
-                "connector": "#/components/schemas/ConnectorChange",
-                "tools": "#/components/schemas/ToolsChange"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ToolsChange"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorChange"
-              }
-            ],
-            "title": "Change"
-          },
-          "expected_revision": {
-            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-            "title": "Expected Revision",
-            "type": "string"
-          }
-        },
-        "required": [
-          "change",
-          "expected_revision"
-        ],
-        "title": "ConnectorPolicySetParams",
-        "type": "object"
-      },
-      "ConnectorPolicySetResult": {
-        "additionalProperties": false,
-        "properties": {
-          "revision": {
-            "title": "Revision",
-            "type": "string"
-          },
-          "effective": {
-            "discriminator": {
-              "mapping": {
-                "allow": "#/components/schemas/ConnectorPolicyEffectiveAllow",
-                "deny": "#/components/schemas/ConnectorPolicyEffectiveDeny",
-                "deny-all": "#/components/schemas/ConnectorPolicyEffectiveDenyAll",
-                "unrestricted": "#/components/schemas/ConnectorPolicyEffectiveUnrestricted"
-              },
-              "propertyName": "mode"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveUnrestricted"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveDenyAll"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveAllow"
-              },
-              {
-                "$ref": "#/components/schemas/ConnectorPolicyEffectiveDeny"
-              }
-            ],
-            "title": "Effective"
-          }
-        },
-        "required": [
-          "revision",
-          "effective"
-        ],
-        "title": "ConnectorPolicySetResult",
-        "type": "object"
-      },
-      "ConnectorPolicyTags": {
-        "additionalProperties": false,
-        "properties": {
-          "enable": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Enable"
-          },
-          "disable": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Disable"
-          }
-        },
-        "title": "ConnectorPolicyTags",
-        "type": "object"
-      },
-      "ConnectorPolicyUnrestrictedBody": {
-        "additionalProperties": false,
-        "properties": {
-          "mode": {
-            "const": "unrestricted",
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mode"
-        ],
-        "title": "ConnectorPolicyUnrestrictedBody",
-        "type": "object"
-      },
-      "ConnectorRow": {
-        "additionalProperties": false,
-        "properties": {
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "connected": {
-            "title": "Connected",
-            "type": "boolean"
-          },
-          "connection_status": {
-            "anyOf": [
-              {
-                "enum": [
-                  "pending",
-                  "active",
-                  "failed",
-                  "expired",
-                  "revoked",
-                  "inactive"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Connection Status"
-          },
-          "status_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Reason"
-          },
-          "gateway_disabled_tools": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Gateway Disabled Tools",
-            "type": "array"
-          }
-        },
-        "required": [
-          "connector",
-          "enabled",
-          "connected",
-          "connection_status",
-          "status_reason",
-          "gateway_disabled_tools"
-        ],
-        "title": "ConnectorRow",
-        "type": "object"
-      },
-      "ConnectorToolFacet": {
-        "enum": [
-          "read",
-          "write",
-          "destructive",
-          "unclassified"
-        ],
-        "title": "ConnectorToolFacet",
-        "type": "string"
-      },
-      "ConnectorToolRow": {
-        "additionalProperties": false,
-        "properties": {
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "facet": {
-            "$ref": "#/components/schemas/ConnectorToolFacet"
-          },
-          "hints": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Hints",
-            "type": "array"
-          },
-          "categories": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Categories",
-            "type": "array"
-          },
-          "no_auth": {
-            "title": "No Auth",
-            "type": "boolean"
-          },
-          "deprecated": {
-            "title": "Deprecated",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "slug",
-          "name",
-          "description",
-          "facet",
-          "hints",
-          "categories",
-          "no_auth",
-          "deprecated"
-        ],
-        "title": "ConnectorToolRow",
-        "type": "object"
-      },
-      "ConnectorToolsParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "refresh": {
-            "default": false,
-            "title": "Refresh",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "slug"
-        ],
-        "title": "ConnectorToolsParams",
-        "type": "object"
-      },
-      "ConnectorToolsResult": {
-        "additionalProperties": false,
-        "properties": {
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "toolkit_version": {
-            "title": "Toolkit Version",
-            "type": "string"
-          },
-          "etag": {
-            "title": "Etag",
-            "type": "string"
-          },
-          "fetched_at": {
-            "title": "Fetched At",
-            "type": "number"
-          },
-          "source": {
-            "$ref": "#/components/schemas/ConnectorToolsSource"
-          },
-          "stale": {
-            "title": "Stale",
-            "type": "boolean"
-          },
-          "tools": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorToolRow"
-            },
-            "title": "Tools",
-            "type": "array"
-          }
-        },
-        "required": [
-          "connector",
-          "toolkit_version",
-          "etag",
-          "fetched_at",
-          "source",
-          "stale",
-          "tools"
-        ],
-        "title": "ConnectorToolsResult",
-        "type": "object"
-      },
-      "ConnectorToolsSource": {
-        "enum": [
-          "cache",
-          "network",
-          "revalidated"
-        ],
-        "title": "ConnectorToolsSource",
-        "type": "string"
-      },
-      "ConnectorsCatalogResult": {
-        "additionalProperties": false,
-        "properties": {
-          "connectors": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorCatalogRow"
-            },
-            "title": "Connectors",
-            "type": "array"
-          }
-        },
-        "required": [
-          "connectors"
-        ],
-        "title": "ConnectorsCatalogResult",
-        "type": "object"
-      },
-      "ConnectorsConnectParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "owner": {
-            "discriminator": {
-              "mapping": {
-                "account": "#/components/schemas/AccountOwner",
-                "session": "#/components/schemas/SessionOwner"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionOwner"
-              },
-              {
-                "$ref": "#/components/schemas/AccountOwner"
-              }
-            ],
-            "title": "Owner"
-          },
-          "connectors": {
-            "items": {
-              "pattern": "^[a-z0-9][a-z0-9_-]*$",
-              "type": "string"
-            },
-            "minItems": 1,
-            "title": "Connectors",
-            "type": "array"
-          },
-          "reconnect": {
-            "default": false,
-            "title": "Reconnect",
-            "type": "boolean"
-          },
-          "alias": {
-            "anyOf": [
-              {
-                "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Alias"
-          },
-          "connection_id": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Connection Id"
-          }
-        },
-        "required": [
-          "owner",
-          "connectors"
-        ],
-        "title": "ConnectorsConnectParams",
-        "type": "object"
-      },
-      "ConnectorsConnectResult": {
-        "additionalProperties": false,
-        "description": "``methods_connectors._reissue`` / ``managed._off_desktop_result``: the operation the connect opened; ``status``/``note`` ride along from the tool result.",
-        "properties": {
-          "op_id": {
-            "title": "Op Id",
-            "type": "string"
-          },
-          "seq": {
-            "title": "Seq",
-            "type": "integer"
-          },
-          "deadline_at": {
-            "title": "Deadline At",
-            "type": "number"
-          },
-          "settled": {
-            "title": "Settled",
-            "type": "boolean"
-          },
-          "settled_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Settled At"
-          },
-          "settled_by": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConnectionSettleReason"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "targets": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectionOperationTarget"
-            },
-            "title": "Targets",
-            "type": "array"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "enum": [
-                  "initiated",
-                  "settled"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Status"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Note"
-          }
-        },
-        "required": [
-          "op_id",
-          "seq",
-          "deadline_at",
-          "settled",
-          "targets"
-        ],
-        "title": "ConnectorsConnectResult",
-        "type": "object"
-      },
-      "ConnectorsListParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "owner": {
-            "discriminator": {
-              "mapping": {
-                "account": "#/components/schemas/AccountOwner",
-                "session": "#/components/schemas/SessionOwner"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionOwner"
-              },
-              {
-                "$ref": "#/components/schemas/AccountOwner"
-              }
-            ],
-            "title": "Owner"
-          }
-        },
-        "required": [
-          "owner"
-        ],
-        "title": "ConnectorsListParams",
-        "type": "object"
-      },
-      "ConnectorsListResult": {
-        "additionalProperties": false,
-        "properties": {
-          "available": {
-            "title": "Available",
-            "type": "boolean"
-          },
-          "connectors": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorRow"
-            },
-            "title": "Connectors",
-            "type": "array"
-          }
-        },
-        "required": [
-          "available",
-          "connectors"
-        ],
-        "title": "ConnectorsListResult",
         "type": "object"
       },
       "ContextCategory": {
@@ -17597,140 +14363,6 @@
         "title": "CronSubmitResult",
         "type": "object"
       },
-      "CurrentSubscription": {
-        "additionalProperties": false,
-        "properties": {
-          "tier_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Tier Id"
-          },
-          "tier_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Tier Name"
-          },
-          "monthly_credits": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Monthly Credits"
-          },
-          "credits_remaining": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Credits Remaining"
-          },
-          "cycle_ends_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Cycle Ends At"
-          },
-          "pending_downgrade_tier_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pending Downgrade Tier Name"
-          },
-          "pending_downgrade_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pending Downgrade At"
-          },
-          "pending_downgrade_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pending Downgrade Display"
-          },
-          "cancel_at_period_end": {
-            "title": "Cancel At Period End",
-            "type": "boolean"
-          },
-          "cancellation_effective_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Cancellation Effective At"
-          },
-          "cancellation_effective_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Cancellation Effective Display"
-          }
-        },
-        "required": [
-          "cancel_at_period_end"
-        ],
-        "title": "CurrentSubscription",
-        "type": "object"
-      },
       "DelegationPauseParams": {
         "additionalProperties": false,
         "properties": {
@@ -18107,115 +14739,6 @@
           }
         },
         "title": "DeviceReleaseResult",
-        "type": "object"
-      },
-      "DiagnosticsShareNousParams": {
-        "additionalProperties": false,
-        "properties": {
-          "error_context": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error Context"
-          },
-          "extra_files": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Extra Files"
-          },
-          "log_lines": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Log Lines"
-          }
-        },
-        "title": "DiagnosticsShareNousParams",
-        "type": "object"
-      },
-      "DiagnosticsShareNousResult": {
-        "additionalProperties": false,
-        "description": "Structured envelope: ``ok=False`` + ``error`` renders inline instead of failing the RPC.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "view_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "View Url"
-          },
-          "upload_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Upload Id"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Expires At"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "DiagnosticsShareNousResult",
         "type": "object"
       },
       "DiscoveredRepo": {
@@ -19830,7 +16353,7 @@
       },
       "ForeignSessionRow": {
         "additionalProperties": false,
-        "description": "``hermes_cli/foreign_sessions_browser.py::list_foreign_sessions`` \u2014 ``id`` is an opaque\nhandle, never a path.",
+        "description": "``elnox_cli/foreign_sessions_browser.py::list_foreign_sessions`` \u2014 ``id`` is an opaque\nhandle, never a path.",
         "properties": {
           "id": {
             "title": "Id",
@@ -19909,352 +16432,6 @@
           "content"
         ],
         "title": "ForeignTurn",
-        "type": "object"
-      },
-      "FreeTierAckNoticeResult": {
-        "additionalProperties": false,
-        "properties": {
-          "acked": {
-            "title": "Acked",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "acked"
-        ],
-        "title": "FreeTierAckNoticeResult",
-        "type": "object"
-      },
-      "FreeTierChallengePayload": {
-        "additionalProperties": true,
-        "description": "``hermes_cli/anon_challenge.py::BrowserChallenge.as_payload``: the ``free_tier.challenge``\nevent, and ``free_tier.status``'s ``challenge`` field for a client that connected after it.",
-        "properties": {
-          "type": {
-            "const": "browser",
-            "title": "Type",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          },
-          "required": {
-            "title": "Required",
-            "type": "boolean"
-          },
-          "expires_in": {
-            "title": "Expires In",
-            "type": "integer"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "attempt": {
-            "default": 0,
-            "title": "Attempt",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "type",
-          "url",
-          "required",
-          "expires_in",
-          "message"
-        ],
-        "title": "FreeTierChallengePayload",
-        "type": "object"
-      },
-      "FreeTierChallengeResult": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted": {
-            "title": "Accepted",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "accepted"
-        ],
-        "title": "FreeTierChallengeResult",
-        "type": "object"
-      },
-      "FreeTierChallengeResultParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          },
-          "attempt": {
-            "default": 0,
-            "title": "Attempt",
-            "type": "integer"
-          },
-          "outcome": {
-            "enum": [
-              "done",
-              "failed",
-              "closed",
-              "timeout",
-              "refused",
-              "error",
-              "unsupported"
-            ],
-            "title": "Outcome",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "outcome"
-        ],
-        "title": "FreeTierChallengeResultParams",
-        "type": "object"
-      },
-      "FreeTierClaimNudgeParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "kind": {
-            "default": "trial",
-            "enum": [
-              "trial",
-              "connector"
-            ],
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "FreeTierClaimNudgeParams",
-        "type": "object"
-      },
-      "FreeTierClaimNudgeResult": {
-        "additionalProperties": false,
-        "properties": {
-          "claimed": {
-            "title": "Claimed",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "claimed"
-        ],
-        "title": "FreeTierClaimNudgeResult",
-        "type": "object"
-      },
-      "FreeTierProvisionResult": {
-        "additionalProperties": false,
-        "properties": {
-          "has_guest": {
-            "title": "Has Guest",
-            "type": "boolean"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "error_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error Code"
-          },
-          "retryable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retryable"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          }
-        },
-        "required": [
-          "has_guest",
-          "enabled"
-        ],
-        "title": "FreeTierProvisionResult",
-        "type": "object"
-      },
-      "FreeTierStatusResult": {
-        "additionalProperties": false,
-        "description": "``available`` = an identity exists AND the tier is on; whether inference runs on it is\n``setup.runtime_check.free_tier_route``'s question.",
-        "properties": {
-          "has_guest": {
-            "title": "Has Guest",
-            "type": "boolean"
-          },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "available": {
-            "title": "Available",
-            "type": "boolean"
-          },
-          "notice_pending": {
-            "title": "Notice Pending",
-            "type": "boolean"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "error_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error Code"
-          },
-          "retryable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retryable"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "challenge": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FreeTierChallengePayload"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "nudge_due_in": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Nudge Due In"
-          },
-          "connector_nudge_due_in": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Connector Nudge Due In"
-          }
-        },
-        "required": [
-          "has_guest",
-          "enabled",
-          "available",
-          "notice_pending",
-          "model",
-          "label"
-        ],
-        "title": "FreeTierStatusResult",
         "type": "object"
       },
       "GatewayCapabilitiesResult": {
@@ -20343,7 +16520,7 @@
       },
       "GoalContractSnapshot": {
         "additionalProperties": false,
-        "description": "``hermes_cli/goals.py::GoalContract.to_dict``.",
+        "description": "``elnox_cli/goals.py::GoalContract.to_dict``.",
         "properties": {
           "outcome": {
             "default": "",
@@ -26403,7 +22580,7 @@
       },
       "ModelCapabilities": {
         "additionalProperties": false,
-        "description": "``hermes_cli/inventory.py::_apply_capabilities``.",
+        "description": "``elnox_cli/inventory.py::_apply_capabilities``.",
         "properties": {
           "fast": {
             "title": "Fast",
@@ -26522,7 +22699,7 @@
       },
       "ModelOptionProvider": {
         "additionalProperties": true,
-        "description": "One ``hermes_cli/inventory.py::build_models_payload`` provider row (the union of every field\nthe builder sets; ``pricing_pending`` / ``free_tier_pending`` mark the cached-only path).",
+        "description": "One ``elnox_cli/inventory.py::build_models_payload`` provider row (the union of every field\nthe builder sets; ``pricing_pending`` / ``free_tier_pending`` mark the cached-only path).",
         "properties": {
           "slug": {
             "title": "Slug",
@@ -26940,7 +23117,7 @@
       },
       "ModelPricing": {
         "additionalProperties": false,
-        "description": "``hermes_cli/inventory.py::_apply_pricing`` \u2014 formatted $/Mtok strings (``\"\"`` unknown,\n``\"free\"``); the sale fields are Nous Portal-only.",
+        "description": "``elnox_cli/inventory.py::_apply_pricing`` \u2014 formatted $/Mtok strings (``\"\"`` unknown,\n``\"free\"``); the sale fields are Nous Portal-only.",
         "properties": {
           "input": {
             "title": "Input",
@@ -27174,154 +23351,6 @@
         "title": "NotificationShowPayload",
         "type": "object"
       },
-      "NousUsageBar": {
-        "additionalProperties": false,
-        "description": "``agent.billing_usage.UsageBar``: one dollar bar (``topup`` has no cap, so total == remaining).",
-        "properties": {
-          "kind": {
-            "enum": [
-              "plan",
-              "topup"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "remaining_usd": {
-            "title": "Remaining Usd",
-            "type": "number"
-          },
-          "total_usd": {
-            "title": "Total Usd",
-            "type": "number"
-          },
-          "spent_usd": {
-            "default": 0.0,
-            "title": "Spent Usd",
-            "type": "number"
-          }
-        },
-        "required": [
-          "kind",
-          "remaining_usd",
-          "total_usd"
-        ],
-        "title": "NousUsageBar",
-        "type": "object"
-      },
-      "NousUsageDollars": {
-        "additionalProperties": false,
-        "description": "``agent.billing_usage.UsageModel`` in numbers: the classic CLI's two-bar Nous balance block.",
-        "properties": {
-          "available": {
-            "title": "Available",
-            "type": "boolean"
-          },
-          "status": {
-            "default": "free",
-            "title": "Status",
-            "type": "string"
-          },
-          "plan_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Plan Name"
-          },
-          "renews_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Renews At"
-          },
-          "renews_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Renews Display"
-          },
-          "subscription_remaining_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Subscription Remaining Usd"
-          },
-          "topup_remaining_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topup Remaining Usd"
-          },
-          "total_spendable_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Total Spendable Usd"
-          },
-          "plan_bar": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NousUsageBar"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "topup_bar": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NousUsageBar"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "available"
-        ],
-        "title": "NousUsageDollars",
-        "type": "object"
-      },
       "OkResult": {
         "additionalProperties": false,
         "properties": {
@@ -27424,7 +23453,7 @@
       },
       "OnboardingRunStateResult": {
         "additionalProperties": false,
-        "description": "``run``: onboarding opens on this launch (root config ``onboarding.run``, else a machine that\nnever used Hermes). ``eligible``: this is the desktop's local backend and the welcome trial or a\nconfigured provider can carry the first chat.\n``session_id``: the stored id of the onboarding chat still in progress, so a relaunch reopens it;\n``run_id``: that run's id, which ``onboarding.ended`` names.",
+        "description": "``run``: onboarding opens on this launch (root config ``onboarding.run``, else a machine that\nnever used Elnox). ``eligible``: this is the desktop's local backend and the welcome trial or a\nconfigured provider can carry the first chat.\n``session_id``: the stored id of the onboarding chat still in progress, so a relaunch reopens it;\n``run_id``: that run's id, which ``onboarding.ended`` names.",
         "properties": {
           "run": {
             "title": "Run",
@@ -27580,7 +23609,7 @@
       },
       "OnboardingStartParams": {
         "additionalProperties": false,
-        "description": "``rerun``: start a new onboarding chat even when one is in progress (Settings, Run onboarding\nagain; it never claims the welcome trial). ``fresh_launch``: the app's once-per-launch start; a run\nthe app was closed on does not count, so its chat is deleted and the run starts over.\n``facts_source``: whether the backend runs on the user's own computer. ``locale``: the desktop's UI\nlanguage, preferred over the backend OS locale. ``assume_fresh``: as on ``onboarding.state``. A new\nrun on a first install claims the welcome trial before its chat exists; a failed claim is error\n5079 and leaves no guest and no chat. A claim that is blocked (another install took the trial) with\nno trial or provider to run on is error 5080 and opens no chat.",
+        "description": "``rerun``: start a new onboarding chat even when one is in progress (Settings, Run onboarding\nagain). ``fresh_launch``: the app\u2019s once-per-launch start; a run the app was closed on does not\ncount, so its chat is deleted and the run starts over. ``facts_source``: whether the backend is\nlocal. ``locale``: desktop\u2019s UI language. Without a configured route, returns error 5080.",
         "properties": {
           "rerun": {
             "default": false,
@@ -27590,11 +23619,6 @@
           "fresh_launch": {
             "default": false,
             "title": "Fresh Launch",
-            "type": "boolean"
-          },
-          "assume_fresh": {
-            "default": false,
-            "title": "Assume Fresh",
             "type": "boolean"
           },
           "facts_source": {
@@ -27649,7 +23673,7 @@
       },
       "OnboardingStateParams": {
         "additionalProperties": false,
-        "description": "``assume_fresh``: the unpackaged desktop's ``--fresh-install`` launch; the backend treats this\nmachine as one that never used Hermes. Packaged builds never send it.",
+        "description": "``assume_fresh``: the unpackaged desktop's ``--fresh-install`` launch; the backend treats this\nmachine as one that never used Elnox. Packaged builds never send it.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -27785,15 +23809,6 @@
         ],
         "title": "PasteCollapseResult",
         "type": "object"
-      },
-      "PaymentMethodKind": {
-        "enum": [
-          "card",
-          "link",
-          "unknown"
-        ],
-        "title": "PaymentMethodKind",
-        "type": "string"
       },
       "PdfAttachParams": {
         "additionalProperties": false,
@@ -29835,7 +25850,7 @@
       },
       "PlanUsage": {
         "additionalProperties": false,
-        "description": "``hermes_cli/model_picker_usage.py::PickerUsage.to_payload`` \u2014 usage-window plan chrome.",
+        "description": "``elnox_cli/model_picker_usage.py::PickerUsage.to_payload`` \u2014 usage-window plan chrome.",
         "properties": {
           "kind": {
             "title": "Kind",
@@ -29954,7 +25969,7 @@
       },
       "PluginActivation": {
         "additionalProperties": false,
-        "description": "What a plugin loaded mid-run does NOW vs later (``hermes_cli.plugins_activation``). ``activated_now``\nkinds (``{kind: [names]}``): ``gateway_commands`` (slash names), ``locales`` (``<lang>.<surface>``\nlanguage-pack layers), ``gateway_transforms`` / ``hooks`` (hook\nnames), ``callbacks`` (platforms / ``slack:<action_id>``) \u2014 live in the running gateway once it reloaded\n(``gateway_reloaded``). ``live_now``: the plugin's MCP servers (connected, with their tools, or the\nerror) and skills, usable in every open chat of the profile from its next turn \u2014 the chats also get a\nnote listing them. ``deferred`` kinds: ``tools`` (Python tool names) and ``prompt`` (section ids)\napply from the next session. ``missing_dependencies``: the plugin's declared Python requirements a\nrunning process cannot import (installed after it booted, or never); ``missing_in`` names which\nprocesses (``gateway``, ``backend`` = the Desktop / dashboard process) \u2014 only restarting them loads them.\n``activated_now.provider``: a model-provider plugin whose current tree serves new sessions. ``load_error``: a\nmodel-provider plugin's updated tree failed to import (the previous version keeps serving).",
+        "description": "What a plugin loaded mid-run does NOW vs later (``elnox_cli.plugins_activation``). ``activated_now``\nkinds (``{kind: [names]}``): ``gateway_commands`` (slash names), ``locales`` (``<lang>.<surface>``\nlanguage-pack layers), ``gateway_transforms`` / ``hooks`` (hook\nnames), ``callbacks`` (platforms / ``slack:<action_id>``) \u2014 live in the running gateway once it reloaded\n(``gateway_reloaded``). ``live_now``: the plugin's MCP servers (connected, with their tools, or the\nerror) and skills, usable in every open chat of the profile from its next turn \u2014 the chats also get a\nnote listing them. ``deferred`` kinds: ``tools`` (Python tool names) and ``prompt`` (section ids)\napply from the next session. ``missing_dependencies``: the plugin's declared Python requirements a\nrunning process cannot import (installed after it booted, or never); ``missing_in`` names which\nprocesses (``gateway``, ``backend`` = the Desktop / dashboard process) \u2014 only restarting them loads them.\n``activated_now.provider``: a model-provider plugin whose current tree serves new sessions. ``load_error``: a\nmodel-provider plugin's updated tree failed to import (the previous version keeps serving).",
         "properties": {
           "name": {
             "title": "Name",
@@ -30184,7 +26199,7 @@
       },
       "PluginCheckRow": {
         "additionalProperties": false,
-        "description": "``hermes_cli.plugins_updates.CheckResult.to_json()`` \u2014 one plugin's read-only update check\n(``plugins.manage check``); ``update_available`` is None when the check could not tell.",
+        "description": "``elnox_cli.plugins_updates.CheckResult.to_json()`` \u2014 one plugin's read-only update check\n(``plugins.manage check``); ``update_available`` is None when the check could not tell.",
         "properties": {
           "name": {
             "title": "Name",
@@ -30242,7 +26257,7 @@
             "default": null,
             "title": "Needs Fixing"
           },
-          "min_hermes": {
+          "min_elnox": {
             "anyOf": [
               {
                 "type": "string"
@@ -30252,7 +26267,7 @@
               }
             ],
             "default": null,
-            "title": "Min Hermes"
+            "title": "Min Elnox"
           },
           "reason": {
             "default": "",
@@ -30377,7 +26392,7 @@
       },
       "PluginScanFinding": {
         "additionalProperties": false,
-        "description": "One security-scan finding (``hermes_cli.plugins_install_scan``) on a plugin tree the scan blocked.",
+        "description": "One security-scan finding (``elnox_cli.plugins_install_scan``) on a plugin tree the scan blocked.",
         "properties": {
           "pattern_id": {
             "title": "Pattern Id",
@@ -30442,7 +26457,7 @@
         "enum": [
           "connected",
           "app_not_running",
-          "hermes_not_connected",
+          "elnox_not_connected",
           "endpoint_unavailable",
           "no_interactive_session",
           "version_too_old",
@@ -30455,7 +26470,7 @@
       },
       "PluginSettingField": {
         "additionalProperties": false,
-        "description": "One ``config_schema`` key of a plugin manifest, rendered by the Plugins hub\n(``hermes_cli.plugins_settings.plugin_settings_fields``). ``secret`` fields carry no value: ``env``\nnames the ``.env`` variable and ``has_value`` whether it is set.",
+        "description": "One ``config_schema`` key of a plugin manifest, rendered by the Plugins hub\n(``elnox_cli.plugins_settings.plugin_settings_fields``). ``secret`` fields carry no value: ``env``\nnames the ``.env`` variable and ``has_value`` whether it is set.",
         "properties": {
           "key": {
             "title": "Key",
@@ -30897,7 +26912,7 @@
       },
       "PluginsManageResult": {
         "additionalProperties": false,
-        "description": "``list`` \u2192 ``plugins`` + counts; ``toggle`` \u2192 ``ok``/``unchanged``/``restart_required``/``name``\n(the canonical key written)/``plugin``; ``install`` \u2192 ``hermes_cli.plugins_cmd.dashboard_install_plugin``'s\nok payload; ``inspect`` \u2192 ``ok``/``agent``/``desktop``/``agent_name``/``desktop_name``/``sha`` (the commit\nread)/``warnings``/``insecure`` or ``ok=false`` + ``error``; ``toggle``/``install``/``update`` that loaded a plugin also carry ``gateway_reloaded`` (the\nrunning gateway picked it up and re-wired its handlers) and ``activation`` \u2014 the honest split of what is\nlive now vs deferred, so ``restart_required`` is True only when no gateway answered or the running\ngateway/backend cannot import the plugin's Python dependencies (``activation.missing_dependencies``); ``update`` \u2192 ``ok``/``unchanged``/``sha``, or ``ok=false`` + ``consent_required`` with the\n``delta`` (``{surface: [added...]}``) / ``delta_lines`` a widened pin adds \u2014 nothing changed until the\nclient retries with ``accept_capabilities`` \u2014 or ``ok=false`` + ``scan_blocked`` with ``scan_verdict`` /\n``scan_findings`` (retry a caution verdict with ``force``); ``remove`` \u2192 ``ok``/``name`` plus\n``cleared_memory_provider`` when the removed plugin was the live ``memory.provider``.",
+        "description": "``list`` \u2192 ``plugins`` + counts; ``toggle`` \u2192 ``ok``/``unchanged``/``restart_required``/``name``\n(the canonical key written)/``plugin``; ``install`` \u2192 ``elnox_cli.plugins_cmd.dashboard_install_plugin``'s\nok payload; ``inspect`` \u2192 ``ok``/``agent``/``desktop``/``agent_name``/``desktop_name``/``sha`` (the commit\nread)/``warnings``/``insecure`` or ``ok=false`` + ``error``; ``toggle``/``install``/``update`` that loaded a plugin also carry ``gateway_reloaded`` (the\nrunning gateway picked it up and re-wired its handlers) and ``activation`` \u2014 the honest split of what is\nlive now vs deferred, so ``restart_required`` is True only when no gateway answered or the running\ngateway/backend cannot import the plugin's Python dependencies (``activation.missing_dependencies``); ``update`` \u2192 ``ok``/``unchanged``/``sha``, or ``ok=false`` + ``consent_required`` with the\n``delta`` (``{surface: [added...]}``) / ``delta_lines`` a widened pin adds \u2014 nothing changed until the\nclient retries with ``accept_capabilities`` \u2014 or ``ok=false`` + ``scan_blocked`` with ``scan_verdict`` /\n``scan_findings`` (retry a caution verdict with ``force``); ``remove`` \u2192 ``ok``/``name`` plus\n``cleared_memory_provider`` when the removed plugin was the live ``memory.provider``.",
         "properties": {
           "plugins": {
             "anyOf": [
@@ -32297,7 +28312,7 @@
       },
       "ProfileCreateReceipt": {
         "additionalProperties": false,
-        "description": "What ``hermes profile create`` prints about a new profile, read on the machine (and in the\nprofile scope) that made it: built after a local create, or sent by the gateway that made it\n(``profiles.create`` with ``report``). The contract uses this type itself; a stdlib dataclass, so a\nlocal create never loads pydantic. A client treats a receipt missing a field, or with a wrong type,\nas an unknown outcome.",
+        "description": "What ``elnox profile create`` prints about a new profile, read on the machine (and in the\nprofile scope) that made it: built after a local create, or sent by the gateway that made it\n(``profiles.create`` with ``report``). The contract uses this type itself; a stdlib dataclass, so a\nlocal create never loads pydantic. A client treats a receipt missing a field, or with a wrong type,\nas an unknown outcome.",
         "properties": {
           "path": {
             "title": "Path",
@@ -33860,7 +29875,7 @@
       },
       "ProjectFolder": {
         "additionalProperties": false,
-        "description": "``hermes_cli/projects_db.py::ProjectFolder.to_dict``.",
+        "description": "``elnox_cli/projects_db.py::ProjectFolder.to_dict``.",
         "properties": {
           "path": {
             "title": "Path",
@@ -33962,7 +29977,7 @@
       },
       "ProjectInfo": {
         "additionalProperties": false,
-        "description": "``hermes_cli/projects_db.py::Project.to_dict`` \u2014 one stored project with its folders.",
+        "description": "``elnox_cli/projects_db.py::Project.to_dict`` \u2014 one stored project with its folders.",
         "properties": {
           "id": {
             "title": "Id",
@@ -36116,7 +32131,7 @@
       },
       "ProviderLimit": {
         "additionalProperties": false,
-        "description": "``hermes_cli/inventory.py::_apply_limits`` \u2014 ``account``: the whole login is rate-limited until\n``resets_at`` (ISO, absent when unknown); ``models``: only these models are, each until its time.",
+        "description": "``elnox_cli/inventory.py::_apply_limits`` \u2014 ``account``: the whole login is rate-limited until\n``resets_at`` (ISO, absent when unknown); ``models``: only these models are, each until its time.",
         "properties": {
           "scope": {
             "enum": [
@@ -36162,7 +32177,7 @@
       },
       "ProviderUsage": {
         "additionalProperties": false,
-        "description": "``hermes_cli/inventory.py::_apply_usage`` \u2014 the provider's subscription usage, from cache.\n\nMulti-entry credential pools carry ``accounts`` (one row per account; the legacy ``windows``\nstays EMPTY there \u2014 a provider-wide percentage across different logins would be fabricated).\nSingle-account providers keep the legacy ``windows`` gauge.",
+        "description": "``elnox_cli/inventory.py::_apply_usage`` \u2014 the provider's subscription usage, from cache.\n\nMulti-entry credential pools carry ``accounts`` (one row per account; the legacy ``windows``\nstays EMPTY there \u2014 a provider-wide percentage across different logins would be fabricated).\nSingle-account providers keep the legacy ``windows`` gauge.",
         "properties": {
           "windows": {
             "items": {
@@ -36192,7 +32207,7 @@
       },
       "ProviderUsageAccount": {
         "additionalProperties": false,
-        "description": "One account of a provider's credential pool (``hermes_cli/inventory.py::_pool_usage_accounts``).\n``id`` is a stable non-secret account identity (never a key or URL); ``label`` may be empty (UI\nfalls back to a localized \"Account N\"). ``windows`` is empty while the account's usage is not\nyet known \u2014 state carries the meaning, never a fabricated gauge.\n\n``state``: ``ready`` \u2014 live quota below the cap (numeric windows present); ``limited`` \u2014 a live\ncredential-wide cooldown or exhausted account-scoped quota windows; ``unknown`` \u2014 no live\nnumeric windows (failed/empty fetch, stale snapshot, provider without a usage API);\n``unavailable`` \u2014 DEAD auth row (kept visible, never a quota row).\n\n``resets_at``: for a limited account, the LATEST of its exhausted account-scoped windows (or a\nlive cooldown when later); ``None`` when unknown (the frontend renders its own advisory, e.g.\nthe earliest limited sibling).",
+        "description": "One account of a provider's credential pool (``elnox_cli/inventory.py::_pool_usage_accounts``).\n``id`` is a stable non-secret account identity (never a key or URL); ``label`` may be empty (UI\nfalls back to a localized \"Account N\"). ``windows`` is empty while the account's usage is not\nyet known \u2014 state carries the meaning, never a fabricated gauge.\n\n``state``: ``ready`` \u2014 live quota below the cap (numeric windows present); ``limited`` \u2014 a live\ncredential-wide cooldown or exhausted account-scoped quota windows; ``unknown`` \u2014 no live\nnumeric windows (failed/empty fetch, stale snapshot, provider without a usage API);\n``unavailable`` \u2014 DEAD auth row (kept visible, never a quota row).\n\n``resets_at``: for a limited account, the LATEST of its exhausted account-scoped windows (or a\nlive cooldown when later); ``None`` when unknown (the frontend renders its own advisory, e.g.\nthe earliest limited sibling).",
         "properties": {
           "id": {
             "title": "Id",
@@ -38636,7 +34651,7 @@
       },
       "SessionAccountUsage": {
         "additionalProperties": false,
-        "description": "``gateway/session_usage.py::account_usage``: the account blocks of ``/usage``. ``lines``: the\nroute's provider plan limits. ``nous_lines``: the Nous balance whenever Nous is signed in on the\nprofile, after them (headed as a separate account off a Nous route). ``nous_route``: the route is\nNous inference, so the ``/topup`` CTA applies. ``nous_usage``: on a Nous route, the same account\nread's dollar model, so the CLI draws its two bars without reading the account again.",
+        "description": "Provider plan limits for the session\u2019s inference route.",
         "properties": {
           "lines": {
             "items": {
@@ -38644,34 +34659,10 @@
             },
             "title": "Lines",
             "type": "array"
-          },
-          "nous_lines": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Nous Lines",
-            "type": "array"
-          },
-          "nous_route": {
-            "title": "Nous Route",
-            "type": "boolean"
-          },
-          "nous_usage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NousUsageDollars"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
           }
         },
         "required": [
-          "lines",
-          "nous_route"
+          "lines"
         ],
         "title": "SessionAccountUsage",
         "type": "object"
@@ -42006,7 +37997,7 @@
       },
       "SessionPruneParams": {
         "additionalProperties": false,
-        "description": "Exactly one of ``filters`` (``older_than_days``, ``source`` and ``PruneCriteria`` fields, as\n``hermes sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the\ndashboard's bulk delete: hand-picked rows, compression chains whole) or ``empty`` (the dashboard's\ndelete-empty sweep).",
+        "description": "Exactly one of ``filters`` (``older_than_days``, ``source`` and ``PruneCriteria`` fields, as\n``elnox sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the\ndashboard's bulk delete: hand-picked rows, compression chains whole) or ``empty`` (the dashboard's\ndelete-empty sweep).",
         "properties": {
           "filters": {
             "anyOf": [
@@ -43701,45 +39692,6 @@
             ],
             "default": null,
             "title": "Cache Warm Until"
-          },
-          "credits_lines": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Credits Lines"
-          },
-          "credits_usage_window": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Credits Usage Window"
-          },
-          "nous_route": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Nous Route"
           }
         },
         "title": "SessionUsageResult",
@@ -44276,7 +40228,7 @@
       },
       "SetupReadyPayload": {
         "additionalProperties": true,
-        "description": "``hermes_cli/free_tier_bootstrap.py::SetupRecord.as_payload``.",
+        "description": "``elnox_cli/free_tier_bootstrap.py::SetupRecord.as_payload``.",
         "properties": {
           "provider_configured": {
             "title": "Provider Configured",
@@ -45331,7 +41283,7 @@
       },
       "SharedMetricsStartupLatencyParams": {
         "additionalProperties": false,
-        "description": "``elapsed_ms`` = the client's own launch (TUI process start / Desktop app start) to ready\n(TUI gateway ready / Desktop backend attached), measured once per launch by the client. The\nclient names its surface because a Desktop may attach to a URL/cloud backend where\n``HERMES_DESKTOP`` is unset; without it the backend falls back to its own client detection.\n``launch_id`` is an opaque per-launch token the backend latches on (never recorded), so a\nreconnect re-sending the same launch counts once while a new launch counts again.",
+        "description": "``elapsed_ms`` = the client's own launch (TUI process start / Desktop app start) to ready\n(TUI gateway ready / Desktop backend attached), measured once per launch by the client. The\nclient names its surface because a Desktop may attach to a URL/cloud backend where\n``ELNOX_DESKTOP`` is unset; without it the backend falls back to its own client detection.\n``launch_id`` is an opaque per-launch token the backend latches on (never recorded), so a\nreconnect re-sending the same launch counts once while a new launch counts again.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -45400,7 +41352,7 @@
       },
       "SharedMetricsUpdateRunParams": {
         "additionalProperties": false,
-        "description": "One Desktop PACKAGED self-update (electron-updater / App Installer / Store). Source-checkout\nhand-offs run ``hermes update`` and are counted from its receipt, never here. Raw words; the\nbackend buckets them: ``outcome`` success|failed|noop|refused, ``failed_stage``\ndownload|verify|apply|restart, ``mechanism`` the updater strategy kind, ``duration_ms`` wall\ntime, ``from_commit_date`` the updated-from build's commit time (epoch seconds) when known.",
+        "description": "One Desktop PACKAGED self-update (electron-updater / App Installer / Store). Source-checkout\nhand-offs run ``elnox update`` and are counted from its receipt, never here. Raw words; the\nbackend buckets them: ``outcome`` success|failed|noop|refused, ``failed_stage``\ndownload|verify|apply|restart, ``mechanism`` the updater strategy kind, ``duration_ms`` wall\ntime, ``from_commit_date`` the updated-from build's commit time (epoch seconds) when known.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -45602,7 +41554,7 @@
       },
       "SkillBrowseItem": {
         "additionalProperties": true,
-        "description": "``hermes_cli.skills_hub.browse_skills`` row.",
+        "description": "``elnox_cli.skills_hub.browse_skills`` row.",
         "properties": {
           "name": {
             "default": "",
@@ -45704,7 +41656,7 @@
       },
       "SkillInspectInfo": {
         "additionalProperties": true,
-        "description": "``hermes_cli.skills_hub.inspect_skill``; ``{}`` when the identifier resolves nowhere.",
+        "description": "``elnox_cli.skills_hub.inspect_skill``; ``{}`` when the identifier resolves nowhere.",
         "properties": {
           "name": {
             "anyOf": [
@@ -46074,7 +42026,7 @@
       },
       "SkinPayload": {
         "additionalProperties": true,
-        "description": "``tui_gateway/change_watcher.py::resolve_skin`` \u2014 the resolved active skin (``HermesSkin``).\n``{}`` when the skin engine failed to load. Colour maps are token \u2192 colour string.",
+        "description": "``tui_gateway/change_watcher.py::resolve_skin`` \u2014 the resolved active skin (``ElnoxSkin``).\n``{}`` when the skin engine failed to load. Colour maps are token \u2192 colour string.",
         "properties": {
           "name": {
             "default": "",
@@ -47758,758 +43710,6 @@
         "title": "SubagentTailResult",
         "type": "object"
       },
-      "SubscriptionChangeEffect": {
-        "enum": [
-          "charge_now",
-          "scheduled",
-          "no_op",
-          "blocked"
-        ],
-        "title": "SubscriptionChangeEffect",
-        "type": "string"
-      },
-      "SubscriptionChangeParams": {
-        "additionalProperties": false,
-        "description": "Either a target tier (downgrade / same-price change) or ``cancel`` (period-end cancellation).",
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "subscription_type_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Subscription Type Id"
-          },
-          "cancel": {
-            "default": false,
-            "title": "Cancel",
-            "type": "boolean"
-          }
-        },
-        "title": "SubscriptionChangeParams",
-        "type": "object"
-      },
-      "SubscriptionContext": {
-        "enum": [
-          "personal",
-          "team"
-        ],
-        "title": "SubscriptionContext",
-        "type": "string"
-      },
-      "SubscriptionPreviewParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "subscription_type_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Subscription Type Id"
-          }
-        },
-        "title": "SubscriptionPreviewParams",
-        "type": "object"
-      },
-      "SubscriptionPreviewResult": {
-        "additionalProperties": false,
-        "description": "``_serialize_subscription_preview`` on success; ``effect`` drives the confirm copy.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          },
-          "effect": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SubscriptionChangeEffect"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
-          },
-          "current_tier_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Current Tier Id"
-          },
-          "current_tier_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Current Tier Name"
-          },
-          "target_tier_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Target Tier Id"
-          },
-          "target_tier_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Target Tier Name"
-          },
-          "monthly_credits_delta": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Monthly Credits Delta"
-          },
-          "amount_due_now_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Amount Due Now Cents"
-          },
-          "effective_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Effective At"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "SubscriptionPreviewResult",
-        "type": "object"
-      },
-      "SubscriptionStateResult": {
-        "additionalProperties": false,
-        "description": "``_serialize_subscription_state``; the view's fallback emits only ``ok / logged_in / error``.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "logged_in": {
-            "title": "Logged In",
-            "type": "boolean"
-          },
-          "paid_plan": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Paid Plan"
-          },
-          "is_admin": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Is Admin"
-          },
-          "can_change_plan": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Can Change Plan"
-          },
-          "org_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Org Name"
-          },
-          "org_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Org Id"
-          },
-          "role": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Role"
-          },
-          "context": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SubscriptionContext"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "current": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CurrentSubscription"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "tiers": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/SubscriptionTierOption"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Tiers"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "usage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UsageModel"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "plan_usage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PlanUsage"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "ok",
-          "logged_in"
-        ],
-        "title": "SubscriptionStateResult",
-        "type": "object"
-      },
-      "SubscriptionTierOption": {
-        "additionalProperties": false,
-        "properties": {
-          "tier_id": {
-            "title": "Tier Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "tier_order": {
-            "title": "Tier Order",
-            "type": "integer"
-          },
-          "dollars_per_month_display": {
-            "title": "Dollars Per Month Display",
-            "type": "string"
-          },
-          "monthly_credits": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Monthly Credits"
-          },
-          "is_current": {
-            "title": "Is Current",
-            "type": "boolean"
-          },
-          "is_enabled": {
-            "title": "Is Enabled",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "tier_id",
-          "name",
-          "tier_order",
-          "dollars_per_month_display",
-          "is_current",
-          "is_enabled"
-        ],
-        "title": "SubscriptionTierOption",
-        "type": "object"
-      },
-      "SubscriptionUpgradeParams": {
-        "additionalProperties": false,
-        "properties": {
-          "profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Profile"
-          },
-          "subscription_type_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Subscription Type Id"
-          },
-          "idempotency_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Idempotency Key"
-          }
-        },
-        "title": "SubscriptionUpgradeParams",
-        "type": "object"
-      },
-      "SubscriptionUpgradeResult": {
-        "additionalProperties": false,
-        "description": "The money route: ``status`` separates a completed upgrade from an SCA / decline that must\nfinish in the portal at ``recovery_url``; ``idempotency_key`` is echoed (also on error) so a\nretry reuses it.",
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Error"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Message"
-          },
-          "portal_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Portal Url"
-          },
-          "retry_after": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retry After"
-          },
-          "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Payload"
-          },
-          "actor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Actor"
-          },
-          "code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Code"
-          },
-          "recovery": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Status"
-          },
-          "target_tier_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Target Tier Name"
-          },
-          "recovery_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recovery Url"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reason"
-          },
-          "idempotency_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Idempotency Key"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "SubscriptionUpgradeResult",
-        "type": "object"
-      },
       "SudoRequestParams": {
         "additionalProperties": false,
         "description": "Original command, redacted server-side before any password-injection rewrite.",
@@ -49390,35 +44590,6 @@
         "title": "ToolsAction",
         "type": "string"
       },
-      "ToolsChange": {
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "const": "tools",
-            "title": "Type",
-            "type": "string"
-          },
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "disabled_tools": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 2000,
-            "title": "Disabled Tools",
-            "type": "array"
-          }
-        },
-        "required": [
-          "type",
-          "connector",
-          "disabled_tools"
-        ],
-        "title": "ToolsChange",
-        "type": "object"
-      },
       "ToolsConfigureParams": {
         "additionalProperties": false,
         "description": "``names`` are toolset keys or ``server:tool`` MCP targets; with ``session_id`` the live session's\nprofile is authoritative and its agent is rebuilt.",
@@ -50288,60 +45459,6 @@
         "title": "Usage",
         "type": "object"
       },
-      "UsageBar": {
-        "additionalProperties": false,
-        "description": "``_serialize_usage_bar``: one bar, magnitudes pre-formatted; ``pct_used`` only for ``plan``.",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/UsageBarKind"
-          },
-          "remaining_display": {
-            "title": "Remaining Display",
-            "type": "string"
-          },
-          "total_display": {
-            "title": "Total Display",
-            "type": "string"
-          },
-          "spent_display": {
-            "title": "Spent Display",
-            "type": "string"
-          },
-          "pct_used": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Pct Used"
-          },
-          "fill_fraction": {
-            "title": "Fill Fraction",
-            "type": "number"
-          }
-        },
-        "required": [
-          "kind",
-          "remaining_display",
-          "total_display",
-          "spent_display",
-          "fill_fraction"
-        ],
-        "title": "UsageBar",
-        "type": "object"
-      },
-      "UsageBarKind": {
-        "enum": [
-          "plan",
-          "topup"
-        ],
-        "title": "UsageBarKind",
-        "type": "string"
-      },
       "UsageLimit": {
         "additionalProperties": false,
         "description": "``agent/plan_limits.py::LimitHit`` \u2014 a usage-window plan's limit: what ran out, when it resets, and\nthe one-click ways on (switch to a recommended model, use / add credits).",
@@ -50452,154 +45569,9 @@
         "title": "UsageLimitSuggestion",
         "type": "object"
       },
-      "UsageModel": {
-        "additionalProperties": false,
-        "description": "``_serialize_usage_model`` \u2014 also embedded as ``usage`` in the billing / subscription states,\nwhere the fail-open form is a bare ``{available: false}`` (no ``ok``).",
-        "properties": {
-          "ok": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Ok"
-          },
-          "available": {
-            "title": "Available",
-            "type": "boolean"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Status"
-          },
-          "plan_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Plan Name"
-          },
-          "renews_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Renews At"
-          },
-          "renews_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Renews Display"
-          },
-          "subscription_remaining_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Subscription Remaining Display"
-          },
-          "topup_remaining_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Topup Remaining Display"
-          },
-          "total_spendable_display": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Total Spendable Display"
-          },
-          "has_topup": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Has Topup"
-          },
-          "plan_bar": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UsageBar"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "topup_bar": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UsageBar"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "available"
-        ],
-        "title": "UsageModel",
-        "type": "object"
-      },
       "UserDeviceDescriptor": {
         "additionalProperties": false,
-        "description": "The user's own computer, declared by the Hermes Desktop app (Electron only, never the Webapp) when\nits \"Execution on this computer\" setting is on and the connection reaches a backend on ANOTHER\nmachine. The backend offers ``device=\"user\"`` on its device-capable tools and describes this computer\nin the system prompt; every action then crosses the ``device.*`` server requests to this connection\nonly. Electron is the authority: it refuses ``device.exec`` without a grant it minted itself.",
+        "description": "The user's own computer, declared by the Elnox Desktop app (Electron only, never the Webapp) when\nits \"Execution on this computer\" setting is on and the connection reaches a backend on ANOTHER\nmachine. The backend offers ``device=\"user\"`` on its device-capable tools and describes this computer\nin the system prompt; every action then crosses the ``device.*`` server requests to this connection\nonly. Electron is the authority: it refuses ``device.exec`` without a grant it minted itself.",
         "properties": {
           "device_id": {
             "maxLength": 64,
@@ -53047,20 +48019,7 @@
           "REISSUE_REFUSED",
           "UNKNOWN_OPERATION",
           "INVALID_ANSWER",
-          "NEEDS_NOUS_AUTH",
-          "CONNECTOR_NOT_FOUND",
-          "TOOLS_UNAVAILABLE",
-          "CONNECTORS_UNAVAILABLE",
-          "CATALOG_UNAVAILABLE",
-          "ACCOUNTS_UNAVAILABLE",
-          "CONNECTION_NOT_FOUND",
-          "POLICY_UNAVAILABLE",
-          "POLICY_CONFLICT",
-          "FORBIDDEN_SCOPE",
-          "ORG_REQUIRED",
-          "ORG_ACCESS_DENIED",
-          "INVALID_POLICY",
-          "ALIAS_TAKEN"
+          "CONNECTORS_UNAVAILABLE"
         ]
       }
     }
@@ -53752,7 +48711,7 @@
     },
     {
       "name": "session.account_usage",
-      "summary": "The /usage account blocks for this session's route: provider plan limits, then the Nous balance.",
+      "summary": "Provider plan limits for the session\u2019s inference route.",
       "params": [
         {
           "name": "params",
@@ -53932,7 +48891,7 @@
     },
     {
       "name": "session.prune",
-      "summary": "Local operator only: the owner deletes the ended sessions `hermes sessions prune` selected, skipping busy sessions and retained reset owners; or the dashboard's bulk delete of named sessions, or its sweep of empty ones.",
+      "summary": "Local operator only: the owner deletes the ended sessions `elnox sessions prune` selected, skipping busy sessions and retained reset owners; or the dashboard's bulk delete of named sessions, or its sweep of empty ones.",
       "params": [
         {
           "name": "params",
@@ -54561,18 +49520,6 @@
       ]
     },
     {
-      "name": "billing.step_up.verification",
-      "summary": "Device-flow URL + code for the billing scope step-up; the client opens the browser.",
-      "params": [
-        {
-          "name": "payload",
-          "schema": {
-            "$ref": "#/components/schemas/BillingStepUpVerificationPayload"
-          }
-        }
-      ]
-    },
-    {
       "name": "bot_relay.outbox.pending",
       "summary": "A bot-relay outbox envelope is queued; drain it.",
       "params": [
@@ -54682,7 +49629,7 @@
     },
     {
       "name": "display.status",
-      "summary": "This profile's screen started or stopped (also for transitions made outside hermes serve).",
+      "summary": "This profile's screen started or stopped (also for transitions made outside elnox serve).",
       "params": [
         {
           "name": "payload",
@@ -54700,18 +49647,6 @@
           "name": "payload",
           "schema": {
             "$ref": "#/components/schemas/ErrorPayload"
-          }
-        }
-      ]
-    },
-    {
-      "name": "free_tier.challenge",
-      "summary": "The account service wants a browser challenge cleared before the free-tier token exchange (broadcast); the desktop loads ``url`` in a hidden window.",
-      "params": [
-        {
-          "name": "payload",
-          "schema": {
-            "$ref": "#/components/schemas/FreeTierChallengePayload"
           }
         }
       ]

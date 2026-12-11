@@ -7,7 +7,7 @@ description: "Fetch an http(s) URL through an open Phase AI Proxy gate, a local 
 maintainer: devcells
 tier: community
 category: web
-requires_hermes: ">=0.23.6"
+requires_elnox: ">=0.23.6"
 version: "0.1.0"
 docs_url: https://github.com/devcells/phase-proxy-skills/blob/396a49593a02c5e24b28a0d9c124c060eee073ec/hermes-plugin/README.md
 platforms: []

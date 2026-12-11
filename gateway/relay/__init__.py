@@ -1,4 +1,4 @@
-"""Relay/connector support package for the Hermes gateway.
+"""Relay/connector support package for the Elnox gateway.
 
 EXPERIMENTAL gateway side of the "Gateway Gateway" relay design: a generic
 ``RelayAdapter`` plus the wire-serializable ``CapabilityDescriptor`` the connector
@@ -93,25 +93,6 @@ def _gateway_cfg() -> dict:
     return block if isinstance(block, dict) else {}
 
 
-def _launch_profile_scope():
-    """The launch profile's runtime scope once the gateway multiplexes, ``nullcontext`` before.
-
-    Self-provision runs at startup, before any turn binds a profile, and under multiplexing the
-    Nous Portal and inference routing overrides only resolve inside a profile scope. The scope is
-    built from the profile's files like a turn's (``gateway.run._profile_runtime_scope``), not via
-    ``launch_profile_scope_if_multiplexed``, whose first entry freezes the launch env snapshot
-    before startup has written ``GATEWAY_RELAY_*`` into ``os.environ``.
-    """
-    from agent.secret_scope import is_multiplex_active
-
-    if not is_multiplex_active():
-        return contextlib.nullcontext()
-    from gateway.run import _profile_runtime_scope  # late import to avoid cycle
-    from hermes_constants import get_process_hermes_home
-
-    return _profile_runtime_scope(get_process_hermes_home())
-
-
 def _env_or_cfg(env_var: str, cfg_key: str) -> str:
     """Env var first (Docker/NAS stamp), then ``gateway.<cfg_key>``; stripped, ``""`` when unset."""
     value = os.environ.get(env_var, "").strip()
@@ -137,9 +118,9 @@ def relay_explicitly_disabled() -> bool:
     from gateway.config_loader import (
         bridge_platform_shared_keys, merge_platform_sections, read_yaml_layers, with_yaml_fallback,
     )
-    from hermes_constants import get_hermes_home
+    from elnox_constants import get_elnox_home
 
-    home = get_hermes_home()
+    home = get_elnox_home()
 
     def explicitly_disabled() -> bool:
         cfg = read_yaml_layers(home)
@@ -273,16 +254,16 @@ def relay_display_name() -> Optional[str]:
     value = os.environ.get("GATEWAY_RELAY_DISPLAY_NAME", "").strip()
     if not value:
         try:
-            from hermes_cli.skin_engine import get_active_skin  # late import: boot-safe
+            from elnox_cli.skin_engine import get_active_skin  # late import: boot-safe
 
             value = str(get_active_skin().get_branding("agent_name", "") or "").strip()
         except Exception:
             value = ""
         # The stock brand is identical on every default install: forwarding it would
-        # prefix every reply "**Hermes Agent:**" and shadow the connector's
+        # prefix every reply "**Elnox Agent:**" and shadow the connector's
         # linked-owner fallback, which actually disambiguates. Only a customized
         # name is forwarded.
-        if value == "Hermes Agent":
+        if value == "Elnox Agent":
             value = ""
     # Mirror the connector's ingest sanitization (trim + 64-char cap).
     return value[:64] or None
@@ -462,7 +443,7 @@ def _post_provision(
 def _resolve_relay_identity_token() -> str:
     """Resolve the caller-identity bearer token the connector introspects to a tenant.
 
-    Canonical resolver shared by runtime self-provision and ``hermes gateway enroll``.
+    Canonical resolver shared by runtime self-provision and ``elnox gateway enroll``.
     Modes, in precedence order:
       1.  Generic OIDC client-credentials (self-hosted IdP): ``gateway.idp.token_url``
           (``GATEWAY_RELAY_IDP_TOKEN_URL``) set together with client id + secret ->
@@ -472,7 +453,6 @@ def _resolve_relay_identity_token() -> str:
           ``$DOMINO_API_PROXY/access-token``): a plain GET whose body IS the token,
           raw JWT or a JSON envelope with ``access_token``. Possession of the
           (typically loopback) endpoint is the credential.
-      2.  Nous Portal (default): ``resolve_nous_access_token()``.
 
     Raises on failure; callers decide whether that's fatal (enroll CLI) or a graceful
     boot no-op (self-provision).
@@ -488,12 +468,7 @@ def _resolve_relay_identity_token() -> str:
     token_url, client_id, client_secret, scope = (env[k] for k in _IDP_KEYS)
 
     if not token_url:
-        from hermes_cli.auth import resolve_nous_access_token
-
-        # Only the Nous refresh is scoped: the gateway config read above and the IdP modes below
-        # keep resolving ``${VAR}`` refs from the launch env, as they always have.
-        with _launch_profile_scope():
-            return resolve_nous_access_token()
+        raise RuntimeError("Relay provisioning requires gateway.idp.token_url or GATEWAY_RELAY_IDP_TOKEN_URL.")
 
     if not client_id and not client_secret:
         # Mode 1b — plain GET; the body is the token, raw or JSON-enveloped.
@@ -557,7 +532,7 @@ def self_provision_relay() -> bool:
     identity token, POSTs ``/relay/provision`` for EACH fronted platform and sets
     ``GATEWAY_RELAY_ID`` / ``_SECRET`` / ``_DELIVERY_KEY`` in ``os.environ`` for
     ``register_relay_adapter()``. Creds live ONLY in process memory (never
-    ``~/.hermes/.env``), so a hosted container re-provisions every boot; the
+    ``~/.elnox/.env``), so a hosted container re-provisions every boot; the
     connector's rotation window covers a still-connected prior instance. The trigger
     is deliberately NOT ``is_managed()`` (False on a NAS-hosted Fly agent): "pointed
     at a connector without a pinned secret" is the real signal and self-guards (an
@@ -607,7 +582,7 @@ def _self_provision() -> str:
         host = socket.gethostname().strip()
     except OSError:
         host = ""
-    gateway_id = os.environ.get("GATEWAY_RELAY_ID", "").strip() or f"gw-{host or 'hermes'}"
+    gateway_id = os.environ.get("GATEWAY_RELAY_ID", "").strip() or f"gw-{host or 'elnox'}"
     endpoint = relay_endpoint()
     route_keys = relay_route_keys()
     instance_id = relay_instance_id()

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { DEVICE_NOT_THIS, type UserDeviceAnswer } from '@hermes/shared'
+import { DEVICE_NOT_THIS, type UserDeviceAnswer } from '@elnox/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createClientSessionState } from '@/lib/chat-runtime'
@@ -71,7 +71,7 @@ function installBridge(mode: 'always' | 'ask') {
     state: async () => $userDevice.get()!
   }
 
-  ;(window as unknown as { hermesDesktop: { userDevice: UserDeviceBridge } }).hermesDesktop = { userDevice: bridge }
+  ;(window as unknown as { elnoxDesktop: { userDevice: UserDeviceBridge } }).elnoxDesktop = { userDevice: bridge }
   $userDevice.set({
     descriptor: {
       arch: 'x64',
@@ -103,7 +103,7 @@ describe('device.* server requests', () => {
   })
 
   afterEach(() => {
-    delete (window as unknown as { hermesDesktop?: unknown }).hermesDesktop
+    delete (window as unknown as { elnoxDesktop?: unknown }).elnoxDesktop
     $userDevice.set(null)
   })
 

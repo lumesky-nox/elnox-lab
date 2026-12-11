@@ -69,8 +69,8 @@ export function hasVersionDetailRows(
         version.distribution === 'nix' ||
         version.distribution === 'docker' ||
         distributionLabelKey(version) ||
-        version.hermesRuntime?.type === 'embedded' ||
-        version.hermesRuntime?.type === 'external' ||
+        version.elnoxRuntime?.type === 'embedded' ||
+        version.elnoxRuntime?.type === 'external' ||
         version.installId
     )
   )
@@ -109,7 +109,7 @@ interface VersionDetailsProps {
 
 /**
  * Shared build-provenance display. Reads from `$desktopVersion`
- * (populated from the build stamp / `hermes:version` IPC), so every
+ * (populated from the build stamp / `elnox:version` IPC), so every
  * surface — the About settings page, the updates overlay — shows the
  * same version, branch, commit, distribution, runtime, and install id
  * from one source of truth. Renders nothing when it has no rows.
@@ -151,11 +151,11 @@ function VersionDetailsList({
           : null
 
   const runtime =
-    version.hermesRuntime?.type === 'embedded'
+    version.elnoxRuntime?.type === 'embedded'
       ? u.versionDetailsRuntimeEmbedded
-      : version.hermesRuntime?.type === 'external' && version.hermesRuntime.source
-        ? runtimeSourceLabel(version.hermesRuntime.source)
-        : version.hermesRuntime?.type === 'external'
+      : version.elnoxRuntime?.type === 'external' && version.elnoxRuntime.source
+        ? runtimeSourceLabel(version.elnoxRuntime.source)
+        : version.elnoxRuntime?.type === 'external'
           ? u.versionDetailsRuntimeExternal
           : null
 
@@ -203,7 +203,7 @@ function VersionDetailsList({
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">{u.versionDetailsInstallId}</dt>
           <dd className="break-all text-right font-mono text-xs">
-            {version.installId} ({version.hermesRoot})
+            {version.installId} ({version.elnoxRoot})
           </dd>
         </div>
       )}

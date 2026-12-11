@@ -1,44 +1,42 @@
-import { LOCAL_CONNECTION_ID } from '@hermes/shared'
+import { LEGACY_CLOUD_CONNECTION_ERROR, LOCAL_CONNECTION_ID, isLegacyCloudConnection } from '@elnox/shared'
 
 import type {
   DesktopConnectionsRegistry,
   DesktopRegistryConnection,
   DesktopRosterAgent,
-  HermesApiRequest,
-  HermesConnection
+  ElnoxApiRequest,
+  ElnoxConnection
 } from '@/global'
 import { createServedProfiles, SERVED_SET_READ_TIMEOUT_MS, type ServedProfiles } from '@/lib/browser-served-profiles'
 import {
   browserApi,
   BrowserApiError,
   type BrowserBootstrap,
-  CloudSignInRequiredError,
-  isMachineAsleep,
   websocketUrl
 } from '@/lib/browser-transport'
 import { BACKEND_BOOT_WAIT_TIMEOUT_MS, withTimeout } from '@/lib/with-timeout'
 
 /**
  * This machine's saved gateway connections, browser side: the ONE list native Desktop keeps
- * (`hermes_cli/gateway_connections.py`), read and written over `/api/gateway-connections`, so the
+ * (`elnox_cli/gateway_connections.py`), read and written over `/api/gateway-connections`, so the
  * Webapp's Settings → Gateways is Desktop's own Saved connections page and both see every change.
  *
  * Every request to a saved gateway goes to this same origin under `/api/relay/<connection id>`; the
  * serving gateway sends it on with the credential saved for that connection, as Desktop sends it
- * (`hermes_cli/webapp_relay_target.py`). So a saved connection is a bootstrap with that base path:
+ * (`elnox_cli/webapp_relay_target.py`). So a saved connection is a bootstrap with that base path:
  * REST, file links and uploads reuse the serving gateway's transport unchanged. A relayed socket
  * carries only this gateway's one-use `relay_ticket`; the serving gateway mints the other gateway's
  * credential for each dial. The ids are the registry's own, the ones native Desktop routes by, so
  * profile routes, Bot Mode and group-chat records name the same gateway on both hosts.
  */
 
-type Api = <T>(request: HermesApiRequest) => Promise<T>
+type Api = <T>(request: ElnoxApiRequest) => Promise<T>
 
 type ChangeReason = 'removed' | 'saved' | 'updated'
 
 type ChangeListener = (payload: { connectionId: string; reason: ChangeReason }) => void
 
-type Bridge = NonNullable<Window['hermesDesktop']['connections']>
+type Bridge = NonNullable<Window['elnoxDesktop']['connections']>
 
 const ROUTE = '/api/gateway-connections'
 
@@ -70,7 +68,7 @@ const dialKey = (row: DesktopRegistryConnection) =>
     row.user,
     row.port,
     row.keyPath,
-    row.remoteHermesPath,
+    row.remoteElnoxPath,
     row.remoteProfile
   ])
 
@@ -166,7 +164,7 @@ export interface BrowserSavedConnections {
   bootstrapFor: (connectionId: null | string | undefined) => BrowserBootstrap
   /** A fresh socket URL on *connectionId* for *path*, admitted by a relay ticket minted for this dial. */
   socketUrl: (connectionId: string, path: RelayedSocketPath, profile?: null | string) => Promise<string>
-  connection: (connectionId: string, profile?: null | string) => HermesConnection
+  connection: (connectionId: string, profile?: null | string) => ElnoxConnection
   rosterAgents: (connectionId: string) => Promise<DesktopRosterAgent[]>
   /** Whether *connectionId* serves *profile*, from the set its last inventory read reported. */
   serves: (connectionId: string, profile?: null | string) => boolean
@@ -221,7 +219,7 @@ export function createBrowserSavedConnections({
     const pending = api<DesktopConnectionsRegistry | null>({ path: ROUTE })
       .then(read => {
         if (!Array.isArray(read?.connections)) {
-          throw new Error('Hermes did not return the saved connections')
+          throw new Error('Elnox did not return the saved connections')
         }
 
         return publish(read)
@@ -237,7 +235,7 @@ export function createBrowserSavedConnections({
     return pending
   }
 
-  const mutated = async <T extends { registry: DesktopConnectionsRegistry }>(request: HermesApiRequest) => {
+  const mutated = async <T extends { registry: DesktopConnectionsRegistry }>(request: ElnoxApiRequest) => {
     const result = await api<T>(request)
     publish(result.registry)
 
@@ -251,9 +249,12 @@ export function createBrowserSavedConnections({
       return bootstrap
     }
 
-    if (!gateway(connectionId)) {
+    const row = gateway(connectionId)
+    if (!row) {
       throw new Error(`No connection with id "${connectionId}"`)
     }
+
+    if (isLegacyCloudConnection(row)) throw new Error(LEGACY_CLOUD_CONNECTION_ERROR)
 
     return relayBootstrap(bootstrap, connectionId)
   }
@@ -269,7 +270,7 @@ export function createBrowserSavedConnections({
     const ticket = String(minted?.ticket || '').trim()
 
     if (!ticket) {
-      throw new Error('Hermes did not return a relay ticket')
+      throw new Error('Elnox did not return a relay ticket')
     }
 
     const url = new URL(websocketUrl(relayed.basePath, path, {}, profile))
@@ -278,12 +279,12 @@ export function createBrowserSavedConnections({
     return url.toString()
   }
 
-  const connection = (connectionId: string, profile?: null | string): HermesConnection => {
+  const connection = (connectionId: string, profile?: null | string): ElnoxConnection => {
     const row = gateway(connectionId)
     const relayed = bootstrapFor(connectionId)
 
     return {
-      authMode: row?.kind === 'cloud' ? 'oauth' : row?.authMode || 'token',
+      authMode: row?.authMode || 'token',
       baseUrl: `${window.location.origin}${relayed.basePath}`,
       connectionId,
       isFullscreen: Boolean(document.fullscreenElement),
@@ -293,7 +294,7 @@ export function createBrowserSavedConnections({
       profile: profile || undefined,
       registryScoped: true,
       remoteHost: row?.kind === 'ssh' ? sshRemoteHost(row) : row?.url ? new URL(row.url).host : connectionId,
-      remoteKind: row?.kind === 'cloud' ? 'cloud' : row?.kind === 'ssh' ? 'ssh' : 'url',
+      remoteKind: row?.kind === 'ssh' ? 'ssh' : 'url',
       sharedPrimary: false,
       sharedRemote: Boolean(profile),
       source: 'settings',
@@ -321,7 +322,7 @@ export function createBrowserSavedConnections({
     let set = served.get(key)
 
     if (!set) {
-      const relayed: Api = <T>(request: HermesApiRequest) => browserApi<T>(bootstrapFor(connectionId), request)
+      const relayed: Api = <T>(request: ElnoxApiRequest) => browserApi<T>(bootstrapFor(connectionId), request)
 
       set = createServedProfiles(
         relayed,
@@ -339,7 +340,6 @@ export function createBrowserSavedConnections({
   const serves = (connectionId: string, profile?: null | string) =>
     !profile?.trim() || (served.get(servedKey(connectionId))?.serves(profile) ?? true)
 
-  // `background`: the roster's poll, which must not wake a sleeping Hermes Cloud machine.
   const installedProfiles = async (connectionId: string, timeoutMs: number, background = false) => {
     const result = await browserApi<{ profiles?: { name?: string }[] }>(bootstrapFor(connectionId), {
       path: '/api/profiles',
@@ -384,10 +384,7 @@ export function createBrowserSavedConnections({
         `${row?.label ?? connectionId} did not answer`
       )
     } catch (error) {
-      // Sleeping and sign-in-refused Cloud machines stay typed: the roster keeps their agents listed
-      // instead of dropping them into unreachable 5s retry loops.
-      const detail =
-        isMachineAsleep(error) || error instanceof CloudSignInRequiredError ? null : relayRefusalDetail(error)
+      const detail = relayRefusalDetail(error)
 
       if (detail) {
         throw new Error(detail, { cause: error })

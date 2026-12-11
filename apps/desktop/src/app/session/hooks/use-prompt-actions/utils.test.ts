@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AppendMessage } from '@assistant-ui/react'
-import { JsonRpcGatewayError } from '@hermes/shared'
+import { JsonRpcGatewayError } from '@elnox/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChatMessage } from '@/lib/chat-messages'
@@ -384,7 +384,7 @@ describe('readFileDataUrlForAttach', () => {
   it('prefers the attachment-specific desktop reader over the preview reader', async () => {
     const previewReader = vi.fn(async () => 'preview')
     const attachmentReader = vi.fn(async () => 'data:application/zip;base64,UEs=')
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'elnoxDesktop', {
       configurable: true,
       value: { readFileDataUrl: previewReader, readFileDataUrlForAttach: attachmentReader }
     })
@@ -396,7 +396,7 @@ describe('readFileDataUrlForAttach', () => {
 
   it('falls back to the preview reader on older shells', async () => {
     const previewReader = vi.fn(async () => 'data:text/plain;base64,YQ==')
-    Object.defineProperty(window, 'hermesDesktop', {
+    Object.defineProperty(window, 'elnoxDesktop', {
       configurable: true,
       value: { readFileDataUrl: previewReader }
     })
@@ -474,7 +474,7 @@ describe('renderRpcResult', () => {
 
   describe('session.status', () => {
     it('passes through the multi-line plain-text output verbatim', () => {
-      const output = 'Hermes TUI Status\n\nSession ID: s-1\nModel: nous-hermes-3 (unknown)'
+      const output = 'Elnox TUI Status\n\nSession ID: s-1\nModel: nous-hermes-3 (unknown)'
       expect(renderRpcResult({ output }, 'status')).toBe(output)
     })
   })
@@ -486,21 +486,6 @@ describe('renderRpcResult', () => {
       expect(renderRpcResult({ calls: 12, input: 1_234_567, output: 89_012, total: 1_323_579 }, 'usage')).toBe(
         `Usage: ${format(12)} calls · ${format(1_234_567)} in / ${format(89_012)} out · ${format(1_323_579)} total`
       )
-    })
-
-    it('appends credits_lines when present', () => {
-      const body = renderRpcResult(
-        {
-          calls: 1,
-          input: 10,
-          output: 20,
-          total: 30,
-          credits_lines: ['Nous credits: 8,420 remaining', 'Resets: 2026-08-01']
-        },
-        'usage'
-      )
-
-      expect(body.split('\n').slice(1)).toEqual(['Nous credits: 8,420 remaining', 'Resets: 2026-08-01'])
     })
   })
 

@@ -40,7 +40,6 @@ export const PROFILE_SCOPED_PREFIXES = [
   "/api/webhooks",
   "/api/ops",
   "/api/logs",
-  "/api/portal",
   // Pool entries live in the profile's home, and DELETE /api/credentials/pool/{provider}/{index}
   // is destructive — without this prefix the dashboard's remove button never named a profile and
   // a multi-profile host refused it outright.
@@ -84,7 +83,7 @@ export function sameOriginRequestUrl(base: string, url: string): string {
   }
   if (!sameOrigin) {
     throw new Error(
-      `Refusing to send the Hermes session to ${url}: fetchJSON/authedFetch only call ` +
+      `Refusing to send the Elnox session to ${url}: fetchJSON/authedFetch only call ` +
         "this dashboard's own endpoints. Use plain fetch() for other hosts.",
     );
   }

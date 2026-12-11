@@ -12,7 +12,7 @@ import { type Translations, useI18n } from '@/i18n'
 import { DOCS_URL } from '@/lib/docs'
 import { openExternalLink } from '@/lib/external-link'
 import { triggerHaptic } from '@/lib/haptics'
-import { servedByHermesCloud } from '@/lib/hermes-cloud-host'
+import { servedByElnoxCloud } from '@/lib/elnox-cloud-host'
 import {
   Activity,
   Archive,
@@ -58,8 +58,6 @@ import { COMMAND_CENTER_ROUTE, SETTINGS_ROUTE } from '../routes'
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
 import { BackupSettings } from './backup-settings'
-import { BILLING_VIEWS, BillingSettings, type BillingSubView } from './billing'
-import { deriveBillingView, useBillingState, useSubscriptionState } from './billing/use-billing-state'
 import { ConfigSettings } from './config-settings'
 import { useConfigTransfer } from './config-transfer'
 import { SECTIONS } from './constants'
@@ -102,7 +100,6 @@ const SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'keys',
   'vault',
   'notifications',
-  'billing',
   'usage',
   'system',
   'sessions',
@@ -133,9 +130,7 @@ const REDESIGN_SETTINGS_PAGES: Partial<Record<SettingsViewId, ComponentType>> = 
  *  18563:12326); the redesign only. */
 function settingsHeroArt(
   redesign: boolean,
-  view: SettingsViewId,
-  billingView: BillingSubView,
-  canViewPlans: boolean
+  view: SettingsViewId
 ): PageHeroArt | undefined {
   if (!redesign) {
     return undefined
@@ -145,7 +140,7 @@ function settingsHeroArt(
     return 'veil'
   }
 
-  return view === 'billing' && (billingView === 'overview' || !canViewPlans) ? 'stream' : undefined
+  return undefined
 }
 
 /** The rail's Settings destination is the home: /settings with no tab, or an explicit `tab=home`. */
@@ -157,11 +152,9 @@ function showsSettingsHome(simplified: boolean, requestedTab: string | null): bo
 function settingsSurfaceHero(
   home: boolean,
   simplified: boolean,
-  view: SettingsViewId,
-  billingView: BillingSubView,
-  canViewPlans: boolean
+  view: SettingsViewId
 ): PageHeroArt | undefined {
-  return home ? undefined : settingsHeroArt(simplified, view, billingView, canViewPlans)
+  return home ? undefined : settingsHeroArt(simplified, view)
 }
 
 function recordSettingsUse(home: boolean, view: SettingsViewId) {
@@ -392,7 +385,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
   const [activeView] = useRouteEnumParam(
     'tab',
     SETTINGS_VIEWS,
-    (simplified ? 'billing' : 'config:model') as SettingsViewId
+    'config:model' as SettingsViewId
   )
 
   useEffect(() => recordSettingsUse(showsHome, activeView), [activeView, showsHome])
@@ -412,7 +405,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
     (view: SettingsViewId, page?: string) => {
       const next = new URLSearchParams(search)
 
-      for (const key of [...PAGE_SCOPED_PARAMS, 'pview', 'kview', 'bview']) {
+      for (const key of [...PAGE_SCOPED_PARAMS, 'pview', 'kview']) {
         next.delete(key)
       }
 
@@ -441,11 +434,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
   // sub-view is deep-linkable and survives a refresh.
   const [providerView, setProviderView] = useRouteEnumParam<ProviderView>('pview', PROVIDER_VIEWS, 'accounts')
   const [keysView] = useRouteEnumParam<KeysView>('kview', KEYS_VIEWS, 'tools')
-  const [billingView] = useRouteEnumParam<BillingSubView>('bview', BILLING_VIEWS, 'overview')
-  const billingState = useBillingState()
-  const subscriptionState = useSubscriptionState()
-  const billingPresentation = deriveBillingView(billingState.data, subscriptionState.data)
-  const canViewPlans = billingPresentation.status === 'normal' && Boolean(billingPresentation.plan?.action)
 
   // Jump to a section + its sub-view in one navigate. Two sequential setters
   // would each read the same stale `search` and the second would clobber the
@@ -532,33 +520,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
             id: 'notifications',
             label: t.settings.nav.notifications,
             onSelect: () => setActiveView('notifications')
-          },
-          {
-            active: activeView === 'billing',
-            children: [
-              {
-                active: activeView === 'billing' && (billingView === 'overview' || !canViewPlans),
-                icon: BarChart3,
-                id: 'bview:overview',
-                label: t.settings.subpages.billingOverview,
-                onSelect: () => openSubView('billing', 'bview', 'overview', 'overview')
-              },
-              ...(canViewPlans
-                ? [
-                    {
-                      active: activeView === 'billing' && billingView === 'plans',
-                      icon: BarChart3,
-                      id: 'bview:plans',
-                      label: t.settings.subpages.billingPlans,
-                      onSelect: () => openSubView('billing', 'bview', 'plans', 'overview')
-                    }
-                  ]
-                : [])
-            ],
-            icon: BarChart3,
-            id: 'billing',
-            label: t.settings.nav.billing,
-            onSelect: () => setActiveView('billing')
           },
           // Redesign-only destinations: the Command Center's Usage and System pages, folded into
           // Settings. Classic keeps them where they are.
@@ -675,9 +636,9 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
           // On a Webapp Hermes Cloud serves, the page is backup only: that tab IS a cloud agent.
           {
             active: activeView === 'backup',
-            icon: servedByHermesCloud() ? Archive : CloudUpload,
+            icon: servedByElnoxCloud() ? Archive : CloudUpload,
             id: 'backup',
-            label: servedByHermesCloud() ? t.settings.nav.backupOnly : t.settings.nav.backup,
+            label: servedByElnoxCloud() ? t.settings.nav.backupOnly : t.settings.nav.backup,
             onSelect: () => setActiveView('backup')
           },
           {
@@ -718,8 +679,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
       }),
     [
       activeView,
-      billingView,
-      canViewPlans,
       keysView,
       plugins,
       providerView,
@@ -799,8 +758,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
     />
   ) : activeView === 'keys' ? (
     <KeysSettings onViewChange={openKeysView} view={keysView} />
-  ) : activeView === 'billing' ? (
-    <BillingSettings />
   ) : RedesignSettingsPage ? (
     <RedesignSettingsPage />
   ) : activeView === 'web-access' ? (
@@ -837,7 +794,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
             titleAction={<SettingsSearchButton />}
           />
         )}
-        <SettingsMain hero={settingsSurfaceHero(showsHome, simplified, activeView, billingView, canViewPlans)}>
+        <SettingsMain hero={settingsSurfaceHero(showsHome, simplified, activeView)}>
           <ClassicCommandCenterTabRedirect simplified={simplified} view={activeView} />
           <SettingsSurface home={showsHome}>
             <SettingsBreadcrumbContext.Provider value>

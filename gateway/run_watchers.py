@@ -101,19 +101,6 @@ class GatewaySessionWatchersMixin(GatewayAutoResumeMixin):
             except Exception as e:
                 logger.debug("SessionStore prune failed: %s", e)
             self._last_session_store_prune_ts = time.time()
-        await self._warn_expiring_nous_grants()
-
-    async def _warn_expiring_nous_grants(self) -> None:
-        """Hourly: warn home channels before a served profile's Nous Portal sign-in expires (#135518)."""
-        from gateway.nous_grant_notice import CHECK_INTERVAL_S, send_nous_grant_notices
-        if time.time() - getattr(self, "_last_nous_grant_check_ts", 0.0) < CHECK_INTERVAL_S:
-            return
-        self._last_nous_grant_check_ts = time.time()
-        try:
-            await send_nous_grant_notices(self)
-        except Exception:  # health: allow BLE001 -- a failed notice pass must never stop housekeeping
-            logger.warning("Nous grant expiry notice pass failed", exc_info=True)
-
     def _cache_expiry_due_keys(self, skip=()) -> list[tuple[str, object, str]]:
         """Cached, idle, human-paced sessions at the cache edge as ``(key, agent, action)``: ``compact``
         at the end of a keep-alive budget, ``offload`` past the cache window, else ``idle`` once the
@@ -320,7 +307,7 @@ class GatewaySessionWatchersMixin(GatewayAutoResumeMixin):
     def _session_stall_timeout_seconds(self) -> float:
         """Return configured stall timeout (seconds); 0 disables the watchdog."""
         from gateway.run import _float_env
-        return _float_env("HERMES_SESSION_STALL_TIMEOUT", 300)
+        return _float_env("ELNOX_SESSION_STALL_TIMEOUT", 300)
 
     def _session_activity_for_stall(self, session_key: str) -> Optional[dict]:
         """Stall-progress snapshot from ``AIAgent.get_activity_summary()`` only; no other clocks.
@@ -459,7 +446,7 @@ class GatewaySessionWatchersMixin(GatewayAutoResumeMixin):
     async def _model_catalog_refresh_watcher(self) -> None:
         """Refresh the /model picker's remote catalogs every TTL window. The picker itself only
         refreshes on a cold/stale open, so if nobody opens ``/model`` the cache never updates."""
-        from hermes_cli.model_catalog import refresh_catalogs, refresh_interval_seconds
+        from elnox_cli.model_catalog import refresh_catalogs, refresh_interval_seconds
         await asyncio.sleep(30)  # let startup settle
         while self._running:
             try:

@@ -8,12 +8,12 @@ maintainer: yablokolabs
 tier: community
 category: voice
 docs_url: https://github.com/yablokolabs/keepvoice-hermes
-requires_hermes: ">=0.23.0"
+requires_elnox: ">=0.23.0"
 readme: true
 platforms: []
 known_issues:
   - "The signed artifact link is withheld on public surfaces (CLI, TUI, Desktop, ACP); open the review page in KeepVoice instead."
-  - "Live use needs a KeepVoice agent token for the active Hermes profile and an upload the creator is authorized to process."
+  - "Live use needs a KeepVoice agent token for the active Elnox profile and an upload the creator is authorized to process."
 capabilities:
   provides_tools:
     - keepvoice_submit

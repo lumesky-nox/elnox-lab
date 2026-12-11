@@ -9,7 +9,7 @@ maintainer: Fotor
 tier: community
 category: tools
 version: "0.11.1"
-requires_hermes: ">=0.23.1"
+requires_elnox: ">=0.23.1"
 capabilities:
   provides_tools: []
   provides_hooks: []

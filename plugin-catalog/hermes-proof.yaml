@@ -6,7 +6,7 @@ description: Deterministically verify agent task outcomes and persist auditable 
 maintainer: CodedAccorn
 tier: community
 category: tools
-requires_hermes: ">=0.23.1"
+requires_elnox: ">=0.23.1"
 version: "0.2.0"
 readme: true
 platforms: []

@@ -1,5 +1,4 @@
 /** Typed results and events of the gateway's JSON-RPC methods, as a client reads them. */
-import type { UsageModelData } from './billing-types.js'
 import type {
   ConnectionRequestPayload,
   GatewayEvent,
@@ -9,7 +8,7 @@ import type {
   TranscriptMessage,
   Usage
 } from './gateway-events.js'
-import type { HermesSkin } from './skin.js'
+import type { ElnoxSkin } from './skin.js'
 
 /** The gateway's `session.info` / resume `info` block — generated from `tui_gateway/contracts`,
  *  plus the canonical-authority fields the legacy contract does not carry yet
@@ -35,9 +34,9 @@ export interface SlashCategory {
   pairs: [string, string][]
 }
 
-/** The cross-surface skin contract (canonical shape in `@hermes/shared`).
+/** The cross-surface skin contract (canonical shape in `@elnox/shared`).
  *  Includes the paired light_colors/dark_colors overlays from #20379. */
-export type GatewaySkin = HermesSkin
+export type GatewaySkin = ElnoxSkin
 
 /** Generation-bound shared control published by a canonical gateway
  *  (`gateway/session_pending_controls.py::register` / `register_clarify`). Answered through
@@ -121,7 +120,7 @@ export interface SlashExecResponse {
 
 // ── Remote Spending (Phase 2b) ───────────────────────────────────────
 
-// Wire shapes now live in @hermes/shared for reuse by TypeScript clients.
+// Wire shapes now live in @elnox/shared for reuse by TypeScript clients.
 export type {
   BillingAutoReload,
   BillingBlock,
@@ -352,17 +351,10 @@ export interface SessionUsageResponse {
   context_used?: number
   cost_status?: 'estimated' | 'exact'
   cost_usd?: number
-  credits_lines?: string[]
-  credits_usage_window?: boolean
   input?: number
   model?: string
-  // The route is Nous inference: the /topup CTA applies (the balance shows whenever Nous is signed in).
-  nous_route?: boolean
   output?: number
   total?: number
-  // Shared dollar usage model (two-bar view) so /usage renders the same bars
-  // as /subscription. Dollars only — never "credits".
-  usage?: UsageModelData
 }
 
 export interface SessionStatusResponse {

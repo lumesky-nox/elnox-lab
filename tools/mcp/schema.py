@@ -398,8 +398,8 @@ def format_mcp_reconcile_notice(
 
 
 def _cache_path() -> Path:
-    from hermes_constants import get_hermes_home  # health: allow PLC0415 -- avoid early constants import
-    return get_hermes_home() / "cache" / _CACHE_FILENAME
+    from elnox_constants import get_elnox_home  # health: allow PLC0415 -- avoid early constants import
+    return get_elnox_home() / "cache" / _CACHE_FILENAME
 
 
 def config_fingerprint(config: dict) -> str:
